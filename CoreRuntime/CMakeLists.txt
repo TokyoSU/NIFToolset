@@ -16,7 +16,7 @@ option(NI_BUILD_DECORATION   "Build NiDecoration"      OFF)
 option(NI_BUILD_LIGHTPREPASS "Build NiLightPrePass"    OFF)
 option(NI_BUILD_RENDERER     "Build the renderer library" ON)
 # Utility libs
-option(NI_BUILD_AUDIO     "Build NiAudio"     OFF)
+option(NI_BUILD_AUDIO     "Build NiAudio"     ON)
 option(NI_BUILD_CURSOR    "Build NiCursor"    OFF)
 option(NI_BUILD_ENTITY    "Build NiEntity"    OFF)
 option(NI_BUILD_FONT      "Build NiFont"      OFF)
