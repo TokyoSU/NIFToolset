@@ -40,6 +40,7 @@ inline void NiInstancingMeshModifier::SetPerInstanceCulling(
     bool bPerInstanceCulling)
 {
     m_bPerInstanceCulling = bPerInstanceCulling;
+    m_bCullResultValid = false;
 }
 
 //--------------------------------------------------------------------------------------------------

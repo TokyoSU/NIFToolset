@@ -295,6 +295,14 @@ protected:
 
     /// Indicates that the bounding volume of the instanced mesh is static.
     bool m_bStaticBounds;
+
+    /// Inputs of the last completed per-instance culling run. When the next
+    /// culling request has identical inputs (same frustum planes, same model
+    /// bound, same instance count, unchanged base transform stream) the
+    /// kernel is skipped and the previous visible set is reused.
+    NiUInt32 m_uiCullBaseRevision;
+    NiUInt32 m_uiCullInBlockCount;
+    bool m_bCullResultValid;
 };
 
 #include "NiInstancingMeshModifier.inl"

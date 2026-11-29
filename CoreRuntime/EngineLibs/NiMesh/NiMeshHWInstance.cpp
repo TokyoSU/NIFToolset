@@ -20,11 +20,13 @@
 #include "NiMesh.h"
 #include "NiInstancingUtilities.h"
 #include "NiInstancingMeshModifier.h"
+#include <cstring>
 
 NiImplementRTTI(NiMeshHWInstance, NiAVObject, NiTypeMask::NiMeshHWInstance);
 
 //--------------------------------------------------------------------------------------------------
-NiMeshHWInstance::NiMeshHWInstance(NiMesh* pkMesh)
+NiMeshHWInstance::NiMeshHWInstance(NiMesh* pkMesh) :
+    m_bHasLastReportedWorld(false)
 {
     SetAppCulled(true);
 
@@ -36,7 +38,8 @@ NiMeshHWInstance::NiMeshHWInstance(NiMesh* pkMesh)
 //--------------------------------------------------------------------------------------------------
 NiMeshHWInstance::NiMeshHWInstance() :
     m_pkMasterMesh(NULL),
-    m_pkMeshModifier(NULL)
+    m_pkMeshModifier(NULL),
+    m_bHasLastReportedWorld(false)
 {
    SetAppCulled(true);
 }
@@ -59,11 +62,31 @@ void NiMeshHWInstance::SetMesh(NiMesh* pkMesh)
 {
     m_pkMasterMesh = pkMesh;
 
+    // A different modifier has not seen this transform yet.
+    m_bHasLastReportedWorld = false;
+
     if (pkMesh)
         m_pkMeshModifier = NiGetModifier(NiInstancingMeshModifier, pkMesh);
     else
         m_pkMeshModifier = NULL;
 
+}
+
+//--------------------------------------------------------------------------------------------------
+void NiMeshHWInstance::MarkModifierDirtyIfMoved()
+{
+    if (!m_pkMeshModifier)
+        return;
+
+    if (m_bHasLastReportedWorld &&
+        memcmp(&m_kWorld, &m_kLastReportedWorld, sizeof(NiTransform)) == 0)
+    {
+        return;
+    }
+
+    m_kLastReportedWorld = m_kWorld;
+    m_bHasLastReportedWorld = true;
+    m_pkMeshModifier->MarkInstanceNodeTranformsDirty();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -78,8 +101,7 @@ void NiMeshHWInstance::UpdateDownwardPass(NiUpdateProcess& kUpdate)
 {
     NiAVObject::UpdateDownwardPass(kUpdate);
 
-    if (m_pkMeshModifier)
-        m_pkMeshModifier->MarkInstanceNodeTranformsDirty();
+    MarkModifierDirtyIfMoved();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -87,8 +109,7 @@ void NiMeshHWInstance::UpdateSelectedDownwardPass(NiUpdateProcess& kUpdate)
 {
     NiAVObject::UpdateSelectedDownwardPass(kUpdate);
 
-    if (m_pkMeshModifier)
-        m_pkMeshModifier->MarkInstanceNodeTranformsDirty();
+    MarkModifierDirtyIfMoved();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -96,8 +117,7 @@ void NiMeshHWInstance::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
 {
     NiAVObject::UpdateRigidDownwardPass(kUpdate);
 
-    if (m_pkMeshModifier)
-        m_pkMeshModifier->MarkInstanceNodeTranformsDirty();
+    MarkModifierDirtyIfMoved();
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -126,11 +146,36 @@ void NiMeshHWInstance::ProcessClone(NiCloningProcess& kCloning)
     {
         NiMeshHWInstance* pkMeshInstClone = (NiMeshHWInstance*)pkClone;
 
-        EE_VERIFY(kCloning.m_pkCloneMap->GetAt(m_pkMasterMesh, pkClone));
-        pkMeshInstClone->m_pkMasterMesh = (NiMesh*)pkClone;
+        // GetAt() may fail when the instance is cloned without its master
+        // mesh/modifier (instances living in a different branch). In that
+        // case pkClone would still point at this instance's own clone, which
+        // must never be reinterpreted as an NiMesh or modifier. Leave the
+        // clone detached instead; it can be attached with SetMesh() and
+        // NiInstancingUtilities::AddMeshInstance().
+        NiObject* pkMasterClone = NULL;
+        if (m_pkMasterMesh &&
+            kCloning.m_pkCloneMap->GetAt(m_pkMasterMesh, pkMasterClone) &&
+            pkMasterClone)
+        {
+            pkMeshInstClone->m_pkMasterMesh = (NiMesh*)pkMasterClone;
+        }
+        else
+        {
+            pkMeshInstClone->m_pkMasterMesh = NULL;
+        }
 
-        EE_VERIFY(kCloning.m_pkCloneMap->GetAt(m_pkMeshModifier, pkClone));
-        pkMeshInstClone->m_pkMeshModifier = (NiInstancingMeshModifier*)pkClone;
+        NiObject* pkModifierClone = NULL;
+        if (m_pkMeshModifier &&
+            kCloning.m_pkCloneMap->GetAt(m_pkMeshModifier, pkModifierClone) &&
+            pkModifierClone)
+        {
+            pkMeshInstClone->m_pkMeshModifier =
+                (NiInstancingMeshModifier*)pkModifierClone;
+        }
+        else
+        {
+            pkMeshInstClone->m_pkMeshModifier = NULL;
+        }
     }
 }
 

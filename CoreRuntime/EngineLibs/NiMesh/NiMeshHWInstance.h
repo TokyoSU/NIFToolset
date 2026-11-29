@@ -86,6 +86,15 @@ protected:
     /// This pointer provides a fast way to inform the mesh modifier that the
     /// transforms of one of its instances have changed.
     NiInstancingMeshModifier* m_pkMeshModifier;
+
+    /// World transform that was last reported to the mesh modifier. Used so
+    /// that an update pass which did not move this instance does not force
+    /// the modifier to repack and re-upload every instance transform.
+    NiTransform m_kLastReportedWorld;
+    bool m_bHasLastReportedWorld;
+
+    /// Marks the mesh modifier dirty only when the world transform changed.
+    void MarkModifierDirtyIfMoved();
 };
 
 NiSmartPointer(NiMeshHWInstance);

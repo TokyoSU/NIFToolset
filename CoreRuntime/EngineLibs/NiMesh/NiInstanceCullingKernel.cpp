@@ -40,55 +40,43 @@ NiSPBeginKernelImpl(NiInstanceCullingKernel)
     NiPlane* pkPlanes = kWorkload.GetInput<NiPlane>(2);
     float* afScale = kWorkload.GetInput<float>(4);
 
-    NiBound kWorldBound;
-    NiTransform kWorldTransform;
     bool bVisible = false;
     NiUInt32 uiVisibleCount = 0;
 
     NiUInt32 uiBlockCount = kWorkload.GetBlockCount();
 
-    kWorldTransform.m_fScale = 1.0f;
+    // The packed instance transform stores the rotation columns with the
+    // uniform scale already folded in (see NiInstancingUtilities::
+    // PackTransform), and the translation in the W components. The world
+    // bound center is therefore simply (packedRotation * modelCenter) + t,
+    // and the radius is modelRadius * scale. This is mathematically the same
+    // as dividing the matrix by the scale and calling NiBound::Update(), but
+    // avoids a 3x3 matrix scale and the temporary NiBound/NiTransform per
+    // instance.
+    const NiPoint3 kModelCenter = pkModelBound->GetCenter();
+    const float fModelRadius = pkModelBound->GetRadius();
 
     for (NiUInt32 uiBlock = 0; uiBlock < uiBlockCount; uiBlock++)
     {
         bVisible = true;
 
-        // Setup world transform that will be applied to the model bound.
-        kWorldTransform.m_fScale = afScale[uiBlock];
+        const NiPoint4& kRow0 = pfInTrans[uiBlock * 3];
+        const NiPoint4& kRow1 = pfInTrans[(uiBlock * 3) + 1];
+        const NiPoint4& kRow2 = pfInTrans[(uiBlock * 3) + 2];
 
-        kWorldTransform.m_Translate =
-            NiPoint3(pfInTrans[uiBlock * 3].W(),
-            pfInTrans[(uiBlock * 3) + 1].W(),
-            pfInTrans[(uiBlock * 3) + 2].W());
-
-        kWorldTransform.m_Rotate.SetCol(0,
-            pfInTrans[uiBlock*3].X(),
-            pfInTrans[uiBlock*3].Y(),
-            pfInTrans[uiBlock*3].Z());
-
-        kWorldTransform.m_Rotate.SetCol(1,
-            pfInTrans[(uiBlock*3)+1].X(),
-            pfInTrans[(uiBlock*3)+1].Y(),
-            pfInTrans[(uiBlock*3)+1].Z());
-
-        kWorldTransform.m_Rotate.SetCol(2,
-            pfInTrans[(uiBlock*3)+2].X(),
-            pfInTrans[(uiBlock*3)+2].Y(),
-            pfInTrans[(uiBlock*3)+2].Z());
-
-        // Since we will manually apply the scale to kWorldBound via
-        // NiBound::Update() we need to remove the scale embedded in the
-        // rotation matrix.
-        kWorldTransform.m_Rotate = kWorldTransform.m_Rotate *
-            (1 / (kWorldTransform.m_fScale + FLT_EPSILON));
-
-        kWorldBound.Update(*pkModelBound, kWorldTransform);
+        const NiPoint3 kCenter(
+            kRow0.X() * kModelCenter.x + kRow1.X() * kModelCenter.y +
+                kRow2.X() * kModelCenter.z + kRow0.W(),
+            kRow0.Y() * kModelCenter.x + kRow1.Y() * kModelCenter.y +
+                kRow2.Y() * kModelCenter.z + kRow1.W(),
+            kRow0.Z() * kModelCenter.x + kRow1.Z() * kModelCenter.y +
+                kRow2.Z() * kModelCenter.z + kRow2.W());
+        const float fRadius = afScale[uiBlock] * fModelRadius;
 
         // Perform visibility culling
         for (NiUInt32 uiPlane = 0; uiPlane < 6; uiPlane++)
         {
-            if (pkPlanes[uiPlane].Distance(kWorldBound.GetCenter()) <=
-                -kWorldBound.GetRadius())
+            if (pkPlanes[uiPlane].Distance(kCenter) <= -fRadius)
             {
                 bVisible = false;
                 break;

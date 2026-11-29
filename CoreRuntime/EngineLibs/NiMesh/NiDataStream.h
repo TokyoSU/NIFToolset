@@ -347,6 +347,12 @@ public:
     /// whose contents have not actually changed since the previous draw.
     inline NiUInt32 GetRevisionID() const;
 
+    /// Manually advances the revision ID. Needed by producers that write the
+    /// stream without going through Lock()/Unlock() (for example Floodgate
+    /// kernels writing a VOLATILE collector stream) so that render backends
+    /// can still detect that the contents changed.
+    inline void IncrementRevisionID();
+
     /// Gets the usage of the stream (index, vertex, constant).
     Usage GetUsage() const;
 

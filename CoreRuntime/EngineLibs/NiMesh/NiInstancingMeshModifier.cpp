@@ -39,7 +39,10 @@ NiInstancingMeshModifier::NiInstancingMeshModifier() :
     m_bInstanceNodes(false),
     m_bDirtyNodeTransforms(true),
     m_bPerInstanceCulling(false),
-    m_bStaticBounds(false)
+    m_bStaticBounds(false),
+    m_uiCullBaseRevision(0),
+    m_uiCullInBlockCount(0),
+    m_bCullResultValid(false)
 {
 }
 //--------------------------------------------------------------------------------------------------
@@ -92,6 +95,7 @@ void NiInstancingMeshModifier::AddMeshInstance(NiMeshHWInstance* pkHWInstance)
     pkHWInstance->SetMesh(m_pkAffectedMesh);
     m_bInstanceNodes = true;
     m_bDirtyNodeTransforms = true;
+    m_bCullResultValid = false;
 
     // Update the region range with the new active count.
     NiInstancingUtilities::SetActiveInstanceCount(m_pkAffectedMesh, m_kInstanceNodes.GetSize());
@@ -121,6 +125,8 @@ void NiInstancingMeshModifier::RemoveMeshInstance(
     if (m_kInstanceNodes.GetSize() == 0)
         m_bInstanceNodes = false;
 
+    m_bCullResultValid = false;
+
     // Update the region range with the new active count.
     NiInstancingUtilities::SetActiveInstanceCount(m_pkAffectedMesh,
         m_kInstanceNodes.GetSize());
@@ -146,6 +152,9 @@ bool NiInstancingMeshModifier::SetInstanceBoundScale(float* pkBoundScales,
 
     NiMemcpy(m_afScale + uiInstanceOffset, pkBoundScales,
         uiScaleCount * sizeof(float));
+
+    // The cached visibility result depended on the old scales.
+    m_bCullResultValid = false;
 
     return true;
 }
@@ -492,6 +501,49 @@ bool NiInstancingMeshModifier::SubmitTasks(NiMesh* pkMesh,
             return false;
         }
 
+        NiCullingSyncArgs* pkCullingArgs = (NiCullingSyncArgs*)pkArgs;
+        const NiFrustumPlanes kFrustumPlanes =
+            pkCullingArgs->m_kCullingProcess.GetFrustumPlanes();
+
+        // Skip the kernel entirely when nothing it depends on has changed
+        // since the last completed run. The collector stream still holds the
+        // previous visible transforms and its region ranges are untouched,
+        // and because its revision is only advanced when the kernel really
+        // runs, render backends do not re-upload it either.
+        NiDataStreamRef* pkBaseRef = pkMesh->GetBaseInstanceStream();
+        NiDataStream* pkBaseStream =
+            pkBaseRef ? pkBaseRef->GetDataStream() : NULL;
+        const NiUInt32 uiBaseRevision =
+            pkBaseStream ? pkBaseStream->GetRevisionID() : 0;
+        const NiBound& kCurrentModelBound = pkMesh->GetModelBound();
+
+        if (m_bCullResultValid &&
+            uiBaseRevision != 0 &&
+            uiBaseRevision == m_uiCullBaseRevision &&
+            uiInBlockCount == m_uiCullInBlockCount &&
+            kCurrentModelBound.GetRadius() == m_kBound.GetRadius() &&
+            kCurrentModelBound.GetCenter() == m_kBound.GetCenter())
+        {
+            bool bSameFrustum = true;
+            for (NiUInt32 uiPlane = 0;
+                uiPlane < NiFrustumPlanes::MAX_PLANES; uiPlane++)
+            {
+                NiPlane kNewPlane = kFrustumPlanes.GetPlane(uiPlane);
+                if (!(kNewPlane == m_kPlanes[uiPlane]))
+                {
+                    bSameFrustum = false;
+                    break;
+                }
+            }
+
+            if (bSameFrustum)
+                return false;
+        }
+
+        m_bCullResultValid = false;
+        m_uiCullBaseRevision = uiBaseRevision;
+        m_uiCullInBlockCount = uiInBlockCount;
+
         m_kInSPStream.SetBlockCount(uiInBlockCount);
         m_kInScaleSPStream.SetBlockCount(uiInBlockCount);
         m_kOutSPStream.SetBlockCount(uiInBlockCount);
@@ -501,9 +553,6 @@ bool NiInstancingMeshModifier::SubmitTasks(NiMesh* pkMesh,
         m_kBound = pkMesh->GetModelBound();
         m_kLocalBoundStream.SetData(&m_kBound);
 
-        NiCullingSyncArgs* pkCullingArgs = (NiCullingSyncArgs*)pkArgs;
-        const NiFrustumPlanes kFrustumPlanes =
-            pkCullingArgs->m_kCullingProcess.GetFrustumPlanes();
         for (NiUInt32 uiPlane = 0; uiPlane < NiFrustumPlanes::MAX_PLANES;
             uiPlane++)
         {
@@ -549,6 +598,16 @@ bool NiInstancingMeshModifier::CompleteTasks(NiMesh* pkMesh,
         {
             NiInstancingUtilities::SetVisibleInstanceCount(pkMesh,
                 m_uiVisibleOutputIndex);
+
+            // The kernel writes the collector stream directly, bypassing
+            // NiDataStream::Unlock(), so advance its revision by hand. The
+            // renderer relies on this to upload the stream only when the
+            // visible set was actually recomputed.
+            NiDataStreamRef* pkVisibleRef = pkMesh->GetVisibleInstanceStream();
+            if (pkVisibleRef && pkVisibleRef->GetDataStream())
+                pkVisibleRef->GetDataStream()->IncrementRevisionID();
+
+            m_bCullResultValid = true;
         }
     }
 

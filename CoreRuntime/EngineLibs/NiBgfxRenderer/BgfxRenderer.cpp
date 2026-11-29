@@ -48,6 +48,7 @@
 #include <NiPSSMShadowClickGenerator.h>
 #include <NiPSSMConfiguration.h>
 #include <NiSkinningMeshModifier.h>
+#include <NiInstancingMeshModifier.h>
 #if defined(NIBGFX_ENABLE_PARTICLE_INSTANCING)
 #include <NiPSParticleSystem.h>
 #include <NiPSFacingQuadGenerator.h>
@@ -4623,7 +4624,23 @@ bool BgfxRenderer::BindCachedInstanceStream(NiMesh* mesh,
         // revision ID is not a reliable change detector. Upload volatile
         // streams once per renderer frame; ordinary mutable streams still use
         // their revision ID and therefore only upload when they really change.
-        const bool sourceChanged = volatileSource ?
+        //
+        // Exception: the per-instance-culling collector of an
+        // NiInstancingMeshModifier advances its revision by hand each time
+        // the culling kernel really ran (and the kernel is skipped when its
+        // inputs did not change), so for that stream the revision is
+        // reliable and an unchanged visible set is not re-uploaded.
+        bool revisionTrusted = false;
+        if (volatileSource)
+        {
+            NiInstancingMeshModifier* instancingModifier =
+                NiGetModifier(NiInstancingMeshModifier, mesh);
+            revisionTrusted = instancingModifier &&
+                instancingModifier->GetPerInstaceCulling() &&
+                instanceRef == mesh->GetVisibleInstanceStream();
+        }
+
+        const bool sourceChanged = (volatileSource && !revisionTrusted) ?
             gpu.m_uploadedFrame != m_frameSerial :
             gpu.m_revision != revision;
 
@@ -6499,6 +6516,25 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
         !skinModifier->GetSoftwareSkinned() &&
         bgfx::isValid(m_skinnedProgram) &&
         bgfx::isValid(m_skinnedShadowProgram);
+
+    if (hardwareSkinned && mesh->GetInstanced())
+    {
+        // Hardware instancing of hardware-skinned meshes is not implemented:
+        // the instance transform stream is ignored below and only the master
+        // mesh is drawn. Say so once instead of silently dropping instances.
+        static bool s_warnedSkinnedInstancing = false;
+        if (!s_warnedSkinnedInstancing)
+        {
+            s_warnedSkinnedInstancing = true;
+            const char* meshName = static_cast<const char*>(mesh->GetName());
+            NiLogWriteFormat(NI_LOG_WARNING, "NiBgfxRenderer", __FILE__,
+                __LINE__,
+                "Mesh '%s' is both instanced and hardware skinned. Skinned "
+                "instancing is not supported; only the master mesh is drawn "
+                "(this warning is logged once).",
+                (meshName && meshName[0]) ? meshName : "<unnamed>");
+        }
+    }
 
     const NiFixedString& positionSemantic = hardwareSkinned ?
         NiCommonSemantics::POSITION_BP() : NiCommonSemantics::POSITION();

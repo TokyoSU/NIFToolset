@@ -203,6 +203,15 @@ inline NiUInt32 NiDataStream::GetRevisionID() const
 }
 
 //--------------------------------------------------------------------------------------------------
+inline void NiDataStream::IncrementRevisionID()
+{
+    ++m_uiRevisionID;
+    // Keep zero reserved as an invalid/uninitialized cache token.
+    if (m_uiRevisionID == 0)
+        m_uiRevisionID = 1;
+}
+
+//--------------------------------------------------------------------------------------------------
 inline bool NiDataStream::GetLocked() const
 {
     return m_bLocked;
