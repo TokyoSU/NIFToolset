@@ -76,13 +76,16 @@ struct IntermediateMaterial
 	float alphaCutoff = 0.5f;       // NiAlphaProperty test reference (0..1)
 };
 
+enum class MeshExtractionMode { Export, EditableScene };
+
 class MeshExtractor
 {
 public:
 	MeshExtractor(const std::string& kTextureOutputFolder,
 		bool bConvertTexturesToPng = true,
 		float fTransformUnitScale = 1.0f,
-		ExportAxisPreset eAxisPreset = ExportAxisPreset::Unreal);
+		ExportAxisPreset eAxisPreset = ExportAxisPreset::Unreal,
+		MeshExtractionMode eMode = MeshExtractionMode::Export);
 
 	// Recursively traverse the NIF scene graph and extract all geometry.
 	// Fills kMeshes and kMaterials; builds kNodeIndexMap for later animation use.
@@ -147,4 +150,5 @@ private:
 	bool m_bConvertTexturesToPng;
 	float m_fTransformUnitScale;
 	ExportAxisPreset m_eAxisPreset;
+	MeshExtractionMode m_eMode;
 };

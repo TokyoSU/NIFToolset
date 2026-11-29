@@ -1,7 +1,9 @@
 $input a_position, a_normal, a_tangent, a_bitangent, a_texcoord0, a_texcoord1, a_texcoord2, a_texcoord3, a_texcoord4, a_texcoord5, a_texcoord6, a_texcoord7, a_color0, a_indices, a_weight
-$output v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent
+$output v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent, v_fogAmount
 
 #include <bgfx_shader.sh>
+#include "ni_vertex_fog.sh"
+#include "ni_vertex_lighting.sh"
 
 // Gamebryo's standard material contract supports at most 30 palette-local
 // bones per draw. Each NiMatrix3x4 is uploaded as three vec4 rows.
@@ -33,9 +35,13 @@ void main()
 
     gl_Position = mul(u_viewProj, vec4(worldPos, 1.0));
     v_worldPos = worldPos;
+    v_fogAmount = vertexFogAmount(v_worldPos);
     v_worldNormal = normalize(worldNormal);
     v_worldTangent = normalize(worldTangent);
     v_worldBitangent = normalize(worldBitangent);
+    if (u_lightCount.y > 0.5)
+        standardVertexLighting(v_worldPos, v_worldNormal, a_color0.rgb,
+            v_worldTangent, v_worldBitangent);
     v_color0 = a_color0;
     v_texcoord01 = vec4(a_texcoord0, a_texcoord1);
     v_texcoord23 = vec4(a_texcoord2, a_texcoord3);

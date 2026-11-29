@@ -1,4 +1,4 @@
-$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent
+$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent, v_fogAmount
 
 #include <bgfx_shader.sh>
 
@@ -70,7 +70,7 @@ void main()
 
     float materialOpacity = lightingMode == 0 ?
         u_materialEmissive.a : u_materialDiffuse.a;
-    if (sourceMode == 1 || (sourceMode == 2 && lightingMode != 0))
+    if ((sourceMode == 1 && lightingMode == 0) || (sourceMode == 2 && lightingMode != 0))
         materialOpacity = v_color0.a;
 
     float opacity = replaceMode ? 1.0 : materialOpacity;

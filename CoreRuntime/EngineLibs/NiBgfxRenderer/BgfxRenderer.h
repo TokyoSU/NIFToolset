@@ -258,11 +258,17 @@ private:
     bool LoadInstancedProgram();
     bool LoadParticlePrograms();
     bool LoadSkinnedPrograms();
+    enum class LightPass { StandardDepth, StandardFinal, TerrainDepth, TerrainFinal,
+        DecorationDepth, DecorationFinal, ExtendedDepth, ExtendedFinal, Light, Count };
+    enum class LightGeometry { Ordinary, Instanced, Skinned, Count };
+    bgfx::ProgramHandle GetLightProgram(LightPass pass, LightGeometry geometry);
+    bool BindLightPass(LightPass pass);
+    std::array<std::array<bgfx::ProgramHandle, static_cast<size_t>(LightGeometry::Count)>,
+        static_cast<size_t>(LightPass::Count)> m_lightPrograms;
     bool LoadTerrainProgram();
     bool LoadExtendedPrograms();
     bool LoadDecorationPrograms();
     bool LoadSkyProgram();
-    bool LoadLppPrograms();
     bool LoadShadowPrograms();
     bool LoadVsmBlurProgram();
     bool LoadCopyProgram();
@@ -318,7 +324,7 @@ private:
         const NiRect<unsigned int>& srcRect,
         const NiRect<unsigned int>& dstRect,
         Ni2DBuffer::CopyFilterPreference pref);
-    void BindMaterialAndTexture(NiMesh* mesh);
+    void BindMaterialAndTexture(NiMesh* mesh, bool allowVertexLighting, bool reserveSoftDepthSlot);
     bool BindTerrainMaterial(NiMesh* mesh);
     bool BindExtendedMaterial(NiMesh* mesh, const NiMaterial* material);
     bool BindDecorationMaterial(NiMesh* mesh);
@@ -377,12 +383,16 @@ private:
     bgfx::ProgramHandle m_softDepthProgram = BGFX_INVALID_HANDLE;
     // Texture-free depth writer for opaque materials whose slot 0 is not a
     // Texture2D (Grand Fantasia extended terrain uses Texture2DArray).
+    bgfx::ProgramHandle m_softDepthOpaqueInstancedProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle m_softDepthOpaqueSkinnedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_softDepthOpaqueProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_softDepthInstancedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_softDepthSkinnedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_softDepthTerrainProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_skinnedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_skinnedShadowProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle m_terrainInstancedProgram = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle m_terrainInstancedCubeProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_terrainProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_terrainCubeShadowProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_extendedProgram = BGFX_INVALID_HANDLE;
@@ -392,21 +402,6 @@ private:
     bgfx::ProgramHandle m_decorationInstancedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_decorationSkinnedProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_skyProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicGProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicGInstancedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicGSkinnedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicFProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicFInstancedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppBasicFSkinnedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppTerrainGProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppTerrainFProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationGProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationGInstancedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationGSkinnedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationFProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationFInstancedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppDecorationFSkinnedProgram = BGFX_INVALID_HANDLE;
-    bgfx::ProgramHandle m_lppLightProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_shadowProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_instancedShadowProgram = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle m_copyProgram = BGFX_INVALID_HANDLE;
@@ -422,6 +417,7 @@ private:
     bgfx::UniformHandle m_mapParamsUniform = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle m_mapTransform0Uniform = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle m_mapTransform1Uniform = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle m_bumpMatrixUniform = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle m_bumpParamsUniform = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle m_cameraPositionUniform = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle m_cameraDirectionUniform = BGFX_INVALID_HANDLE;

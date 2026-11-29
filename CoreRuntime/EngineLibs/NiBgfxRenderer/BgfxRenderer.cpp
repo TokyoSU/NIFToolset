@@ -48,7 +48,6 @@
 #include <NiPSSMShadowClickGenerator.h>
 #include <NiPSSMConfiguration.h>
 #include <NiSkinningMeshModifier.h>
-#include <NiInstancingMeshModifier.h>
 #if defined(NIBGFX_ENABLE_PARTICLE_INSTANCING)
 #include <NiPSParticleSystem.h>
 #include <NiPSFacingQuadGenerator.h>
@@ -60,6 +59,7 @@
 
 #include <algorithm>
 #include <array>
+#include <NiShaderFactory.h>
 #include <cstddef>
 #include <cstdint>
 #include <cctype>
@@ -740,6 +740,8 @@ public:
 
 BgfxRenderer::BgfxRenderer()
 {
+    for (auto& programs : m_lightPrograms)
+        programs.fill(bgfx::ProgramHandle{bgfx::kInvalidHandle});
     for (auto& handle : m_textureUniforms)
         handle = BGFX_INVALID_HANDLE;
     for (auto& handle : m_projectedTextureUniforms)
@@ -867,6 +869,7 @@ bool BgfxRenderer::Initialize(void* nativeWindowHandle, unsigned int width,
     m_mapParamsUniform = bgfx::createUniform("u_mapParams", bgfx::UniformType::Vec4, MAX_STANDARD_MAPS);
     m_mapTransform0Uniform = bgfx::createUniform("u_mapTransform0", bgfx::UniformType::Vec4, MAX_STANDARD_MAPS);
     m_mapTransform1Uniform = bgfx::createUniform("u_mapTransform1", bgfx::UniformType::Vec4, MAX_STANDARD_MAPS);
+    m_bumpMatrixUniform = bgfx::createUniform("u_bumpMatrix", bgfx::UniformType::Vec4);
     m_bumpParamsUniform = bgfx::createUniform("u_bumpParams", bgfx::UniformType::Vec4);
     m_cameraPositionUniform = bgfx::createUniform("u_cameraPosition", bgfx::UniformType::Vec4);
     m_cameraDirectionUniform = bgfx::createUniform("u_cameraDirection", bgfx::UniformType::Vec4);
@@ -875,6 +878,12 @@ bool BgfxRenderer::Initialize(void* nativeWindowHandle, unsigned int width,
     m_softParticleDepthUniform = bgfx::createUniform("s_softParticleDepth", bgfx::UniformType::Sampler);
     m_softParticleParamsUniform = bgfx::createUniform("u_softParticleParams", bgfx::UniformType::Vec4);
     m_sceneAmbientUniform = bgfx::createUniform("u_sceneAmbient", bgfx::UniformType::Vec4);
+    m_lppParamsUniform = bgfx::createUniform("u_lppParams", bgfx::UniformType::Vec4);
+    m_lppDepthScaleUniform = bgfx::createUniform("u_lppDepthScale", bgfx::UniformType::Vec4);
+    m_lppPosScaleUniform = bgfx::createUniform("u_lppPosScale", bgfx::UniformType::Vec4);
+    m_lppProjectionSwitchUniform = bgfx::createUniform("u_lppProjectionSwitch", bgfx::UniformType::Vec4);
+    m_lppCameraRightUniform = bgfx::createUniform("u_lppCameraRight", bgfx::UniformType::Vec4);
+    m_lppCameraUpUniform = bgfx::createUniform("u_lppCameraUp", bgfx::UniformType::Vec4);
     m_lightCountUniform = bgfx::createUniform("u_lightCount", bgfx::UniformType::Vec4);
     m_lightPositionTypeUniform = bgfx::createUniform("u_lightPositionType", bgfx::UniformType::Vec4, MAX_STANDARD_LIGHTS);
     m_lightDirectionRangeUniform = bgfx::createUniform("u_lightDirectionRange", bgfx::UniformType::Vec4, MAX_STANDARD_LIGHTS);
@@ -993,6 +1002,7 @@ bool BgfxRenderer::Initialize(void* nativeWindowHandle, unsigned int width,
         bgfx::isValid(m_mapParamsUniform) &&
         bgfx::isValid(m_mapTransform0Uniform) &&
         bgfx::isValid(m_mapTransform1Uniform) &&
+        bgfx::isValid(m_bumpMatrixUniform) &&
         bgfx::isValid(m_bumpParamsUniform) &&
         bgfx::isValid(m_cameraPositionUniform) &&
         bgfx::isValid(m_cameraDirectionUniform) &&
@@ -1001,6 +1011,12 @@ bool BgfxRenderer::Initialize(void* nativeWindowHandle, unsigned int width,
         bgfx::isValid(m_softParticleDepthUniform) &&
         bgfx::isValid(m_softParticleParamsUniform) &&
         bgfx::isValid(m_sceneAmbientUniform) &&
+        bgfx::isValid(m_lppParamsUniform) &&
+        bgfx::isValid(m_lppDepthScaleUniform) &&
+        bgfx::isValid(m_lppPosScaleUniform) &&
+        bgfx::isValid(m_lppProjectionSwitchUniform) &&
+        bgfx::isValid(m_lppCameraRightUniform) &&
+        bgfx::isValid(m_lppCameraUpUniform) &&
         bgfx::isValid(m_lightCountUniform) &&
         bgfx::isValid(m_lightPositionTypeUniform) &&
         bgfx::isValid(m_lightDirectionRangeUniform) &&
@@ -1216,6 +1232,13 @@ void BgfxRenderer::ShutdownBgfxResources()
     if (bgfx::isValid(m_particleQuadIndexBuffer))
         bgfx::destroy(m_particleQuadIndexBuffer);
 
+    for (auto& programs : m_lightPrograms)
+        for (auto& program : programs)
+        {
+            if (bgfx::isValid(program))
+                bgfx::destroy(program);
+            program = BGFX_INVALID_HANDLE;
+        }
     if (bgfx::isValid(m_basicProgram))
         bgfx::destroy(m_basicProgram);
     if (bgfx::isValid(m_instancedProgram))
@@ -1228,6 +1251,10 @@ void BgfxRenderer::ShutdownBgfxResources()
         bgfx::destroy(m_softParticleFallbackProgram);
     if (bgfx::isValid(m_softDepthProgram))
         bgfx::destroy(m_softDepthProgram);
+    if (bgfx::isValid(m_softDepthOpaqueInstancedProgram))
+        bgfx::destroy(m_softDepthOpaqueInstancedProgram);
+    if (bgfx::isValid(m_softDepthOpaqueSkinnedProgram))
+        bgfx::destroy(m_softDepthOpaqueSkinnedProgram);
     if (bgfx::isValid(m_softDepthOpaqueProgram))
         bgfx::destroy(m_softDepthOpaqueProgram);
     if (bgfx::isValid(m_softDepthInstancedProgram))
@@ -1242,6 +1269,10 @@ void BgfxRenderer::ShutdownBgfxResources()
         bgfx::destroy(m_skinnedShadowProgram);
     if (bgfx::isValid(m_terrainProgram))
         bgfx::destroy(m_terrainProgram);
+    if (bgfx::isValid(m_terrainInstancedProgram))
+        bgfx::destroy(m_terrainInstancedProgram);
+    if (bgfx::isValid(m_terrainInstancedCubeProgram))
+        bgfx::destroy(m_terrainInstancedCubeProgram);
     if (bgfx::isValid(m_terrainCubeShadowProgram))
         bgfx::destroy(m_terrainCubeShadowProgram);
     if (bgfx::isValid(m_extendedProgram))
@@ -1298,10 +1329,16 @@ void BgfxRenderer::ShutdownBgfxResources()
         &m_materialAmbientUniform, &m_materialDiffuseUniform,
         &m_materialSpecularUniform, &m_materialEmissiveUniform,
         &m_alphaParamsUniform, &m_textureParamsUniform, &m_mapParamsUniform,
-        &m_mapTransform0Uniform, &m_mapTransform1Uniform, &m_bumpParamsUniform,
+        &m_mapTransform0Uniform, &m_mapTransform1Uniform, &m_bumpParamsUniform, &m_bumpMatrixUniform,
         &m_cameraPositionUniform, &m_cameraDirectionUniform,
         &m_particleCameraRightUniform, &m_particleCameraUpUniform,
         &m_softParticleDepthUniform, &m_softParticleParamsUniform,
+        &m_lppParamsUniform,
+        &m_lppDepthScaleUniform,
+        &m_lppPosScaleUniform,
+        &m_lppProjectionSwitchUniform,
+        &m_lppCameraRightUniform,
+        &m_lppCameraUpUniform,
         &m_sceneAmbientUniform, &m_lightCountUniform,
         &m_lightPositionTypeUniform, &m_lightDirectionRangeUniform,
         &m_lightDiffuseDimmerUniform, &m_lightAmbientFalloffUniform,
@@ -1359,6 +1396,8 @@ void BgfxRenderer::ShutdownBgfxResources()
     m_softParticleProgram = BGFX_INVALID_HANDLE;
     m_softParticleFallbackProgram = BGFX_INVALID_HANDLE;
     m_softDepthProgram = BGFX_INVALID_HANDLE;
+    m_softDepthOpaqueInstancedProgram = BGFX_INVALID_HANDLE;
+    m_softDepthOpaqueSkinnedProgram = BGFX_INVALID_HANDLE;
     m_softDepthOpaqueProgram = BGFX_INVALID_HANDLE;
     m_softDepthInstancedProgram = BGFX_INVALID_HANDLE;
     m_softDepthSkinnedProgram = BGFX_INVALID_HANDLE;
@@ -1367,6 +1406,8 @@ void BgfxRenderer::ShutdownBgfxResources()
     m_skinnedShadowProgram = BGFX_INVALID_HANDLE;
     m_terrainProgram = BGFX_INVALID_HANDLE;
     m_terrainCubeShadowProgram = BGFX_INVALID_HANDLE;
+    m_terrainInstancedProgram = BGFX_INVALID_HANDLE;
+    m_terrainInstancedCubeProgram = BGFX_INVALID_HANDLE;
     m_extendedProgram = BGFX_INVALID_HANDLE;
     m_extendedInstancedProgram = BGFX_INVALID_HANDLE;
     m_extendedSkinnedProgram = BGFX_INVALID_HANDLE;
@@ -4535,33 +4576,12 @@ bool BgfxRenderer::BindCachedInstanceStream(NiMesh* mesh,
     const bool volatileSource =
         (access & NiDataStream::ACCESS_CPU_WRITE_VOLATILE) != 0;
 
-    // StaticBounds is the Gamebryo-side promise used by Grand Fantasia's
-    // map instancer: the placement transforms and merged world bound no
-    // longer change after finalization. The transform stream itself is
-    // historically marked MUTABLE, so use the modifier hint rather than the
-    // legacy access mask to keep it in a true immutable bgfx buffer.
-    bool staticInstanceHint = false;
-    if (NiMeshModifier* modifier =
-            mesh->GetModifierByType(&NiInstancingMeshModifier::ms_RTTI))
-    {
-        NiInstancingMeshModifier* instancing =
-            static_cast<NiInstancingMeshModifier*>(modifier);
-        staticInstanceHint = instancing->GetStaticBounds() && !volatileSource;
-    }
-
-    // A non-static mutable stream starts life in a cheap static GPU buffer.
-    // If its NiDataStream revision changes later (animated rigid instances),
-    // promote it once to a persistent dynamic buffer. This mirrors the
-    // renderer's ordinary mesh-cache strategy and avoids recreating a GPU
-    // buffer every frame.
+    // Keep an unchanged stream immutable, including mutable map placements.
+    // A changed revision promotes the stream even when its bounds are static.
     const bool staticRevisionChanged =
-        bgfx::isValid(gpu.m_staticBuffer) &&
-        gpu.m_revision != 0 &&
-        gpu.m_revision != revision;
+        bgfx::isValid(gpu.m_staticBuffer) && gpu.m_revision != revision;
 
-    if (volatileSource ||
-        gpu.m_dynamic ||
-        (!staticInstanceHint && staticRevisionChanged))
+    if (volatileSource || gpu.m_dynamic || staticRevisionChanged)
     {
         if (!gpu.m_dynamic)
         {
@@ -4618,18 +4638,18 @@ bool BgfxRenderer::BindCachedInstanceStream(NiMesh* mesh,
             if (!rawData)
                 return false;
 
-            if (sourceChanged)
-                gpu.m_uploadedCount = 0;
-
-            const std::uint32_t uploadCount =
-                NiMax(gpu.m_uploadedCount, requiredCount);
-            const std::uint32_t byteCount = uploadCount * kInstanceStride;
-            const bgfx::Memory* memory = bgfx::copy(rawData, byteCount);
+            const std::uint32_t uploadStart =
+                sourceChanged ? 0u : gpu.m_uploadedCount;
+            const auto* source = static_cast<const std::uint8_t*>(rawData) +
+                static_cast<size_t>(uploadStart) * kInstanceStride;
+            const std::uint32_t byteCount =
+                (requiredCount - uploadStart) * kInstanceStride;
+            const bgfx::Memory* memory = bgfx::copy(source, byteCount);
             stream->Unlock(NiDataStream::LOCK_TOOL_READ);
 
-            bgfx::update(gpu.m_dynamicBuffer, 0, memory);
+            bgfx::update(gpu.m_dynamicBuffer, uploadStart, memory);
             gpu.m_revision = revision;
-            gpu.m_uploadedCount = uploadCount;
+            gpu.m_uploadedCount = requiredCount;
             gpu.m_uploadedFrame = m_frameSerial;
             ++m_instanceDynamicUploads;
         }
@@ -4821,7 +4841,8 @@ bool BgfxRenderer::EnsureTexture(NiTexture* texture)
     return false;
 }
 
-void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
+void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh, bool allowVertexLighting,
+    bool reserveSoftDepthSlot)
 {
     m_currentPssmActive = false;
     m_currentPssmTexture = BGFX_INVALID_HANDLE;
@@ -4849,7 +4870,8 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     const NiMaterial* activeMaterial = mesh ? mesh->GetActiveMaterial() : nullptr;
     const NiFixedString activeMaterialName = activeMaterial ?
         activeMaterial->GetName() : NiFixedString();
-    const bool extendedMaterial = activeMaterialName == "NiExtendedMaterial";
+    const bool extendedMaterial = activeMaterialName == "NiExtendedMaterial" ||
+        (mesh && mesh->GetMaterialBeforeSwap() && mesh->GetMaterialBeforeSwap()->GetName() == "NiExtendedMaterial");
     const bool decorationMaterial =
         activeMaterialName == "NiDecorationMaterial" ||
         activeMaterialName == "NiLPPDecorationFinalMaterial" ||
@@ -4906,7 +4928,7 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
         mapParams[i] = {
             enabled ? 1.0f : 0.0f,
             static_cast<float>(uvSet < 8 ? uvSet : 0),
-            0.0f,
+            map && map->GetTextureTransform() ? 1.0f : 0.0f,
             0.0f
         };
 
@@ -4915,12 +4937,12 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
             const NiMatrix3* transform = map->GetTextureTransform()->GetMatrix();
             if (transform)
             {
-                mapTransform0[i][0] = transform->GetEntry(0, 0);
-                mapTransform0[i][1] = transform->GetEntry(0, 1);
-                mapTransform0[i][2] = transform->GetEntry(0, 2);
-                mapTransform1[i][0] = transform->GetEntry(1, 0);
-                mapTransform1[i][1] = transform->GetEntry(1, 1);
-                mapTransform1[i][2] = transform->GetEntry(1, 2);
+                mapTransform0[i].x = transform->GetEntry(0, 0);
+                mapTransform0[i].y = transform->GetEntry(0, 1);
+                mapTransform0[i].z = transform->GetEntry(0, 2);
+                mapTransform1[i].x = transform->GetEntry(1, 0);
+                mapTransform1[i].y = transform->GetEntry(1, 1);
+                mapTransform1[i].z = transform->GetEntry(1, 2);
             }
         }
 
@@ -4936,8 +4958,9 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     if (texturing && texturing->GetBumpMap())
     {
         const NiTexturingProperty::BumpMap* bump = texturing->GetBumpMap();
-        bumpParams[0] = bump->GetLumaScale();
-        bumpParams[1] = bump->GetLumaOffset();
+        const float matrix[4] = { bump->GetBumpMat00(), bump->GetBumpMat01(),
+            bump->GetBumpMat10(), bump->GetBumpMat11() };
+        bgfx::setUniform(m_bumpMatrixUniform, matrix);
     }
     if (texturing && texturing->GetParallaxMap())
         bumpParams[2] = texturing->GetParallaxMap()->GetOffset();
@@ -4962,7 +4985,7 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
         matAmbient[0] = ambient.r; matAmbient[1] = ambient.g; matAmbient[2] = ambient.b; matAmbient[3] = alpha;
         matDiffuse[0] = diffuse.r; matDiffuse[1] = diffuse.g; matDiffuse[2] = diffuse.b; matDiffuse[3] = alpha;
         matSpecular[0] = specular.r; matSpecular[1] = specular.g; matSpecular[2] = specular.b;
-        matSpecular[3] = std::max(material->GetShineness(), 1.0f);
+        matSpecular[3] = std::max(material->GetShineness(), 0.0f);
         matEmissive[0] = emissive.r; matEmissive[1] = emissive.g; matEmissive[2] = emissive.b; matEmissive[3] = alpha;
     }
     bgfx::setUniform(m_materialAmbientUniform, matAmbient);
@@ -4980,10 +5003,11 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     if (!specular)
         specular = NiSpecularProperty::GetDefault();
 
+    const bool hasVertexColors = !allowVertexLighting || mesh->ContainsData(NiCommonSemantics::COLOR());
     float textureParams[4] = {
         static_cast<float>(texturing ? texturing->GetApplyMode() :
             NiTexturingProperty::APPLY_MODULATE),
-        static_cast<float>(vertexColor ? vertexColor->GetSourceMode() :
+        static_cast<float>(vertexColor && hasVertexColors ? vertexColor->GetSourceMode() :
             NiVertexColorProperty::SOURCE_IGNORE),
         static_cast<float>(vertexColor ? vertexColor->GetLightingMode() :
             NiVertexColorProperty::LIGHTING_E_A_D),
@@ -5024,6 +5048,8 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     float sceneAmbient[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
     unsigned int lightCount = 0;
 
+    const bool hasLightNormals = !allowVertexLighting || mesh->ContainsData(NiCommonSemantics::NORMAL()) ||
+        mesh->ContainsData(NiCommonSemantics::NORMAL_BP());
     if (m_pkCurrEffects)
     {
         NiDynEffectStateIter iter = m_pkCurrEffects->GetLightHeadPos();
@@ -5042,7 +5068,7 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
                 continue;
             }
 
-            if (lightCount >= MAX_STANDARD_LIGHTS)
+            if (!hasLightNormals || lightCount >= MAX_STANDARD_LIGHTS)
                 continue;
 
             auto& posType = lightPositionType[lightCount];
@@ -5076,18 +5102,16 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
                 posType = { position.x, position.y, position.z,
                     (effectType == NiDynamicEffect::SPOT_LIGHT ||
                      effectType == NiDynamicEffect::SHADOWSPOT_LIGHT) ? 2.0f : 1.0f };
-                dirRange[3] = std::max(light->GetRange(), 0.0f);
+                dirRange.w = std::max(light->GetRange(), 0.0f);
 
-                if (posType[3] > 1.5f)
+                if (posType.w > 1.5f)
                 {
                     const NiSpotLight* spot = static_cast<const NiSpotLight*>(light);
                     const NiPoint3& direction = spot->GetWorldDirection();
-                    dirRange[0] = direction.x;
-                    dirRange[1] = direction.y;
-                    dirRange[2] = direction.z;
-                    spotParams = { spot->GetInnerSpotAngleCos(),
-                        spot->GetSpotAngleCos(),
-                        std::max(spot->GetSpotExponent(), 0.0f), 1.0f };
+                    dirRange.x = direction.x;
+                    dirRange.y = direction.y;
+                    dirRange.z = direction.z;
+                    spotParams = { spot->GetInnerSpotAngleCos(), spot->GetSpotAngleCos(), std::max(spot->GetSpotExponent(), 0.0f), 1.0f };
                 }
             }
             boundLights[lightCount] = light;
@@ -5096,10 +5120,6 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     }
 
     bgfx::setUniform(m_sceneAmbientUniform, sceneAmbient);
-    const float lightCountParams[4] = {
-        static_cast<float>(lightCount), 0.0f, 0.0f, 0.0f
-    };
-    bgfx::setUniform(m_lightCountUniform, lightCountParams);
     bgfx::setUniform(m_lightPositionTypeUniform, lightPositionType.data(), MAX_STANDARD_LIGHTS);
     bgfx::setUniform(m_lightDirectionRangeUniform, lightDirectionRange.data(), MAX_STANDARD_LIGHTS);
     bgfx::setUniform(m_lightDiffuseDimmerUniform, lightDiffuseDimmer.data(), MAX_STANDARD_LIGHTS);
@@ -5112,13 +5132,15 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     const NiFogProperty* fog = m_pkCurrProp ? m_pkCurrProp->GetFog() : nullptr;
     if (!fog)
         fog = NiFogProperty::GetDefault();
-    if (fog && fog->GetFog() && fog->GetFogFunction() != NiFogProperty::FOG_VERTEX_ALPHA)
+    if (fog && fog->GetFog() && fog->GetDepth() > 0.0f && fogColor[3] > 0.0f &&
+        (fog->GetFogFunction() == NiFogProperty::FOG_Z_LINEAR ||
+         fog->GetFogFunction() == NiFogProperty::FOG_RANGE_SQ))
     {
         const NiColor& color = fog->GetFogColor();
         fogColor[0] = color.r; fogColor[1] = color.g; fogColor[2] = color.b;
         const float depthRange = std::max(m_frustum.m_fFar - m_frustum.m_fNear, 1e-5f);
         const float worldDepth = std::max(depthRange * fog->GetDepth(), 1e-5f);
-        const float maxFog = std::max(m_maxFogValue, 1e-5f);
+        const float maxFog = fogColor[3];
         const float maxFogFactor = 1.0f / maxFog - 1.0f;
         fogParams[0] = 1.0f;
         fogParams[1] = static_cast<float>(fog->GetFogFunction());
@@ -5210,7 +5232,10 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
     std::array<NiBgfxMath::Vec4, MAX_PROJECTED_EFFECTS> projectedClipPlane{};
     std::array<NiTextureEffect*, MAX_PROJECTED_EFFECTS> projectedEffects{};
     unsigned int projectedCount = 0;
-    const unsigned int maxProjectedEffects = decorationMaterial ? 2u :
+    const bool decorationFinal = activeMaterialName == "NiLPPDecorationFinalMaterial";
+    const bool reservedLastSampler = decorationMaterial || reserveSoftDepthSlot ||
+        activeMaterialName == "NiLPPFinalMaterial";
+    const unsigned int maxProjectedEffects = decorationFinal ? 1u : reservedLastSampler ? 2u :
         MAX_PROJECTED_EFFECTS;
 
     const auto appendProjectedEffect = [&](NiTextureEffect* effect, float effectKind)
@@ -5286,11 +5311,11 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
 
     std::array<bool, 16> samplerUsed{};
     for (unsigned int i = 0; i < MAX_STANDARD_MAPS; ++i)
-        samplerUsed[i] = mapParams[i][0] > 0.5f;
+        samplerUsed[i] = mapParams[i].x > 0.5f;
     samplerUsed[11] = envUses2D;
     samplerUsed[12] = envUsesCube;
     for (unsigned int i = 0; i < projectedCount; ++i)
-        samplerUsed[13u + i] = projectedParams[i][0] > 0.5f;
+        samplerUsed[13u + i] = projectedParams[i].x > 0.5f;
 
     // Material-specialized fragment shaders repurpose several standard
     // sampler stages. Never lend those stages to a dynamic shadow map because
@@ -5300,8 +5325,10 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
         samplerUsed[0] = true; // terrain diffuse Texture2DArray
         samplerUsed[1] = true; // terrain alpha Texture2DArray
     }
-    if (decorationMaterial)
-        samplerUsed[15] = true; // screen-door fade mask
+    if (decorationFinal)
+        samplerUsed[14] = true; // Light accumulation texture.
+    if (reservedLastSampler)
+        samplerUsed[15] = true; // Decoration fade mask or soft-particle scene depth.
 
     const auto samplerUniformFor2DSlot = [&](unsigned int slot) -> bgfx::UniformHandle
     {
@@ -5334,12 +5361,11 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
         for (int i = static_cast<int>(MAX_PROJECTED_EFFECTS) - 1; i >= 0; --i)
         {
             const unsigned int slot = 13u + static_cast<unsigned int>(i);
-            if (projectedParams[i][0] > 0.5f)
+            if (projectedParams[i].x > 0.5f)
             {
-                projectedParams[i][0] = 0.0f;
+                projectedParams[i].x = 0.0f;
                 projectedEffects[i] = nullptr;
-                bgfx::setTexture(static_cast<std::uint8_t>(slot),
-                    m_projectedTextureUniforms[i], m_whiteTexture);
+                bgfx::setTexture(static_cast<std::uint8_t>(slot), m_projectedTextureUniforms[i], m_whiteTexture);
                 samplerUsed[slot] = true;
                 return static_cast<int>(slot);
             }
@@ -5384,8 +5410,8 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
             continue;
 
         NiShadowTechnique* technique = generator->GetShadowTechnique();
-        const bool pointCube = lightPositionType[lightIndex][3] > 0.5f &&
-            lightPositionType[lightIndex][3] < 1.5f &&
+        const bool pointCube = lightPositionType[lightIndex].w > 0.5f &&
+            lightPositionType[lightIndex].w < 1.5f &&
             technique->GetUseCubeMapForPointLight() &&
             shadowMap->GetTextureType() == NiShadowMap::TT_CUBE;
 
@@ -5493,7 +5519,7 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
         // already-packed matrices/viewports generated by Gamebryo so culling,
         // atlas layout, and sub-texel stabilization stay authoritative.
         if (!m_currentPssmActive && pssmGenerator && !pointCube &&
-            lightPositionType[lightIndex][3] < 0.5f &&
+            lightPositionType[lightIndex].w < 0.5f &&
             pssmGenerator->LightSupportsPSSM(generator, light))
         {
             NiPSSMConfiguration* config = pssmGenerator->GetConfiguration(generator, false);
@@ -5550,8 +5576,7 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
                 pssmParams[2] = static_cast<float>(sliceCount);
                 pssmParams[3] = static_cast<float>(samplerSlot);
                 m_currentPssmTexture = shadowData->m_handle;
-                m_currentPssmSamplerFlags = SamplerFlags(
-                    shadowMap->GetClampMode(), shadowMap->GetFilterMode());
+                m_currentPssmSamplerFlags = SamplerFlags(shadowMap->GetClampMode(), shadowMap->GetFilterMode());
                 m_currentPssmActive = true;
                 m_currentTerrainShadowTexture = shadowData->m_handle;
                 m_currentTerrainShadowSamplerFlags = m_currentPssmSamplerFlags;
@@ -5563,11 +5588,24 @@ void BgfxRenderer::BindMaterialAndTexture(NiMesh* mesh)
 
     for (unsigned int i = 0; i < MAX_PROJECTED_EFFECTS; ++i)
     {
-        if (projectedParams[i][0] <= 0.5f && !samplerUsed[13u + i])
+        if (projectedParams[i].x <= 0.5f && !samplerUsed[13u + i])
             bgfx::setTexture(static_cast<std::uint8_t>(13u + i),
                 m_projectedTextureUniforms[i], m_whiteTexture);
     }
 
+    const auto* standard = NiDynamicCast(NiStandardMaterial, activeMaterial);
+    const bool vertexLit = allowVertexLighting && lightCount != 0 &&
+        standard && !standard->GetForcePerPixelLighting() &&
+        vertexColor && vertexColor->GetLightingMode() == NiVertexColorProperty::LIGHTING_E_A_D &&
+        mapParams[MAP_NORMAL].x == 0 && mapParams[MAP_PARALLAX].x == 0 &&
+        std::none_of(lightShadowParams.begin(), lightShadowParams.end(),
+            [](const NiBgfxMath::Vec4& params) { return params.x != 0; });
+    const float lightCountParams[4] = {
+        static_cast<float>(lightCount), vertexLit ? 1.0f : 0.0f,
+        standard && standard->GetSaturateShading() ? 1.0f : 0.0f,
+        standard && standard->GetSaturateTextures() ? 1.0f : 0.0f
+    };
+    bgfx::setUniform(m_lightCountUniform, lightCountParams);
     bgfx::setUniform(m_lightShadowParamsUniform, lightShadowParams.data(), MAX_STANDARD_LIGHTS);
     bgfx::setUniform(m_lightShadowExtraUniform, lightShadowExtra.data(), MAX_STANDARD_LIGHTS);
     bgfx::setUniform(m_lightShadowMatrix0Uniform, lightShadowMatrix0.data(), MAX_STANDARD_LIGHTS);
@@ -5708,22 +5746,22 @@ bool BgfxRenderer::BindTerrainMaterial(NiMesh* mesh)
         };
 
         if ((debugValue & DEBUG_DISABLE_NORMAL_MAPS) != 0)
-            features0[i][1] = 0.0f;
+            features0[i].y = 0.0f;
         if ((debugValue & DEBUG_DISABLE_PARALLAX_MAPS) != 0)
-            features0[i][2] = 0.0f;
+            features0[i].z = 0.0f;
         if ((debugValue & DEBUG_DISABLE_DETAIL_MAPS) != 0)
-            features0[i][3] = 0.0f;
+            features0[i].w = 0.0f;
         if ((debugValue & DEBUG_DISABLE_DISTRIBUTION_MASKS) != 0)
-            features1[i][0] = 0.0f;
+            features1[i].x = 0.0f;
         if ((debugValue & DEBUG_DISABLE_SPECULAR_MAPS) != 0)
-            features1[i][1] = 0.0f;
+            features1[i].y = 0.0f;
 
         // NiTerrainMaterial's BAKE_DIFFUSE descriptor disables normal and
         // parallax mapping before it builds the pixel graph.
         if (renderMode == 1)
         {
-            features0[i][1] = 0.0f;
-            features0[i][2] = 0.0f;
+            features0[i].y = 0.0f;
+            features0[i].z = 0.0f;
         }
     }
 
@@ -6045,7 +6083,7 @@ bool BgfxRenderer::BindExtendedMaterial(NiMesh* mesh, const NiMaterial* material
     bgfx::setUniform(m_extendedTerrainInfoUniform, terrainInfo);
     bgfx::setUniform(m_extendedAlphaInfoUniform, alphaInfo);
     bgfx::setUniform(m_extendedLayerDataUniform, layers.data(),
-        NiExtendedMaterial::MAX_TERRAIN_LAYERS);
+        static_cast<std::uint16_t>(layerCount));
     return true;
 }
 
@@ -6232,30 +6270,29 @@ bool BgfxRenderer::BindSkyMaterial(NiMesh* mesh)
         // disabling only that stage is the closest safe runtime equivalent.
         if ((colorMap == 1u || colorMap == 4u) && !validCubeMap)
         {
-            stageConfig[stage][3] = 0.0f;
+            stageConfig[stage].w = 0.0f;
         }
         bgfx::setTexture(static_cast<std::uint8_t>(stage),
             m_skyTextureUniforms[stage], texture, samplerFlags);
 
         NiSprintf(name, sizeof(name), "g_Stage%dModifierConstant",
             static_cast<int>(stage));
-        stageModifier[stage][0] = getFloat(name, 1.0f);
+        stageModifier[stage].x = getFloat(name, 1.0f);
         NiSprintf(name, sizeof(name), "g_Stage%dModifierExponent",
             static_cast<int>(stage));
-        stageModifier[stage][1] = getFloat(name, 1.0f);
+        stageModifier[stage].y = getFloat(name, 1.0f);
         NiSprintf(name, sizeof(name), "g_Stage%dModifierHorizonBias",
             static_cast<int>(stage));
-        stageModifier[stage][2] = getFloat(name, 0.0f);
+        stageModifier[stage].z = getFloat(name, 0.0f);
 
         NiSprintf(name, sizeof(name), "g_Stage%dGradientExponent",
             static_cast<int>(stage));
-        gradientParams[stage][0] = getFloat(name, 1.0f);
+        gradientParams[stage].x = getFloat(name, 1.0f);
         NiSprintf(name, sizeof(name), "g_Stage%dGradientHorizonBias",
             static_cast<int>(stage));
-        gradientParams[stage][1] = getFloat(name, 0.0f);
+        gradientParams[stage].y = getFloat(name, 0.0f);
 
-        NiSprintf(name, sizeof(name), "g_Stage%dGradientHorizonColor",
-            static_cast<int>(stage));
+        NiSprintf(name, sizeof(name), "g_Stage%dGradientHorizonColor", static_cast<int>(stage));
         if (NiColorExtraData* color = NiDynamicCast(NiColorExtraData,
             mesh->GetExtraData(NiFixedString(name))))
         {
@@ -6271,8 +6308,7 @@ bool BgfxRenderer::BindSkyMaterial(NiMesh* mesh)
             gradientZenith[stage] = { value.r, value.g, value.b, value.a };
         }
 
-        NiSprintf(name, sizeof(name), "g_Stage%dSkyboxOrientation",
-            static_cast<int>(stage));
+        NiSprintf(name, sizeof(name), "g_Stage%dSkyboxOrientation", static_cast<int>(stage));
         float orientation[16] =
         {
             1.0f, 0.0f, 0.0f, 0.0f,
@@ -6377,10 +6413,25 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
     // selected PCF/VSM encoding.
     int shadowWriteMode = -1;
     const NiMaterial* activeMaterial = mesh->GetActiveMaterial();
+    LightPass lightPass = LightPass::Count;
     if (activeMaterial)
     {
         const NiFixedString& materialName = activeMaterial->GetName();
-        if (materialName == "NiPointShadowWriteMat")
+        if (materialName == "NiLPPDepthNormalMaterial")
+            lightPass = LightPass::StandardDepth;
+        else if (materialName == "NiLPPFinalMaterial")
+            lightPass = LightPass::StandardFinal;
+        else if (materialName == "NiLPPTerrainDepthNormalMaterial")
+            lightPass = LightPass::TerrainDepth;
+        else if (materialName == "NiLPPTerrainFinalMaterial")
+            lightPass = LightPass::TerrainFinal;
+        else if (materialName == "NiLPPDecorationDepthNormalMaterial")
+            lightPass = LightPass::DecorationDepth;
+        else if (materialName == "NiLPPDecorationFinalMaterial")
+            lightPass = LightPass::DecorationFinal;
+        else if (materialName == "NiLPPLightMaterial")
+            lightPass = LightPass::Light;
+        else if (materialName == "NiPointShadowWriteMat")
             shadowWriteMode = 2;
         else if (materialName == "NiDirShadowWriteMat" ||
             materialName == "NiSpotShadowWriteMat")
@@ -6389,16 +6440,24 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
                 m_shadowTechnique->GetName() == "NiVSMShadowTechnique") ? 1 : 0;
         }
     }
+    const NiMaterial* surfaceMaterial = activeMaterial;
+    if ((lightPass == LightPass::StandardDepth || lightPass == LightPass::StandardFinal) &&
+        mesh->GetMaterialBeforeSwap() && mesh->GetMaterialBeforeSwap()->GetName() == "NiExtendedMaterial")
+    {
+        surfaceMaterial = mesh->GetMaterialBeforeSwap();
+        lightPass = lightPass == LightPass::StandardDepth ? LightPass::ExtendedDepth : LightPass::ExtendedFinal;
+    }
     const bool shadowWrite = shadowWriteMode >= 0 &&
         bgfx::isValid(m_shadowProgram);
     const bool vsmBlur = activeMaterial &&
         activeMaterial->GetName() == "NiVSMBlurMaterial" &&
         bgfx::isValid(m_vsmBlurProgram);
     const bool terrainMaterial = activeMaterial &&
-        activeMaterial->GetName() == "NiTerrainMaterial" &&
+        (activeMaterial->GetName() == "NiTerrainMaterial" || lightPass == LightPass::TerrainDepth ||
+         lightPass == LightPass::TerrainFinal) &&
         bgfx::isValid(m_terrainProgram);
-    const bool extendedMaterial = activeMaterial &&
-        activeMaterial->GetName() == "NiExtendedMaterial" &&
+    const bool extendedMaterial = surfaceMaterial &&
+        surfaceMaterial->GetName() == "NiExtendedMaterial" &&
         bgfx::isValid(m_extendedProgram);
     const bool decorationMaterial = activeMaterial &&
         (activeMaterial->GetName() == "NiDecorationMaterial" ||
@@ -6427,7 +6486,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
     // expanded from one shared quad in the vertex shader. The existing
     // Gamebryo simulation/generator remains attached as a correctness
     // fallback for unsupported particle variants while this path is proven.
-    if (!vsmBlur && !terrainMaterial && !extendedMaterial &&
+    if (lightPass == LightPass::Count && !vsmBlur && !terrainMaterial && !extendedMaterial &&
         !decorationMaterial && !skyMaterial &&
         TryRenderFacingQuadParticles(mesh, shadowWrite))
     {
@@ -6455,8 +6514,22 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
     const bool staticGpuCacheable = IsMeshGpuCacheable(mesh);
     MeshCache* meshCache = GetOrCreateMeshCache(mesh);
 
+    NiDataStreamRef* instanceRef = mesh->GetInstanced() && !hardwareSkinned ?
+        mesh->GetVisibleInstanceStream() : nullptr;
+    NiDataStream* instanceStream = instanceRef ? instanceRef->GetDataStream() : nullptr;
+    const bool hasTransformStream = instanceStream &&
+        instanceStream->GetStride() == sizeof(float) * 12u;
     for (unsigned int submesh = 0; submesh < submeshCount; ++submesh)
     {
+        if (hasTransformStream)
+        {
+            const auto& region = instanceRef->GetRegionForSubmesh(submesh);
+            const auto total = instanceStream->GetTotalCount();
+            if (region.GetRange() == 0 || region.GetStartIndex() > total ||
+                region.GetRange() > total - region.GetStartIndex())
+                continue;
+        }
+
         NiDataStreamElementLock positionLock(mesh, positionSemantic, 0,
             NiDataStreamElement::F_UNKNOWN, NiDataStream::LOCK_READ);
         if (!positionLock.IsLocked() || submesh >= positionLock.GetSubmeshCount())
@@ -7621,19 +7694,20 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
         }
 
         SetModelTransform(mesh->GetWorldTransform());
-        BindMaterialAndTexture(mesh);
+        const bool mayUseSoftDepth = lightPass == LightPass::Count && isParticleSystem && !hardwareSkinned &&
+            !shadowWrite && !vsmBlur && CanUseSoftParticles();
+        BindMaterialAndTexture(mesh, lightPass == LightPass::Count && !isParticleSystem && !shadowWrite && !vsmBlur &&
+            !skyMaterial && !decorationMaterial && !terrainMaterial, mayUseSoftDepth);
         const bool terrainBound = terrainMaterial && !shadowWrite && !vsmBlur &&
             BindTerrainMaterial(mesh);
         const bool extendedBound = extendedMaterial && !shadowWrite && !vsmBlur &&
-            !terrainBound && BindExtendedMaterial(mesh, activeMaterial);
+            !terrainBound && BindExtendedMaterial(mesh, surfaceMaterial);
         const bool decorationBound = decorationMaterial && !shadowWrite && !vsmBlur &&
             !terrainBound && !extendedBound && BindDecorationMaterial(mesh);
         const bool skyBound = skyMaterial && !shadowWrite && !vsmBlur &&
             !terrainBound && !extendedBound && !decorationBound && BindSkyMaterial(mesh);
-        const bool softParticleFallback = isParticleSystem &&
-            !hardwareSkinned && !shadowWrite && !vsmBlur && !terrainBound &&
-            !extendedBound && !decorationBound && !skyBound &&
-            CanUseSoftParticles();
+        const bool softParticleFallback = mayUseSoftDepth && !terrainBound &&
+            !extendedBound && !decorationBound && !skyBound;
         if (isParticleSystem && !m_softParticleFirstDrawLogged)
         {
             const NiAlphaProperty* softAlpha =
@@ -7665,7 +7739,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
         bgfx::setState(state);
         bgfx::setStencil(stencilState);
 
-        const bgfx::ProgramHandle drawProgram = softParticleFallback ?
+        bgfx::ProgramHandle drawProgram = softParticleFallback ?
             m_softParticleFallbackProgram : (hardwareSkinned ?
             (shadowWrite ? m_skinnedShadowProgram :
                 (extendedBound ? m_extendedSkinnedProgram :
@@ -7679,10 +7753,32 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
                         (extendedBound ? m_extendedProgram :
                             (decorationBound ? m_decorationProgram :
                                 (skyBound ? m_skyProgram : m_basicProgram)))))));
-        const bgfx::ProgramHandle instancedDrawProgram = shadowWrite ?
+        bgfx::ProgramHandle instancedDrawProgram = shadowWrite ?
             m_instancedShadowProgram :
+            terrainBound ? (m_currentTerrainShadowCube ?
+                m_terrainInstancedCubeProgram : m_terrainInstancedProgram) :
             (extendedBound ? m_extendedInstancedProgram :
                 (decorationBound ? m_decorationInstancedProgram : m_instancedProgram));
+
+        if (lightPass != LightPass::Count)
+        {
+            // Extended material can disable splatting or lack its optional arrays.
+            LightPass pass = lightPass;
+            if (!extendedBound && pass == LightPass::ExtendedDepth) pass = LightPass::StandardDepth;
+            if (!extendedBound && pass == LightPass::ExtendedFinal) pass = LightPass::StandardFinal;
+            if (!BindLightPass(pass))
+                continue;
+            drawProgram = GetLightProgram(pass, hardwareSkinned ?
+                LightGeometry::Skinned : LightGeometry::Ordinary);
+            if (!bgfx::isValid(drawProgram))
+                continue;
+            if (mesh->GetInstanced() && !hardwareSkinned)
+            {
+                instancedDrawProgram = GetLightProgram(pass, LightGeometry::Instanced);
+                if (!bgfx::isValid(instancedDrawProgram))
+                    continue;
+            }
+        }
 
         // Soft particles need scene depth for opaque geometry and for
         // alpha-tested/cutout geometry such as foliage. Some legacy
@@ -7700,7 +7796,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
         const bool softDepthOccluder =
             (state & BGFX_STATE_WRITE_Z) != 0 || softDepthAlphaTested;
 
-        const bool mirrorSoftDepth = m_softParticleDepthViewActive &&
+        const bool mirrorSoftDepth = lightPass == LightPass::Count && m_softParticleDepthViewActive &&
             m_softParticlesEnabled && m_softParticleDepthClearedThisFrame &&
             !isParticleSystem && !shadowWrite && !vsmBlur && !skyBound &&
             softDepthOccluder;
@@ -7712,8 +7808,10 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
         // Texture2DArray there, so using that shader produces D3D11
         // DEVICE_DRAW_VIEW_DIMENSION_MISMATCH. Extended terrain is opaque;
         // mirror it with the texture-free depth writer instead.
+        const bgfx::ProgramHandle softDepthInstancedProgram = extendedBound ?
+            m_softDepthOpaqueInstancedProgram : m_softDepthInstancedProgram;
         const bgfx::ProgramHandle softDepthDrawProgram = hardwareSkinned ?
-            m_softDepthSkinnedProgram :
+            (extendedBound ? m_softDepthOpaqueSkinnedProgram : m_softDepthSkinnedProgram) :
             (terrainBound ? m_softDepthTerrainProgram :
                 (extendedBound ? m_softDepthOpaqueProgram : m_softDepthProgram));
 
@@ -7748,10 +7846,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
             bgfx::isValid(instancedDrawProgram) &&
             (bgfx::getCaps()->supported & BGFX_CAPS_INSTANCING) != 0)
         {
-            NiDataStreamRef* instanceRef = mesh->GetVisibleInstanceStream();
-            NiDataStream* instanceStream = instanceRef ? instanceRef->GetDataStream() : nullptr;
-            if (instanceRef && instanceStream &&
-                instanceStream->GetStride() == sizeof(float) * 12u)
+            if (hasTransformStream)
             {
                 const NiDataStream::Region& region =
                     instanceRef->GetRegionForSubmesh(submesh);
@@ -7775,7 +7870,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
                     if (BindCachedInstanceStream(
                             mesh, instanceRef, submesh, instanceCount))
                     {
-                        submitSoftDepth(m_softDepthInstancedProgram);
+                        submitSoftDepth(softDepthInstancedProgram);
                         bgfx::submit(m_viewId, instancedDrawProgram);
                     }
                     else
@@ -7812,7 +7907,7 @@ void BgfxRenderer::Do_RenderMesh(NiMesh* mesh)
                                     static_cast<size_t>(instanceCount) *
                                         INSTANCE_STRIDE);
                                 bgfx::setInstanceDataBuffer(&instanceBuffer);
-                                submitSoftDepth(m_softDepthInstancedProgram);
+                                submitSoftDepth(softDepthInstancedProgram);
                                 bgfx::submit(m_viewId, instancedDrawProgram);
                             }
                             else
@@ -8088,8 +8183,8 @@ bool BgfxRenderer::TryRenderFacingQuadParticles(NiMesh* mesh,
     bgfx::setUniform(m_particleCameraUpUniform, cameraUp);
 
     SetModelTransform(mesh->GetWorldTransform());
-    BindMaterialAndTexture(mesh);
     const bool useSoftParticles = CanUseSoftParticles();
+    BindMaterialAndTexture(mesh, false, useSoftParticles);
     if (!m_softParticleFirstDrawLogged)
     {
         const NiAlphaProperty* softAlpha =
@@ -8156,6 +8251,7 @@ std::string BgfxRenderer::GetBackendShaderDirectory() const
     case bgfx::RendererType::Direct3D12: backend = "dx11"; break;
     case bgfx::RendererType::OpenGL: backend = "glsl"; break;
     case bgfx::RendererType::Vulkan: backend = "spirv"; break;
+    case bgfx::RendererType::Metal: backend = "metal"; break;
     default: backend = "unsupported"; break;
     }
 
@@ -8177,6 +8273,7 @@ bgfx::ShaderHandle BgfxRenderer::LoadShader(const char* name) const
     case bgfx::RendererType::Direct3D12: backend = "dx11"; break;
     case bgfx::RendererType::OpenGL:     backend = "glsl"; break;
     case bgfx::RendererType::Vulkan:     backend = "spirv"; break;
+    case bgfx::RendererType::Metal: backend = "metal"; break;
     default:                             backend = "unsupported"; break;
     }
 
@@ -8358,6 +8455,10 @@ bool BgfxRenderer::LoadParticlePrograms()
             "the generated-geometry soft-particle program") &&
         makeProgram("vs_ni_basic.bin", "fs_ni_soft_depth.bin",
             m_softDepthProgram, "the soft-particle depth program") &&
+        makeProgram("vs_ni_instanced.bin", "fs_ni_soft_depth_opaque.bin",
+            m_softDepthOpaqueInstancedProgram, "the instanced opaque depth program") &&
+        makeProgram("vs_ni_skinned.bin", "fs_ni_soft_depth_opaque.bin",
+            m_softDepthOpaqueSkinnedProgram, "the skinned opaque depth program") &&
         makeProgram("vs_ni_basic.bin", "fs_ni_soft_depth_opaque.bin",
             m_softDepthOpaqueProgram,
             "the opaque soft-particle depth program") &&
@@ -8376,6 +8477,8 @@ bool BgfxRenderer::LoadParticlePrograms()
         bgfx::ProgramHandle* optionalPrograms[] =
         {
             &m_softParticleProgram, &m_softParticleFallbackProgram,
+            &m_softDepthOpaqueInstancedProgram,
+            &m_softDepthOpaqueSkinnedProgram,
             &m_softDepthProgram, &m_softDepthOpaqueProgram,
             &m_softDepthInstancedProgram,
             &m_softDepthSkinnedProgram, &m_softDepthTerrainProgram
@@ -8427,12 +8530,89 @@ bool BgfxRenderer::LoadSkinnedPrograms()
     return bgfx::isValid(m_skinnedShadowProgram);
 }
 
+bgfx::ProgramHandle BgfxRenderer::GetLightProgram(LightPass pass, LightGeometry geometry)
+{
+    auto& program = m_lightPrograms[static_cast<size_t>(pass)][static_cast<size_t>(geometry)];
+    if (bgfx::isValid(program))
+        return program;
+
+    const bool terrain = pass == LightPass::TerrainDepth || pass == LightPass::TerrainFinal;
+    const char* vertex = pass == LightPass::Light ? "vs_ni_lpp_light.bin" :
+        geometry == LightGeometry::Skinned ? "vs_ni_skinned.bin" :
+        geometry == LightGeometry::Instanced ?
+            (terrain ? "vs_ni_terrain_instanced.bin" : "vs_ni_instanced.bin") :
+            (terrain ? "vs_ni_terrain.bin" : "vs_ni_basic.bin");
+    static constexpr const char* fragments[] = {
+        "fs_ni_lpp_gbuffer.bin", "fs_ni_lpp_final.bin",
+        "fs_ni_terrain_lpp_gbuffer.bin", "fs_ni_terrain_lpp_final.bin",
+        "fs_ni_decoration_lpp_gbuffer.bin", "fs_ni_decoration_lpp_final.bin",
+        "fs_ni_extended_lpp_gbuffer.bin", "fs_ni_extended_lpp_final.bin",
+        "fs_ni_lpp_light.bin"
+    };
+    auto vs = LoadShader(vertex);
+    auto fs = LoadShader(fragments[static_cast<size_t>(pass)]);
+    if (bgfx::isValid(vs) && bgfx::isValid(fs))
+        program = bgfx::createProgram(vs, fs, true);
+    else
+    {
+        if (bgfx::isValid(vs)) bgfx::destroy(vs);
+        if (bgfx::isValid(fs)) bgfx::destroy(fs);
+    }
+    return program;
+}
+
+bool BgfxRenderer::BindLightPass(LightPass pass)
+{
+    const bool final = pass == LightPass::StandardFinal || pass == LightPass::TerrainFinal ||
+        pass == LightPass::DecorationFinal || pass == LightPass::ExtendedFinal;
+    const unsigned int slot = pass == LightPass::Light ? 0u :
+        pass == LightPass::DecorationFinal ? 14u : 15u;
+    if (final || pass == LightPass::Light)
+    {
+        NiTexture* texture = final ? NiTextureEffect::GetLPPLBuffer() : NiTextureEffect::GetLPPGBuffer();
+        if (!texture || !EnsureTexture(texture))
+            return false;
+        const auto* data = GetTextureData(texture);
+        if (!data || !bgfx::isValid(data->m_handle))
+            return false;
+        const auto sampler = pass == LightPass::Light ? m_textureUniforms[0] :
+            pass == LightPass::TerrainFinal ? m_terrainShadowTextureUniform :
+            m_projectedTextureUniforms[slot - 13];
+        bgfx::setTexture(static_cast<std::uint8_t>(slot), sampler, data->m_handle,
+            BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP | BGFX_SAMPLER_POINT);
+    }
+    float depth[4] = { m_frustum.m_fFar / 255.0f, 0, 0, 0 };
+    unsigned int bytes = 0;
+    const void* value = nullptr;
+    if (NiShaderFactory::RetrieveGlobalShaderConstant("g_fDepthScale", bytes, value) &&
+        value && bytes == sizeof(depth))
+        std::memcpy(depth, value, sizeof(depth));
+    const float params[4] = { bgfx::getCaps()->originBottomLeft ? 1.f : -1.f,
+        static_cast<float>(slot), 0, 0 };
+    bgfx::setUniform(m_lppDepthScaleUniform, depth);
+    bgfx::setUniform(m_lppParamsUniform, params);
+    if (pass == LightPass::Light)
+    {
+        const float scale[4] = { m_frustum.m_fRight - m_frustum.m_fLeft,
+            m_frustum.m_fTop - m_frustum.m_fBottom, 0, 0 };
+        const float projection[4] = { m_frustum.m_bOrtho ? 0.f : 1.f,
+            m_frustum.m_bOrtho ? 1.f : 0.f, 0, 0 };
+        const float right[4] = { m_worldRight.x, m_worldRight.y, m_worldRight.z, 0 };
+        const float up[4] = { m_worldUp.x, m_worldUp.y, m_worldUp.z, 0 };
+        bgfx::setUniform(m_lppPosScaleUniform, scale);
+        bgfx::setUniform(m_lppProjectionSwitchUniform, projection);
+        bgfx::setUniform(m_lppCameraRightUniform, right);
+        bgfx::setUniform(m_lppCameraUpUniform, up);
+    }
+    return true;
+}
+
 bool BgfxRenderer::LoadTerrainProgram()
 {
-    const auto makeProgram = [this](const char* fragmentName,
+    const auto makeProgram = [this](const char* vertexName, const char* fragmentName,
         bgfx::ProgramHandle& output)
     {
-        bgfx::ShaderHandle vs = LoadShader("vs_ni_terrain.bin");
+        bgfx::ShaderHandle vs = LoadShader(vertexName);
         bgfx::ShaderHandle fs = LoadShader(fragmentName);
         if (!bgfx::isValid(vs) || !bgfx::isValid(fs))
         {
@@ -8447,8 +8627,10 @@ bool BgfxRenderer::LoadTerrainProgram()
         return bgfx::isValid(output);
     };
 
-    return makeProgram("fs_ni_terrain.bin", m_terrainProgram) &&
-        makeProgram("fs_ni_terrain_cube.bin", m_terrainCubeShadowProgram);
+    return makeProgram("vs_ni_terrain.bin", "fs_ni_terrain.bin", m_terrainProgram) &&
+        makeProgram("vs_ni_terrain.bin", "fs_ni_terrain_cube.bin", m_terrainCubeShadowProgram) &&
+        makeProgram("vs_ni_terrain_instanced.bin", "fs_ni_terrain.bin", m_terrainInstancedProgram) &&
+        makeProgram("vs_ni_terrain_instanced.bin", "fs_ni_terrain_cube.bin", m_terrainInstancedCubeProgram);
 }
 
 bool BgfxRenderer::LoadExtendedPrograms()

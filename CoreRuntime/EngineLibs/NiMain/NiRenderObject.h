@@ -188,6 +188,8 @@ public:
         efd::UInt32 uiMaterialExtraData =
         NiMaterialInstance::DEFAULT_EXTRA_DATA);
 
+    const NiMaterial* GetMaterialBeforeSwap() const { return m_pkMaterialSwap; }
+
     /// Undoes SwapMaterial()
     inline void RestoreSwapMaterial();
 

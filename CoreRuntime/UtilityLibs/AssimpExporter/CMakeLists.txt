@@ -34,3 +34,4 @@ set_target_properties(AssimpExporter PROPERTIES
 )
 
 ni_install_target(AssimpExporter)
+add_subdirectory("${PROJECT_SOURCE_DIR}/Blender/native" "${CMAKE_BINARY_DIR}/Blender/native" EXCLUDE_FROM_ALL)

@@ -1417,11 +1417,12 @@ namespace
 //--------------------------------------------------------------------------------------------------
 MeshExtractor::MeshExtractor(const std::string& kTextureOutputFolder,
 	bool bConvertTexturesToPng, float fTransformUnitScale,
-	ExportAxisPreset eAxisPreset)
+	ExportAxisPreset eAxisPreset, MeshExtractionMode eMode)
 	: m_kTextureOutputFolder(kTextureOutputFolder)
 	, m_bConvertTexturesToPng(bConvertTexturesToPng)
 	, m_fTransformUnitScale(fTransformUnitScale)
 	, m_eAxisPreset(eAxisPreset)
+	, m_eMode(eMode)
 {
 }
 
@@ -1457,7 +1458,7 @@ void MeshExtractor::TraverseNode(NiAVObject* pkObject,
 	// otherwise all LOD meshes are written and Blender/Unreal imports several
 	// overlapping copies of the same model. NiLODNode must be checked before
 	// NiSwitchNode because it derives from NiSwitchNode.
-	if (NiIsKindOf(NiLODNode, pkObject))
+	if (m_eMode == MeshExtractionMode::Export && NiIsKindOf(NiLODNode, pkObject))
 	{
 		NiNode* pkLODNode = NiStaticCast(NiNode, pkObject);
 		NiAVObject* pkBestChild = PickBestLODChild(pkLODNode);
@@ -1472,7 +1473,7 @@ void MeshExtractor::TraverseNode(NiAVObject* pkObject,
 		return;
 	}
 
-	if (NiIsKindOf(NiSwitchNode, pkObject))
+	if (m_eMode == MeshExtractionMode::Export && NiIsKindOf(NiSwitchNode, pkObject))
 	{
 		NiSwitchNode* pkSwitch = NiStaticCast(NiSwitchNode, pkObject);
 		NiAVObject* pkChild = PickSwitchChild(pkSwitch);
@@ -1725,6 +1726,7 @@ bool MeshExtractor::ExtractNiMesh(NiMesh* pkMesh,
 			}
 			else
 			{
+				if (m_eMode == MeshExtractionMode::Export)
 				ApplyTextureUvConversion(kOut.uvs, pkBaseUvTransform);
 				LogUvRange(kOut.uvs, uiReadUvSet, pkBaseUvTransform != nullptr);
 			}
@@ -1824,7 +1826,8 @@ bool MeshExtractor::ExtractNiMesh(NiMesh* pkMesh,
 		}
 		else
 		{
-			ApplyTextureUvConversion(kUvs, pkBaseUvTransform);
+			if (m_eMode == MeshExtractionMode::Export)
+				ApplyTextureUvConversion(kUvs, pkBaseUvTransform);
 			LogUvRange(kUvs, uiReadUvSet, pkBaseUvTransform != nullptr);
 		}
 
@@ -2151,7 +2154,8 @@ bool MeshExtractor::ExtractNiGeometry(NiGeometry* pkGeom,
 		for (unsigned short v = 0; v < usVertexCount; ++v)
 			kOut.uvs.emplace_back(pkUvs[v].x, pkUvs[v].y);
 
-		ApplyTextureUvConversion(kOut.uvs, pkLegacyUvTransform);
+		if (m_eMode == MeshExtractionMode::Export)
+				ApplyTextureUvConversion(kOut.uvs, pkLegacyUvTransform);
 		LogUvRange(kOut.uvs, uiLegacyUvSet, pkLegacyUvTransform != nullptr);
 	}
 
@@ -2461,7 +2465,7 @@ aiNode* MeshExtractor::BuildNodeRecursive(NiAVObject* pkObject,
 			pkAiNode->mMeshes[i] = kAssignment->second[i];
 	}
 
-	if (NiIsKindOf(NiLODNode, pkObject))
+	if (m_eMode == MeshExtractionMode::Export && NiIsKindOf(NiLODNode, pkObject))
 	{
 		NiNode* pkLODNode = NiStaticCast(NiNode, pkObject);
 		NiAVObject* pkBestChild = PickBestLODChild(pkLODNode);
@@ -2480,7 +2484,7 @@ aiNode* MeshExtractor::BuildNodeRecursive(NiAVObject* pkObject,
 		return pkReturnNode;
 	}
 
-	if (NiIsKindOf(NiSwitchNode, pkObject))
+	if (m_eMode == MeshExtractionMode::Export && NiIsKindOf(NiSwitchNode, pkObject))
 	{
 		NiSwitchNode* pkSwitch = NiStaticCast(NiSwitchNode, pkObject);
 		NiAVObject* pkChild = PickSwitchChild(pkSwitch);

@@ -6,7 +6,7 @@
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/Build/${presetName}",
-            "installDir": "${sourceDir}/Install/${presetName}",
+            "installDir": "${sourceDir}/install",
             "cacheVariables": {
                 "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/vcpkg-toolchain.cmake"
             },
@@ -21,6 +21,13 @@
             "hidden": true,
             "inherits": "windows-base",
             "architecture": { "value": "x64", "strategy": "external" },
+            "environment": {
+                "VSCMD_ARG_HOST_ARCH": "x64",
+                "VSCMD_ARG_TGT_ARCH": "x64",
+                "PATH": "$env{VCToolsInstallDir}bin\\Hostx64\\x64;$env{WindowsSdkBinPath}$env{WindowsSDKVersion}x64;$penv{PATH}",
+                "LIB": "$env{VCToolsInstallDir}ATLMFC\\lib\\x64;$env{VCToolsInstallDir}lib\\x64;$env{WindowsSdkDir}Lib\\$env{WindowsSDKVersion}ucrt\\x64;$env{WindowsSdkDir}Lib\\$env{WindowsSDKVersion}um\\x64",
+                "LIBPATH": "$env{VCToolsInstallDir}ATLMFC\\lib\\x64;$env{VCToolsInstallDir}lib\\x64;$env{VCToolsInstallDir}lib\\x64\\store\\references;$env{WindowsSdkDir}UnionMetadata\\$env{WindowsSDKVersion};$env{WindowsSdkDir}References\\$env{WindowsSDKVersion};C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319"
+            },
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
         },
         {
@@ -47,7 +54,7 @@
             "displayName": "Linux Debug",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/Build/${presetName}",
-            "installDir": "${sourceDir}/Install/${presetName}",
+            "installDir": "${sourceDir}/install",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
             "condition": {
                 "type": "equals",
@@ -65,7 +72,7 @@
             "displayName": "macOS Debug",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/Build/${presetName}",
-            "installDir": "${sourceDir}/Install/${presetName}",
+            "installDir": "${sourceDir}/install",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
             "condition": {
                 "type": "equals",

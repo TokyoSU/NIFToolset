@@ -1,6 +1,6 @@
 # ── Library build options ────────────────────────────────────────────────────
 # External libs configuration
-option(NI_BUILD_SDL3 "Build with SDL3 support" ON) # Used for NiApplication, if not found, dont enable NiApplication !
+option(NI_BUILD_SDL3 "Build with SDL3 support" OFF) # Used for NiApplication, if not found, dont enable NiApplication !
 # Engine libs
 option(NI_BUILD_SYSTEM    "Build NiSystem"    ON)
 option(NI_BUILD_MAIN      "Build NiMain"      ON)
@@ -10,20 +10,18 @@ option(NI_BUILD_ANIMATION "Build NiAnimation" ON)
 option(NI_BUILD_COLLISION "Build NiCollision" ON)
 option(NI_BUILD_PARTICLE  "Build NiParticle"  ON)
 option(NI_BUILD_PORTAL    "Build NiPortal"    ON)
-option(NI_BUILD_TERRAIN      "Build NiTerrain"         ON)
-option(NI_BUILD_ENVIRONMENT  "Build NiEnvironment"     ON)
-option(NI_BUILD_DECORATION   "Build NiDecoration"      ON)
-option(NI_BUILD_LIGHTPREPASS "Build NiLightPrePass"    ON)
+option(NI_BUILD_TERRAIN      "Build NiTerrain"         OFF)
+option(NI_BUILD_ENVIRONMENT  "Build NiEnvironment"     OFF)
+option(NI_BUILD_DECORATION   "Build NiDecoration"      OFF)
+option(NI_BUILD_LIGHTPREPASS "Build NiLightPrePass"    OFF)
 option(NI_BUILD_RENDERER     "Build the renderer library" ON)
 # Utility libs
-option(NI_BUILD_AUDIO     "Build NiAudio"     ON)
-option(NI_BUILD_CURSOR    "Build NiCursor"    ON)
-option(NI_BUILD_ENTITY    "Build NiEntity"    ON)
-option(NI_BUILD_FONT      "Build NiFont"      ON)
-option(NI_BUILD_INPUT     "Build NiInput"     ON)
-option(NI_BUILD_ASSIMP_EXPORTER
-    "Build the AssimpExporter FBX export tool (requires Assimp via vcpkg x64-windows)"
-    ON)
+option(NI_BUILD_AUDIO     "Build NiAudio"     OFF)
+option(NI_BUILD_CURSOR    "Build NiCursor"    OFF)
+option(NI_BUILD_ENTITY    "Build NiEntity"    OFF)
+option(NI_BUILD_FONT      "Build NiFont"      OFF)
+option(NI_BUILD_INPUT     "Build NiInput"     OFF)
+option(NI_BUILD_ASSIMP_EXPORTER "Build the AssimpExporter FBX export tool (requires Assimp via vcpkg x64-windows)" OFF)
 
 # ── Dependency auto-activation ────────────────────────────────────────────────
 # If DEPENDENT is ON and a required option is OFF, force it ON.

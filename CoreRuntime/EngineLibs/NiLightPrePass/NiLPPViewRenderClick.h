@@ -170,6 +170,7 @@ protected:
     DebugMode m_eDebug;
 	RenderMode m_eRenderMode;
     bool m_bFirstRender;
+    bool m_ownsPassBuffers = false;
     efd::Float32 m_fDepthRange;
     efd::Float32 m_fDepthBias;
 

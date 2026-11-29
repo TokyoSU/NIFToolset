@@ -1,7 +1,8 @@
 $input a_position, a_texcoord0, i_data0, i_data1, i_data2
-$output v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent
+$output v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent, v_fogAmount
 
 #include <bgfx_shader.sh>
+#include "ni_vertex_fog.sh"
 
 uniform vec4 u_particleCameraRight;
 uniform vec4 u_particleCameraUp;
@@ -26,6 +27,7 @@ void main()
     vec4 worldPos = mul(u_model[0], vec4(modelPos, 1.0));
     gl_Position = mul(u_modelViewProj, vec4(modelPos, 1.0));
     v_worldPos = worldPos.xyz;
+    v_fogAmount = vertexFogAmount(v_worldPos);
     v_worldNormal = normalize(mul(u_model[0], vec4(modelNormal, 0.0)).xyz);
 
     // The legacy facing-quad generator only emits POSITION/NORMAL/COLOR/UV.

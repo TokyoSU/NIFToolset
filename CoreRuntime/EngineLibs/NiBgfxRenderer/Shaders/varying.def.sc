@@ -25,3 +25,4 @@ vec3 v_worldPos        : TEXCOORD4;
 vec3 v_worldNormal     : TEXCOORD5;
 vec3 v_worldTangent    : TEXCOORD6;
 vec3 v_worldBitangent  : TEXCOORD7;
+float v_fogAmount      : TEXCOORD8;

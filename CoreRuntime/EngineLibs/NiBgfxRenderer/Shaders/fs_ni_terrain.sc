@@ -1,4 +1,4 @@
-$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent
+$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent, v_fogAmount
 
 #include <bgfx_shader.sh>
 
@@ -55,7 +55,6 @@ uniform vec4 u_pssmTransitionParams;
 // x=enabled, y=selected light index, z=PSSM, w=cube shadow variant.
 uniform vec4 u_terrainShadowParams;
 uniform vec4 u_fogColor;
-uniform vec4 u_fogParams;
 
 // layerFeatures0 = base, normal, parallax, detail
 // layerFeatures1 = distribution, specular, enabled, reserved
@@ -380,6 +379,8 @@ float evaluateTerrainShadow(int lightIndex, vec3 worldPos)
 #endif
 }
 
+#include "ni_light_prepass.sh"
+
 void main()
 {
     vec2 uvIn = v_texcoord01.xy;
@@ -519,6 +520,16 @@ void main()
     float specIntensity = u_terrainDebug.z > 0.5 ? mix(highSpecIntensity, lowSpecIntensity, morph) : highSpecIntensity;
     vec3 specularColor = u_terrainDebug.z > 0.5 ? mix(highSpecular, lowColor, morph) : highSpecular;
 
+#ifdef LPP_GBUFFER
+    gl_FragColor = lppEncodeGBuffer(normal, v_worldPos, specPower);
+    return;
+#endif
+#ifdef LPP_FINAL
+    vec2 lightUV = lppScreenUV(mul(u_viewProj, vec4(v_worldPos, 1.0)));
+    vec4 light = texture2D(s_terrainShadow, lightUV);
+    vec4 color = vec4(u_materialEmissive.rgb + albedo * light.rgb +
+        specularColor * gloss * specIntensity * light.rgb * light.a, 1.0);
+#else
     vec3 ambientAccum = u_sceneAmbient.rgb * u_materialAmbient.rgb;
     vec3 diffuseAccum = vec3(0.0, 0.0, 0.0);
     vec3 specularAccum = vec3(0.0, 0.0, 0.0);
@@ -573,18 +584,8 @@ void main()
     vec4 color = vec4(ambientAccum + diffuseAccum * albedo +
         specularAccum * specularColor * gloss * specIntensity + u_materialEmissive.rgb, 1.0);
 
-    if (u_fogParams.x > 0.5)
-    {
-        float fogDistance;
-        if (int(u_fogParams.y + 0.5) == 1)
-            fogDistance = length(v_worldPos - u_cameraPosition.xyz);
-        else
-            fogDistance = dot(v_worldPos - u_cameraPosition.xyz,
-                safeNormalize(u_cameraDirection.xyz, vec3(0.0, 0.0, 1.0)));
-        float fogAmount = saturate((fogDistance - u_fogParams.z) /
-            max(u_fogParams.w - u_fogParams.z, 1e-5));
-        color.rgb = mix(color.rgb, u_fogColor.rgb, fogAmount);
-    }
+#endif
+    color.rgb = mix(color.rgb, u_fogColor.rgb, v_fogAmount);
 
     if (u_terrainRenderParams.x > 0.5)
         color.rgb = albedo;

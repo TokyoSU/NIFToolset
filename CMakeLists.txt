@@ -24,6 +24,9 @@ endif()
 
 project ("NIFToolset")
 
+# MSVC runtime is selected below from BUILD_SHARED_LIBS unless explicitly set
+# by the user/toolchain via CMAKE_MSVC_RUNTIME_LIBRARY.
+
 # Consistent, low-noise configure/build diagnostics used by all subdirectories.
 function(nif_status TEXT)
     message(STATUS "[NIFToolset] ${TEXT}")
@@ -53,8 +56,32 @@ if (POLICY CMP0141)
 endif()
 
 # Set ON for DLL (.dll), OFF for static (.lib) — default to shared
-option(BUILD_SHARED_LIBS "Build shared libraries" ON)
+option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 option(ENABLE_SDM_SHUTDOWN_ASSERT "Enable SDM shutdown assert" OFF)
+option(NI_BUILD_NATIVE "Build the NIFToolset.Native C# bindings" OFF)
+
+# Control the MSVC CRT linkage from BUILD_SHARED_LIBS by default.
+# /MD = dynamic CRT, /MT = static CRT.
+if(MSVC AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+    if(BUILD_SHARED_LIBS)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    else()
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+endif()
+
+# Ensure x64 link steps keep using x64 system/runtime libraries even if the
+# surrounding shell was initialized for x86 tools.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND DEFINED ENV{VCToolsInstallDir} AND DEFINED ENV{WindowsSdkDir} AND DEFINED ENV{WindowsSDKVersion})
+    set(_nif_x64_link_libpaths
+        "$ENV{VCToolsInstallDir}ATLMFC\\lib\\x64"
+        "$ENV{VCToolsInstallDir}lib\\x64"
+        "$ENV{WindowsSdkDir}Lib\\$ENV{WindowsSDKVersion}ucrt\\x64"
+        "$ENV{WindowsSdkDir}Lib\\$ENV{WindowsSDKVersion}um\\x64")
+    foreach(_nif_link_libpath IN LISTS _nif_x64_link_libpaths)
+        add_link_options("/LIBPATH:${_nif_link_libpath}")
+    endforeach()
+endif()
 
 # bgfx is the only renderer backend supported by this tree.
 add_compile_definitions(NI_RENDERER_BGFX)
@@ -117,6 +144,13 @@ else()
     set(_nif_library_mode "static libraries (.lib)")
 endif()
 nif_status("Library mode     : ${_nif_library_mode}")
+if(MSVC)
+    if(DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+        nif_status("MSVC runtime    : ${CMAKE_MSVC_RUNTIME_LIBRARY}")
+    else()
+        nif_status("MSVC runtime    : <toolchain default>")
+    endif()
+endif()
 nif_status("Renderer         : bgfx (NI_RENDERER_BGFX)")
 nif_status("Gamebryo version : 4.0.0.57")
 nif_status("Install prefix   : ${CMAKE_INSTALL_PREFIX}")

@@ -24,6 +24,7 @@
 #include "NiLPPMaterialSwapProcessor.h"
 
 #include <NiShaderFactory.h>
+#include <NiExtendedMaterial.h>
 #include <NiDirectionalLight.h>
 #include <NiPointLight.h>
 #include <NiSpotLight.h>
@@ -76,6 +77,16 @@ NiLPPViewRenderClick::NiLPPViewRenderClick(bool bInitializeSwaps) :
 		pkStandardNiMaterial->SetSwapMaterial(NiMaterial::SWAP_LPP_G, m_spDepthNormalMaterial);
 		pkStandardNiMaterial->SetSwapMaterial(NiMaterial::SWAP_LPP_F, m_spFinalMaterial);
 
+
+        if (NiRenderer::GetRenderer() &&
+            NiRenderer::GetRenderer()->GetRendererID() == NiSystemDesc::RENDERER_BGFX)
+        {
+            if (NiExtendedMaterial* extended = NiExtendedMaterial::Create())
+            {
+                extended->SetSwapMaterial(NiMaterial::SWAP_LPP_G, m_spDepthNormalMaterial);
+                extended->SetSwapMaterial(NiMaterial::SWAP_LPP_F, m_spFinalMaterial);
+            }
+        }
 
 		// Configure the swap materials for the NiTerrainMaterial
 		NiTerrainMaterial* pkTerrainMaterial = NiTerrainMaterial::Create();
@@ -157,6 +168,7 @@ void NiLPPViewRenderClick::SetRenderMode(RenderMode mode)
 //-------------------------------------------------------------------------------------------------
 void NiLPPViewRenderClick::SetGBuffer(NiRenderTargetGroup* pkTarget, NiRenderedTexture* pkTexture)
 {
+    m_ownsPassBuffers = false;
     m_spTargetGBuffer = pkTarget;
     m_spTextureGBuffer = pkTexture;
 }
@@ -164,6 +176,7 @@ void NiLPPViewRenderClick::SetGBuffer(NiRenderTargetGroup* pkTarget, NiRenderedT
 //-------------------------------------------------------------------------------------------------
 void NiLPPViewRenderClick::SetLightingBuffer(NiRenderTargetGroup* pkTarget, NiRenderedTexture* pkTexture)
 {
+    m_ownsPassBuffers = false;
     m_spTargetLighting = pkTarget;
     m_spTextureLighting = pkTexture;
 }
@@ -200,28 +213,32 @@ efd::Float32 NiLPPViewRenderClick::GetRenderTime() const
 void NiLPPViewRenderClick::PerformRendering(unsigned int uiFrameID)
 {
     EE_PROFILER_ZONE(LightPrePass, 0, "LPP:PerformRendering");
-#if defined(NI_RENDERER_BGFX)
-    // The original LPP path relies on D3D-era generated G-buffer/final-light
-    // materials and light-volume shaders. bgfx already implements the same
-    // NiStandardMaterial/NiTerrainMaterial lighting inputs in the forward
-    // renderer, so preserve visual correctness by rendering the original
-    // materials directly instead of swapping to an unsupported deferred
-    // material graph. This also keeps transparent/special materials in their
-    // normal ordering and avoids allocating unused G/L buffers.
-    NiViewRenderClick::PerformRendering(uiFrameID);
-    m_iDraws = NiViewRenderClick::GetNumObjectsDrawn();
-    m_fCullTime = NiViewRenderClick::GetCullTime();
-    m_fRenderTime = NiViewRenderClick::GetRenderTime();
-    return;
-#endif
+    m_pkRenderer = NiRenderer::GetRenderer();
+    EE_ASSERT(m_pkRenderer);
+    NiRenderTargetGroup* destination = m_spRenderTargetGroup ?
+        (NiRenderTargetGroup*)m_spRenderTargetGroup : m_pkRenderer->GetDefaultRenderTargetGroup();
+    if (m_ownsPassBuffers && destination &&
+        (destination->GetWidth(0) != m_spTextureGBuffer->GetWidth() ||
+         destination->GetHeight(0) != m_spTextureGBuffer->GetHeight() ||
+         destination->GetBuffer(0)->GetMSAAPref() != m_spTextureGBuffer->GetBuffer()->GetMSAAPref()))
+    {
+        SetGBuffer(NULL, NULL);
+        SetLightingBuffer(NULL, NULL);
+        m_bFirstRender = true;
+    }
     if (m_bFirstRender)
     {
         CreateBuffers();
+        if (!m_spTargetGBuffer || !m_spTextureGBuffer || !m_spTargetLighting || !m_spTextureLighting)
+        {
+            NiViewRenderClick::PerformRendering(uiFrameID);
+            m_iDraws = NiViewRenderClick::GetNumObjectsDrawn();
+            m_fCullTime = NiViewRenderClick::GetCullTime();
+            m_fRenderTime = NiViewRenderClick::GetRenderTime();
+            return;
+        }
         m_bFirstRender = false;
     }
-
-    m_pkRenderer = NiRenderer::GetRenderer();
-    EE_ASSERT(m_pkRenderer);
 
     EE_PUSH_GPU_MARKER((const char*)GetName());
     efd::TimeType fStartTime = efd::GetCurrentTimeInSec();
@@ -235,6 +252,8 @@ void NiLPPViewRenderClick::PerformRendering(unsigned int uiFrameID)
 
     // Perform the four render passes
     RenderPasses();
+    NiTextureEffect::SetLPPGBuffer(NULL);
+    NiTextureEffect::SetLPPLBuffer(NULL);
     m_iDraws = GetLPPDraws() * 2; // two passes for LPP
     m_iDraws += GetForwardDraws(); // one pass for Forward-only
     m_iDraws += m_kLights.GetSize();
@@ -348,6 +367,8 @@ void NiLPPViewRenderClick::UseTarget(NiRenderTargetGroup* pkTarget, efd::UInt32 
     uiClearMode |= (NiRenderer::CLEAR_STENCIL | NiRenderer::CLEAR_DEPTH);
 #endif
 
+    if (!pkTarget)
+        pkTarget = m_pkRenderer->GetDefaultRenderTargetGroup();
     EE_ASSERT(pkTarget);
     m_pkRenderer->BeginUsingRenderTargetGroup(pkTarget, uiClearMode);
 
@@ -419,7 +440,10 @@ void NiLPPViewRenderClick::RenderPasses()
 		m_uiSingleFrameClearMode = 0;
 
         // Never clear the ZBuffer as it has been cleared in the GBuffer pass
-        uiEffectiveClearMode &= ~NiRenderer::CLEAR_ZBUFFER;
+        NiRenderTargetGroup* destination = m_spRenderTargetGroup ?
+            (NiRenderTargetGroup*)m_spRenderTargetGroup : m_pkRenderer->GetDefaultRenderTargetGroup();
+        if (destination->GetDepthStencilBuffer() == m_spTargetGBuffer->GetDepthStencilBuffer())
+            uiEffectiveClearMode &= ~NiRenderer::CLEAR_ZBUFFER;
 
 		m_pkRenderer->SetBackgroundColor(m_kBackgroudColor);
 		UseTarget(m_spRenderTargetGroup, uiEffectiveClearMode);
@@ -462,8 +486,7 @@ void NiLPPViewRenderClick::RenderPasses()
 		}
 	}
 	
-    NiTextureEffect::SetLPPGBuffer(NULL);
-    NiTextureEffect::SetLPPLBuffer(NULL);
+
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -498,11 +521,12 @@ void NiLPPViewRenderClick::RenderLighting()
     EE_PUSH_GPU_MARKER("RenderLighting");
 
 	// TODO: Could this be replaced by information available in the click
-	const Ni3DRenderView* pView = NiDynamicCast(Ni3DRenderView, m_kRenderViews.GetHead());
+	Ni3DRenderView* pView = NiDynamicCast(Ni3DRenderView, m_kRenderViews.GetHead());
 	if (!pView)
 		return;
 
     NiCamera* pkCamera = pView->GetCamera();
+    pView->SetCameraData(m_kViewport);
     m_kLightRenderer.SetCamera(pkCamera);
 
     NiTListIterator kIter = m_kLights.GetHeadPos();
@@ -636,31 +660,39 @@ void NiLPPViewRenderClick::CreateBuffers()
     kPrefsL.m_ePixelLayout = NiTexture::FormatPrefs::TRUE_COLOR_32;
 #endif
 
-    NiRenderedTexture* pkTextureGBuffer  = 
+    NiRenderedTexturePtr pkTextureGBuffer =
         NiRenderedTexture::Create(iW, iH, pkRenderer, kPrefsG, eMSAAPrefs);
-    NiRenderedTexture* pkTextureLighting = 
+    NiRenderedTexturePtr pkTextureLighting =
         NiRenderedTexture::Create(iW, iH, pkRenderer, kPrefsL, eMSAAPrefs);
-    EE_ASSERT(pkTextureGBuffer);
-    EE_ASSERT(pkTextureLighting);
+    if (!pkTextureGBuffer || !pkTextureLighting)
+        return;
 
 #if !defined(EE_PLATFORM_XBOX360) ||  !defined(XBOX360_LPP_TILING)
-    NiDepthStencilBuffer* pkDepth = pkDepthStencilBuffer;
+    NiDepthStencilBufferPtr passDepth = pkDepthStencilBuffer;
+    if (pkRenderer->GetRendererID() == NiSystemDesc::RENDERER_BGFX)
+    {
+        // Native-window depth attachments cannot be attached to texture framebuffers.
+        passDepth = NiDepthStencilBuffer::CreateCompatible(pkTextureGBuffer->GetBuffer(), pkRenderer);
+    }
+    NiDepthStencilBuffer* pkDepth = passDepth;
 #else
     NiDepthStencilBuffer* pkDepth = 
         NiDepthStencilBuffer::CreateCompatible(pkTextureGBuffer->GetBuffer(), pkRenderer);
 #endif
-    EE_ASSERT(pkDepth);
+    if (!pkDepth)
+        return;
 
-    NiRenderTargetGroup* pkTargetGBuffer  = 
+    NiRenderTargetGroupPtr pkTargetGBuffer =
         NiRenderTargetGroup::Create(pkTextureGBuffer->GetBuffer(),  pkRenderer, pkDepth);
-    NiRenderTargetGroup* pkTargetLighting = 
+    NiRenderTargetGroupPtr pkTargetLighting =
         NiRenderTargetGroup::Create(pkTextureLighting->GetBuffer(), pkRenderer, pkDepth);
-    EE_ASSERT(pkTargetGBuffer);
-    EE_ASSERT(pkTargetLighting);
+    if (!pkTargetGBuffer || !pkTargetLighting)
+        return;
 
     // assign to light prepass step
     SetGBuffer(pkTargetGBuffer, pkTextureGBuffer);
     SetLightingBuffer(pkTargetLighting, pkTextureLighting);
+    m_ownsPassBuffers = true;
 
 #if defined(EE_PLATFORM_XBOX360) && defined(XBOX360_LPP_TILING)
     SetGBufferDepth(pkDepth);

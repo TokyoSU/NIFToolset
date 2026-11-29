@@ -30,31 +30,32 @@ This file tracks the renderer migration independently from the legacy Direct3D s
 - [x] Runtime shader lookup for build trees and installed executable layouts.
 - [x] Legacy D3D renderer targets removed from the active bgfx build dependency chain.
 
-## Intentionally not advertised yet
+- [x] Persistent mesh vertex/index buffers and revision-aware transform buffers for hardware-instanced meshes.
+- [x] Hardware instancing is advertised when the backend supports it and the instanced material program is available. Empty visible transform regions skip geometry preparation.
+- [x] Hardware skinning is advertised when both regular and shadow skinning programs are available.
+- [x] Camera-facing particle quads can share quad geometry and use per-particle instance data.
+- [x] Shadow-write shader selection, triangle wireframe edge generation, scaled copies, and native-window screenshot capture have renderer paths.
 
-The following `NiRenderer` capability bits stay disabled so Gamebryo does not select code paths that are not implemented:
+- [x] Standard forward lighting for regular, instanced and skinned meshes, including layered `NiExtendedMaterial`. Eligible materials interpolate vertex lighting. Forced per-pixel lighting, bound dynamic shadows and tangent-space maps use fragment lighting. The forward pass supports ambient light and up to eight dynamic lights per draw.
 
-- [ ] Hardware skinning.
-- [ ] Hardware instancing.
+- [x] Standard texture stages and layered extended terrain. Parallax displaces maps sharing its generated UV set, bump maps offset environment lookup coordinates, and the material controls texture-stage saturation. Soft-particle depth reserves sampler 15 during projected-effect and shadow allocation.
 
-Meshes therefore use the existing CPU/modifier path followed by transient bgfx submission for now.
+- [x] Standard material fog. Linear eye-depth and radial range fog use a clamped, interpolated vertex factor. Projected fog maps blend after glow and specular, before property fog. Zero fog depth or maximum fog disables property fog. The standard material descriptor omits vertex-alpha fog.
+
+- [x] Light-prepass material dispatch for standard, terrain, decoration and layered extended materials. The depth/normal pass feeds light-volume accumulation and the final material pass. Extended material swaps retain the original terrain arrays. Transparent and other forward-only objects use the render click's forward pass.
 
 ## Remaining parity work
 
-These are real renderer features that still need a bgfx-native implementation; they are not hidden behind a false capability flag.
-
-- [ ] Full `NiStandardMaterial` lighting parity: ambient/directional/point/spot lights, emissive/specular/gloss, and vertex-lighting modes.
-- [ ] Fog (`NiFogProperty`) and fog-map behavior.
-- [ ] Multi-texture standard material stages: detail, decal, glow, bump/parallax, environment maps, projected lights/shadows, and related texture effects.
-- [ ] Dedicated bgfx material/shader path for terrain, light-prepass, and other legacy `NiFragmentMaterial` implementations.
-- [ ] Shadow-write material parity. `GetShadowWriteShader()` intentionally returns `nullptr` at present.
-- [ ] Dedicated wireframe topology generation for `NiWireframeProperty`.
-- [ ] Scaled `Ni2DBuffer::Copy`; bgfx blit currently handles same-size regions only.
-- [ ] Default swap-chain screenshot capture. Current readback is implemented for texture-backed/offscreen render targets.
-- [ ] GPU-resident mesh buffer caching. Current mesh submission deliberately uses transient buffers to establish correctness first.
-- [ ] Hardware skinning and hardware instancing once stable GPU mesh data/vertex layouts exist.
-- [ ] Broader backend coverage (Metal/WebGPU) if the rest of the Gamebryo platform layer is ported beyond Windows.
+- [ ] **Backend coverage.** The shader build and lookup support Metal. Cross-compilation can be enabled with `NIBGFX_BUILD_METAL_SHADERS`. Native Metal window integration and device validation remain open. The installed bgfx headers expose no WebGPU renderer type.
 
 ## Validation notes
+
+D3D11 software-rasterizer readbacks exercised the standard and two-layer extended shaders with ordinary, instanced and skinned vertices. With a point light near the center of a triangle, all six combinations returned red 251/255 for fragment lighting and 53/255 for vertex lighting. Instanced extended terrain also passed directional, spot, ambient-plus-emissive and zero-shininess specular checks. These tests set shader uniforms directly. Game-scene comparisons against the legacy renderer are still pending.
+
+D3D11 offscreen shader readbacks matched calculated colors with all 16 sampler stages bound, for ordinary, instanced and skinned draws using standard and 32-layer extended materials. Patterned-texture readbacks also verified shared-UV parallax, isolated transformed UVs and bump-offset environment sampling on both materials. These tests bind stage inputs directly. Full-scene sampler allocation and visual comparison against the legacy renderer remain unverified.
+
+D3D11 software-rasterizer readbacks compared the shader output with the legacy fog equations using a triangle with different radial distances at its vertices. Disabled fog, midrange eye-depth fog, interpolated range fog and both clamped endpoints passed over a projected fog map for standard and 32-layer extended materials, with ordinary, instanced and skinned vertices. These are equation-based comparisons; matching captures from the legacy renderer remain unavailable.
+
+An MSVC x64 Debug integration scene exercised `NiLPPViewRenderClick::Render`, the material swaps, offscreen depth/stencil and color targets, a directional light, and final readback. A half-red emissive surface under half-green light returned RGB (127, 127, 0) with three draws. Separate D3D11 three-pass fixtures covered standard, layered extended, decoration and terrain shader programs with ordinary, instanced and skinned inputs. A production map comparison is still pending.
 
 The source tree is Windows/Gamebryo specific, so a definitive validation build should be performed with MSVC on Windows and the manifest dependencies installed through vcpkg. CMake is structured so `bgfx[tools]` supplies both the runtime library and shader compiler used by `NiBgfxShaders`.

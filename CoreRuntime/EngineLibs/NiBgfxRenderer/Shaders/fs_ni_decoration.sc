@@ -1,4 +1,4 @@
-$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent
+$input v_color0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, v_worldPos, v_worldNormal, v_worldTangent, v_worldBitangent, v_fogAmount
 
 #include <bgfx_shader.sh>
 
@@ -33,17 +33,12 @@ uniform vec4 u_textureParams;
 uniform vec4 u_mapParams[MAX_MAPS];
 uniform vec4 u_mapTransform0[MAX_MAPS];
 uniform vec4 u_mapTransform1[MAX_MAPS];
+uniform vec4 u_bumpMatrix;
 uniform vec4 u_bumpParams;
 uniform vec4 u_cameraPosition;
 uniform vec4 u_cameraDirection;
 uniform vec4 u_sceneAmbient;
-uniform vec4 u_lightCount;
-uniform vec4 u_lightPositionType[MAX_LIGHTS];
-uniform vec4 u_lightDirectionRange[MAX_LIGHTS];
-uniform vec4 u_lightDiffuseDimmer[MAX_LIGHTS];
-uniform vec4 u_lightAmbientFalloff[MAX_LIGHTS];
-uniform vec4 u_lightSpecularSpot[MAX_LIGHTS];
-uniform vec4 u_lightSpotParams[MAX_LIGHTS];
+#include "ni_standard_lighting.sh"
 // x=enabled, y=sampler stage, z=technique (0 hard, 1 PCF, 2 VSM), w=VSM power
 uniform vec4 u_lightShadowParams[MAX_LIGHTS];
 // x=bias, y=1/width, z=1/height, w=VSM epsilon
@@ -61,7 +56,6 @@ uniform vec4 u_pssmTransitionRows[4];
 // x=transition enabled, y=transition world-size, z=noise sampler stage, w=reserved
 uniform vec4 u_pssmTransitionParams;
 uniform vec4 u_fogColor;
-uniform vec4 u_fogParams;
 uniform vec4 u_envParams;
 uniform vec4 u_envTransform0;
 uniform vec4 u_envTransform1;
@@ -74,25 +68,8 @@ uniform vec4 u_projectedClipPlane[MAX_PROJECTED_EFFECTS];
 uniform vec4 u_decorationFade;
 uniform vec4 u_decorationParams;
 
-vec2 selectUV(float index, vec4 uv01, vec4 uv23, vec4 uv45, vec4 uv67)
-{
-    if (index < 0.5) return uv01.xy;
-    if (index < 1.5) return uv01.zw;
-    if (index < 2.5) return uv23.xy;
-    if (index < 3.5) return uv23.zw;
-    if (index < 4.5) return uv45.xy;
-    if (index < 5.5) return uv45.zw;
-    if (index < 6.5) return uv67.xy;
-    return uv67.zw;
-}
+#include "ni_texture_uv.sh"
 
-vec2 mapUV(int slot, vec4 uv01, vec4 uv23, vec4 uv45, vec4 uv67)
-{
-    vec2 uv = selectUV(u_mapParams[slot].y, uv01, uv23, uv45, uv67);
-    vec3 p = vec3(uv, 1.0);
-    return vec2(dot(u_mapTransform0[slot].xyz, p),
-                dot(u_mapTransform1[slot].xyz, p));
-}
 
 vec3 safeNormalize(vec3 value, vec3 fallback)
 {
@@ -414,6 +391,8 @@ float projectedClipScalar(int slot, vec3 worldPos, bool invertClip)
 }
 
 
+#include "ni_light_prepass.sh"
+
 void main()
 {
     const int MAP_BASE = 0;
@@ -443,7 +422,8 @@ void main()
     if (sourceMode == 1) // SOURCE_EMISSIVE
     {
         materialEmissive = vertexColor.rgb;
-        materialOpacity = vertexColor.a;
+        if (lightingMode == 0)
+            materialOpacity = vertexColor.a;
     }
     else if (sourceMode == 2 && lightingMode != 0) // SOURCE_AMB_DIFF
     {
@@ -476,27 +456,20 @@ void main()
             discard;
     }
 
-    vec2 baseUV = mapUV(MAP_BASE, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67);
+    vec2 parallax = vec2(0.0, 0.0);
     if (u_mapParams[MAP_PARALLAX].x > 0.5)
     {
-        float height = texture2D(s_parallaxTexture, mapUV(MAP_PARALLAX, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).r;
-        vec3 tangentView = vec3(dot(viewDir, tangent), dot(viewDir, bitangent), dot(viewDir, normal));
-        float denom = max(abs(tangentView.z), 0.15);
-        baseUV += tangentView.xy * ((height - 0.5) * u_bumpParams.z / denom);
+        vec2 uv = mapUV(MAP_PARALLAX, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67);
+        vec2 height = texture2D(s_parallaxTexture, uv).rg;
+        vec2 tangentView = vec2(dot(viewDir, tangent), dot(viewDir, bitangent));
+        parallax = (height - 0.5) * u_bumpParams.z * tangentView;
     }
+
 
     if (u_mapParams[MAP_NORMAL].x > 0.5)
     {
-        vec3 n = texture2D(s_normalTexture, mapUV(MAP_NORMAL, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).xyz * 2.0 - 1.0;
+        vec3 n = texture2D(s_normalTexture, stageUV(MAP_NORMAL, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax)).xyz * 2.0 - 1.0;
         normal = safeNormalize(mul(tbn, n), normal);
-    }
-    else if (u_mapParams[MAP_BUMP].x > 0.5)
-    {
-        // Legacy NiBumpMap is a height/luma map. Derivatives provide a
-        // backend-neutral approximation without requiring texel-size uniforms.
-        float h = texture2D(s_bumpTexture, mapUV(MAP_BUMP, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).r * u_bumpParams.x + u_bumpParams.y;
-        vec2 grad = vec2(dFdx(h), dFdy(h));
-        normal = safeNormalize(normal - tangent * grad.x - bitangent * grad.y, normal);
     }
 
     vec3 ambientAccum = u_sceneAmbient.rgb * materialAmbient;
@@ -511,67 +484,37 @@ void main()
             if (i >= count)
                 break;
 
-            float type = u_lightPositionType[i].w;
-            vec3 L;
-            float attenuation = 1.0;
-            if (type < 0.5)
-            {
-                L = safeNormalize(-u_lightDirectionRange[i].xyz, vec3(0.0, 0.0, 1.0));
-            }
-            else
-            {
-                vec3 toLight = u_lightPositionType[i].xyz - v_worldPos;
-                float distanceToLight = length(toLight);
-                L = distanceToLight > 1e-6 ? toLight / distanceToLight : normal;
-                float range = u_lightDirectionRange[i].w;
-                if (range > 0.0)
-                {
-                    attenuation = saturate(1.0 - distanceToLight / range);
-                    float falloff = max(u_lightAmbientFalloff[i].w, 1.0);
-                    attenuation = pow(attenuation, falloff);
-                }
-
-                if (type > 1.5)
-                {
-                    vec3 spotDir = safeNormalize(u_lightDirectionRange[i].xyz, vec3(0.0, 0.0, 1.0));
-                    float cone = dot(-L, spotDir);
-                    float innerCos = u_lightSpotParams[i].x;
-                    float outerCos = u_lightSpotParams[i].y;
-                    float coneRange = max(innerCos - outerCos, 1e-5);
-                    float spot = saturate((cone - outerCos) / coneRange);
-                    spot = pow(spot, max(u_lightSpotParams[i].z, 1.0));
-                    attenuation *= spot;
-                }
-            }
-
-            attenuation *= evaluateLightShadow(i, type, v_worldPos);
-
-            float dimmer = u_lightDiffuseDimmer[i].w;
-            float ndotl = max(dot(normal, L), 0.0);
-            ambientAccum += materialAmbient * u_lightAmbientFalloff[i].rgb * dimmer * attenuation;
-            diffuseAccum += materialDiffuse * u_lightDiffuseDimmer[i].rgb * dimmer * ndotl * attenuation;
-
-            if (specularEnabled && ndotl > 0.0)
-            {
-                vec3 H = safeNormalize(L + viewDir, viewDir);
-                float spec = pow(max(dot(normal, H), 0.0), max(u_materialSpecular.w, 1.0));
-                specularAccum += u_materialSpecular.rgb * u_lightSpecularSpot[i].rgb *
-                    dimmer * spec * attenuation;
-            }
+            float shadow = evaluateLightShadow(i, u_lightPositionType[i].w, v_worldPos);
+            accumulateStandardLight(i, v_worldPos, normal, viewDir, materialAmbient,
+                materialDiffuse, specularEnabled, shadow, ambientAccum, diffuseAccum, specularAccum);
         }
     }
 
     float glossFactor = 1.0;
     if (u_mapParams[MAP_GLOSS].x > 0.5)
-        glossFactor = texture2D(s_glossTexture, mapUV(MAP_GLOSS, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).r;
+        glossFactor = texture2D(s_glossTexture, stageUV(MAP_GLOSS, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax)).r;
 
+#ifdef LPP_FINAL
+    vec2 lightUV = lppScreenUV(mul(u_viewProj, vec4(v_worldPos, 1.0)));
+    vec4 light = texture2D(s_projectedTexture1, lightUV);
+    vec3 diffuseCoeff = materialEmissive + materialDiffuse * light.rgb;
+    vec3 specularCoeff = specularEnabled ?
+        u_materialSpecular.rgb * light.rgb * light.a * glossFactor : vec3(0.0, 0.0, 0.0);
+#else
     vec3 diffuseCoeff = materialEmissive;
     if (lightingMode != 0)
         diffuseCoeff += ambientAccum + diffuseAccum;
 
+    if (u_lightCount.z > 0.5)
+    {
+        diffuseCoeff = saturate(diffuseCoeff);
+        specularAccum = saturate(specularAccum);
+    }
     vec3 specularCoeff = vec3(0.0, 0.0, 0.0);
     if (specularEnabled)
         specularCoeff = specularAccum * glossFactor;
+
+#endif
 
     // Reproduce NiStandardMaterial's texture accumulator order. Dark maps and
     // projected lights feed the diffuse texture accumulator before the base
@@ -581,7 +524,7 @@ void main()
 
     if (u_mapParams[MAP_DARK].x > 0.5)
     {
-        texDiffuse = texture2D(s_darkTexture, mapUV(MAP_DARK, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).rgb;
+        texDiffuse = texture2D(s_darkTexture, stageUV(MAP_DARK, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax)).rgb;
         texDiffuseInitialized = true;
     }
 
@@ -598,7 +541,11 @@ void main()
             projectedColor *= projectedClipScalar(projectedIndex, v_worldPos, false);
 
         if (texDiffuseInitialized)
+        {
             texDiffuse += projectedColor;
+            if (u_lightCount.w > 0.5)
+                texDiffuse = saturate(texDiffuse);
+        }
         else
         {
             texDiffuse = projectedColor;
@@ -610,9 +557,13 @@ void main()
     float finalOpacity = replaceMode ? 1.0 : materialOpacity;
     if (u_mapParams[MAP_BASE].x > 0.5)
     {
-        vec4 base = texture2D(s_baseTexture, baseUV);
+        vec4 base = texture2D(s_baseTexture, stageUV(MAP_BASE, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax));
         if (texDiffuseInitialized)
+        {
             texDiffuse *= base.rgb;
+            if (u_lightCount.w > 0.5)
+                texDiffuse = saturate(texDiffuse);
+        }
         else
         {
             texDiffuse = base.rgb;
@@ -626,28 +577,39 @@ void main()
         texDiffuse = vec3(1.0, 1.0, 1.0);
 
     if (u_mapParams[MAP_DETAIL].x > 0.5)
-        texDiffuse *= texture2D(s_detailTexture, mapUV(MAP_DETAIL, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).rgb * 2.0;
+    {
+        texDiffuse *= texture2D(s_detailTexture, stageUV(MAP_DETAIL, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax)).rgb * 2.0;
+        if (u_lightCount.w > 0.5)
+            texDiffuse = saturate(texDiffuse);
+    }
 
     if (u_mapParams[MAP_DECAL0].x > 0.5)
     {
-        vec4 decal = texture2D(s_decalTexture0, mapUV(MAP_DECAL0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67));
+        vec4 decal = texture2D(s_decalTexture0, stageUV(MAP_DECAL0, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax));
         texDiffuse = mix(texDiffuse, decal.rgb, decal.a);
+        if (u_lightCount.w > 0.5)
+            texDiffuse = saturate(texDiffuse);
     }
     if (u_mapParams[MAP_DECAL1].x > 0.5)
     {
-        vec4 decal = texture2D(s_decalTexture1, mapUV(MAP_DECAL1, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67));
+        vec4 decal = texture2D(s_decalTexture1, stageUV(MAP_DECAL1, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax));
         texDiffuse = mix(texDiffuse, decal.rgb, decal.a);
+        if (u_lightCount.w > 0.5)
+            texDiffuse = saturate(texDiffuse);
     }
     if (u_mapParams[MAP_DECAL2].x > 0.5)
     {
-        vec4 decal = texture2D(s_decalTexture2, mapUV(MAP_DECAL2, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67));
+        vec4 decal = texture2D(s_decalTexture2, stageUV(MAP_DECAL2, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax));
         texDiffuse = mix(texDiffuse, decal.rgb, decal.a);
+        if (u_lightCount.w > 0.5)
+            texDiffuse = saturate(texDiffuse);
     }
 
     for (int projectedIndex = 0; projectedIndex < DECORATION_PROJECTED_EFFECTS; ++projectedIndex)
     {
         if (u_projectedParams[projectedIndex].x <= 0.5 ||
-            u_projectedParams[projectedIndex].y < 0.5)
+            u_projectedParams[projectedIndex].y < 0.5 ||
+            u_projectedParams[projectedIndex].y > 1.5)
         {
             continue;
         }
@@ -658,6 +620,8 @@ void main()
     }
 
     vec4 color = vec4(replaceMode ? texDiffuse : diffuseCoeff * texDiffuse, finalOpacity);
+    if (!replaceMode && u_lightCount.w > 0.5)
+        color.rgb = saturate(color.rgb);
 
     if (u_envParams.x > 0.5)
     {
@@ -671,6 +635,12 @@ void main()
             envSource = normal;
 
         vec3 projected = projectEnvironment(envSource);
+        if (u_mapParams[MAP_BUMP].x > 0.5)
+        {
+            vec2 bumpUV = stageUV(MAP_BUMP, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax);
+            vec2 duDv = texture2D(s_bumpTexture, bumpUV).rg;
+            projected.xy += duDv.x * u_bumpMatrix.xy + duDv.y * u_bumpMatrix.zw;
+        }
         vec3 environmentColor;
         if (envMode == 3 || envMode == 4)
         {
@@ -690,11 +660,16 @@ void main()
         specularCoeff += environmentColor * glossFactor;
     }
 
-    color.rgb += specularCoeff;
 
     // Glow is a post-light diffuse add in NiStandardMaterial.
     if (u_mapParams[MAP_GLOW].x > 0.5)
-        color.rgb += texture2D(s_glowTexture, mapUV(MAP_GLOW, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67)).rgb;
+    {
+        color.rgb += texture2D(s_glowTexture, stageUV(MAP_GLOW, v_texcoord01, v_texcoord23, v_texcoord45, v_texcoord67, parallax)).rgb;
+        if (u_lightCount.w > 0.5)
+            color.rgb = saturate(color.rgb);
+    }
+
+    color.rgb += specularCoeff;
 
     // Legacy fog-map effects are applied after glow. D3D's
     // D3DTOP_BLENDTEXTUREALPHA selects between CURRENT and the projected fog
@@ -728,18 +703,11 @@ void main()
             discard;
     }
 
-    if (u_fogParams.x > 0.5)
-    {
-        float fogDistance;
-        if (int(u_fogParams.y + 0.5) == 1) // FOG_RANGE_SQ
-            fogDistance = length(v_worldPos - u_cameraPosition.xyz);
-        else
-            fogDistance = dot(v_worldPos - u_cameraPosition.xyz,
-                safeNormalize(u_cameraDirection.xyz, vec3(0.0, 0.0, 1.0)));
-        float fogAmount = saturate((fogDistance - u_fogParams.z) /
-            max(u_fogParams.w - u_fogParams.z, 1e-5));
-        color.rgb = mix(color.rgb, u_fogColor.rgb, fogAmount);
-    }
+#ifdef LPP_GBUFFER
+    gl_FragColor = lppEncodeGBuffer(normal, v_worldPos, u_materialSpecular.w);
+    return;
+#endif
+    color.rgb = mix(color.rgb, u_fogColor.rgb, v_fogAmount);
 
     gl_FragColor = color;
 }

@@ -29,9 +29,9 @@ public:
 			   const std::vector<aiAnimation*>& kAnimations,
 			   std::string& kError) const;
 
-private:
 	aiMesh* BuildAiMesh(const IntermediateMesh& kMesh) const;
 
+private:
 	const TextureExporter& m_kTexExporter;
 	float m_fUnitScale;
 	ExportAxisPreset m_eAxisPreset;

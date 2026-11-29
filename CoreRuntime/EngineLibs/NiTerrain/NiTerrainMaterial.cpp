@@ -79,16 +79,8 @@ NiTerrainMaterial::NiTerrainMaterial(NiMaterialNodeLibrary* pkMaterialNodeLib,
     // are running on any 2_x shader model.
     NiGPUProgramCache* pkCache =
         m_aspProgramCaches[NiGPUProgram::PROGRAM_PIXEL];
-    const NiFixedString& kShaderModel = pkCache->GetShaderProfile();
-
-    // If we are on an SM2_x card do not allow normal and parallax maps even if
-    // the profile has enough instructions to support them. This is due to
-    // performance issues with SM2_x when normal and parallax maps are enabled for
-    // the terrain.
-    if (strstr((const char*)kShaderModel, "ps_2_"))
-        m_bEnableNPOnSM2 = false;
-    else
-        m_bEnableNPOnSM2 = true;
+    const char* profile = pkCache ? (const char*)pkCache->GetShaderProfile() : NULL;
+    m_bEnableNPOnSM2 = !profile || !strstr(profile, "ps_2_");
 
     // Set the material for the fragments:
     NiFragment::Fetch(this, m_pkLighting);
