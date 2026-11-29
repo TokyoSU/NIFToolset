@@ -58,7 +58,7 @@ inline void NiBound::SetCenterAndRadius(const NiPoint3& kCenter,
 }
 
 //--------------------------------------------------------------------------------------------------
-inline bool NiBound::operator!=(const NiBound& kBound)
+inline bool NiBound::operator!=(const NiBound& kBound) const
 {
     return !(*this == kBound);
 }

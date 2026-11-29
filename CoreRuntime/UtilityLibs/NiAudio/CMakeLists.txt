@@ -23,6 +23,8 @@ target_include_directories(NiAudio
 
 # Export macro for DLL visibility (important on Windows)
 target_compile_definitions(NiAudio
+    PUBLIC
+        NI_BUILD_AUDIO=1
     PRIVATE
         $<$<BOOL:${BUILD_SHARED_LIBS}>:NIAUDIO_EXPORT>
         NI_USE_PCH

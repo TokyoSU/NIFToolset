@@ -27,7 +27,7 @@ float NiBound::ms_fFuzzFactor = 1e-04f;
 float NiBound::ms_fTolerance  = 1e-06f;
 
 //--------------------------------------------------------------------------------------------------
-bool NiBound::operator==(const NiBound& bound)
+bool NiBound::operator==(const NiBound& bound) const
 {
     return (m_fRadius == bound.m_fRadius && m_kCenter == bound.m_kCenter);
 }

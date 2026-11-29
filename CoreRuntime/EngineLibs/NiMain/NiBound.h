@@ -44,8 +44,8 @@ public:
     inline void SetCenterAndRadius(const NiPoint3& kCenter, float fRadius);
 
     // comparisons
-    bool operator==(const NiBound& kBound);
-    inline bool operator!=(const NiBound& kBound);
+    bool operator==(const NiBound& kBound) const;
+    inline bool operator!=(const NiBound& kBound) const;
     bool operator<=(const NiBound& kBound);
     bool operator>=(const NiBound& kBound);
 
