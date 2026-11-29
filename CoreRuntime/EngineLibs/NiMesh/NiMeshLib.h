@@ -31,6 +31,7 @@
 #include "NiImmediateModeMacro.h"
 #include "NiInstancingMeshModifier.h"
 #include "NiInstancingUtilities.h"
+#include "NiMeshInstanceBatcher.h"
 #include "NiMatrix3x4.h"
 #include "NiMesh2DRenderView.h"
 #include "NiMeshAlgorithms.h"
