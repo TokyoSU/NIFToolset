@@ -1,0 +1,50 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <!-- Shader-only edits must reach MSBuild even when the static library is current. -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <BgfxShaderDir>$(MSBuildProjectDirectory)\Shaders</BgfxShaderDir>
+    <BgfxShaderIncludeDir Condition="'$(BgfxShaderIncludeDir)' == '' and Exists('$(BgfxShaderDir)\bgfx_shader.sh')">$(BgfxShaderDir)</BgfxShaderIncludeDir>
+    <BgfxShaderIncludeDir Condition="'$(BgfxShaderIncludeDir)' == ''">$(_ZVcpkgCurrentInstalledDir)include\bgfx</BgfxShaderIncludeDir>
+    <BgfxShaderRules>$(MSBuildThisFileFullPath)</BgfxShaderRules>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <BgfxShader>
+      <BinaryName>%(Filename)</BinaryName>
+    </BgfxShader>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <BgfxShader Include="$(BgfxShaderDir)\vs_*.sc"><Stage>vertex</Stage></BgfxShader>
+    <BgfxShader Include="$(BgfxShaderDir)\fs_*.sc"><Stage>fragment</Stage></BgfxShader>
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_terrain.sc" Stage="fragment" BinaryName="fs_ni_terrain_cube" Flags="--define TERRAIN_SHADOW_CUBE=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_basic.sc" Stage="fragment" BinaryName="fs_ni_particle" Flags="--define SOFT_PARTICLES=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_soft_depth.sc" Stage="fragment" BinaryName="fs_ni_soft_depth_opaque" Flags="--define SOFT_DEPTH_OPAQUE=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_basic.sc" Stage="fragment" BinaryName="fs_ni_lpp_gbuffer" Flags="--define LPP_GBUFFER=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_basic.sc" Stage="fragment" BinaryName="fs_ni_lpp_final" Flags="--define LPP_FINAL=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_basic.sc" Stage="fragment" BinaryName="fs_ni_lpp_light" Flags="--define LPP_LIGHT=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_terrain.sc" Stage="fragment" BinaryName="fs_ni_terrain_lpp_gbuffer" Flags="--define LPP_GBUFFER=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_terrain.sc" Stage="fragment" BinaryName="fs_ni_terrain_lpp_final" Flags="--define LPP_FINAL=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_decoration.sc" Stage="fragment" BinaryName="fs_ni_decoration_lpp_gbuffer" Flags="--define LPP_GBUFFER=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_decoration.sc" Stage="fragment" BinaryName="fs_ni_decoration_lpp_final" Flags="--define LPP_FINAL=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_extended.sc" Stage="fragment" BinaryName="fs_ni_extended_lpp_gbuffer" Flags="--define LPP_GBUFFER=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\fs_ni_extended.sc" Stage="fragment" BinaryName="fs_ni_extended_lpp_final" Flags="--define LPP_FINAL=1" />
+    <BgfxShader Include="$(BgfxShaderDir)\vs_ni_instanced.sc" Stage="vertex" BinaryName="vs_ni_terrain_instanced" Flags="--define TERRAIN_INSTANCED=1" />
+    <BgfxShaderDependency Include="$(BgfxShaderDir)\varying.def.sc;$(BgfxShaderDir)\*.sh;$(BgfxShaderIncludeDir)\*.sh;$(BgfxShaderDir)\shaderc.exe;$(BgfxShaderRules)" />
+  </ItemGroup>
+
+  <Target Name="CompileBgfxShaders" AfterTargets="Build"
+          Inputs="%(BgfxShader.FullPath);@(BgfxShaderDependency)"
+          Outputs="$(SolutionDir)Install\Bin\Shaders\bgfx\dx11\%(BgfxShader.BinaryName).bin;$(SolutionDir)Install\Bin\Shaders\bgfx\glsl\%(BgfxShader.BinaryName).bin;$(SolutionDir)Install\Bin\Shaders\bgfx\spirv\%(BgfxShader.BinaryName).bin">
+    <Error Condition="!Exists('$(BgfxShaderIncludeDir)\bgfx_shader.sh')" Text="Set BgfxShaderIncludeDir to the folder containing bgfx_shader.sh." />
+    <PropertyGroup>
+      <ShaderOutput>$(SolutionDir)Install\Bin\Shaders\bgfx</ShaderOutput>
+      <ShaderArgs>-f &quot;%(BgfxShader.FullPath)&quot; --type %(BgfxShader.Stage) --varyingdef &quot;$(BgfxShaderDir)\varying.def.sc&quot; -i &quot;$(BgfxShaderIncludeDir)&quot; %(BgfxShader.Flags)</ShaderArgs>
+    </PropertyGroup>
+    <MakeDir Directories="$(ShaderOutput)\dx11;$(ShaderOutput)\glsl;$(ShaderOutput)\spirv" />
+    <Exec Command="&quot;$(BgfxShaderDir)\shaderc.exe&quot; $(ShaderArgs) --platform windows -p s_5_0 -o &quot;$(ShaderOutput)\dx11\%(BgfxShader.BinaryName).tmp&quot;" />
+    <Move SourceFiles="$(ShaderOutput)\dx11\%(BgfxShader.BinaryName).tmp" DestinationFiles="$(ShaderOutput)\dx11\%(BgfxShader.BinaryName).bin" />
+    <Exec Command="&quot;$(BgfxShaderDir)\shaderc.exe&quot; $(ShaderArgs) --platform windows -p 150 -o &quot;$(ShaderOutput)\glsl\%(BgfxShader.BinaryName).tmp&quot;" />
+    <Move SourceFiles="$(ShaderOutput)\glsl\%(BgfxShader.BinaryName).tmp" DestinationFiles="$(ShaderOutput)\glsl\%(BgfxShader.BinaryName).bin" />
+    <Exec Command="&quot;$(BgfxShaderDir)\shaderc.exe&quot; $(ShaderArgs) --platform linux -p spirv -o &quot;$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).tmp&quot;" />
+    <Move SourceFiles="$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).tmp" DestinationFiles="$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).bin" />
+  </Target>
+</Project>

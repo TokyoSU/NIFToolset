@@ -1,0 +1,16 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="NIFToolset_Animation/NIFToolset_Animation.vcxproj" Id="8710518f-7ea2-4848-b324-9a2d78a8614a" />
+  <Project Path="NIFToolset_BgfxRenderer/NIFToolset_BgfxRenderer.vcxproj" Id="2f21feff-c908-42a6-8098-f97388abdaa4" />
+  <Project Path="NIFToolset_Collision/NIFToolset_Collision.vcxproj" Id="653aca57-846e-417c-b72b-9eb02385a987" />
+  <Project Path="NIFToolset_Efd/NIFToolset_Efd.vcxproj" Id="dc963323-c765-43c7-8c97-d175f264392a" />
+  <Project Path="NIFToolset_Floodgate/NIFToolset_Floodgate.vcxproj" Id="7866e746-49f3-4ed5-a4a5-f5277a674909" />
+  <Project Path="NIFToolset_Main/NIFToolset_Main.vcxproj" Id="41e0625a-504b-4c57-a03b-73e37569053c" />
+  <Project Path="NIFToolset_Mesh/NIFToolset_Mesh.vcxproj" Id="3978e468-f320-4b52-bcff-43be4863ea67" />
+  <Project Path="NIFToolset_Particle/NIFToolset_Particle.vcxproj" Id="17a952a6-7d88-45f3-a58d-fffe7cc1d494" />
+  <Project Path="NIFToolset_Portal/NIFToolset_Portal.vcxproj" Id="2cd31d05-993c-4ae3-8edb-c52c60d60364" />
+  <Project Path="NIFToolset_System/NIFToolset_System.vcxproj" Id="90a1ccdc-2355-4054-af37-17e3ad54569f" />
+</Solution>

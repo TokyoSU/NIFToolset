@@ -1,135 +1,102 @@
+<div align="center">
+
 # NIFToolset
 
-NIFToolset is a Gamebryo-oriented runtime/tooling tree. The active renderer in this revision is **bgfx**, with **SDL3** used by `NiApplication` for window creation and events.
+**C++ libraries for loading, animating, and rendering Gamebryo assets on Windows.**
 
-## Dependencies
+Work with NIF scene graphs, KF animation sequences, and KFM animation data. The bgfx renderer connects those assets to a native application window.
 
-The project uses a vcpkg manifest (`vcpkg.json`). The renderer depends on `bgfx[tools]`; the tools feature supplies `shaderc`, which CMake uses to build the renderer shaders.
+![Language](https://img.shields.io/badge/C%2B%2B-20-00599C)
+![Platform](https://img.shields.io/badge/Windows-x86%20%7C%20x64-0078D4)
+![Renderer](https://img.shields.io/badge/Renderer-bgfx-59636E)
 
-On Windows, set `VCPKG_ROOT` or pass the vcpkg toolchain explicitly before configuring:
+</div>
 
-```bat
-set VCPKG_ROOT=C:\path\to\vcpkg
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake
-cmake --build build --config Release
-```
+---
 
-bgfx is the only renderer backend in this tree. The legacy DX9/D3D10/D3D11 renderer modules and their compile-time selection macros have been removed.
+## Features
 
-## bgfx shaders
+- **Asset loading and animation** — Read scene objects with `NiStream`, manage KFM data with `NiKFMTool`, and attach animation controllers to scene objects.
+- **Rendering** — Draw meshes and particles with bgfx. The renderer supports offscreen render targets, cube maps, depth and stencil state, and texture readback.
+- **Image formats** — Load BMP, TGA, SGI, and DDS textures through the image readers in `NIFToolset_Main`.
+- **Scene queries** — Use collision bounds and picking to query geometry, and rooms and portals to cull scene objects.
 
-`CoreRuntime/EngineLibs/NiBgfxRenderer/Shaders` contains the canonical shader sources. CMake compiles backend-specific binaries with bgfx `shaderc` and makes `NiBgfxRenderer` depend on the shader target.
+---
 
-Windows builds generate shader sets for:
+## Requirements
 
-- Direct3D 11 / Direct3D 12 (`dx11`, Shader Model 5.0)
-- OpenGL (`glsl`)
-- Vulkan (`spirv`)
+| Component | Used for |
+| --- | --- |
+| Visual Studio with Desktop development with C++ | The solution uses MSVC toolset `v145`, C++20, and the Windows SDK. |
+| bgfx and bx | The renderer uses bgfx for graphics and bx for math. Its Visual Studio project selects static vcpkg packages. |
+| bgfx shader compiler | The shader build expects `shaderc.exe` in `NIFToolset_BgfxRenderer/Shaders/` and needs the matching `bgfx_shader.sh` include. |
 
-At runtime `BgfxRenderer` searches, in order:
+EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks used by the EFD parser. Building EFD requires no separate TinyXML installation. [Bundled TinyXML source](NIFToolset_Efd/efdXML/tinyxml.h)
 
-1. `NiApplication::Settings::m_pszBgfxShaderRoot`, when explicitly set;
-2. the CMake build shader directory;
-3. `Shaders/bgfx` next to the executable (installed layout);
-4. `Shaders/bgfx` relative to the current working directory.
+---
 
-## NiApplication
+## Building from source
 
-`NiApplication` creates an SDL3 window and a `BgfxRenderer`. A minimal setup is:
+1. Install the C++ toolset and Windows SDK listed above. From a terminal where `vcpkg` is available, install bgfx for your target and enable Visual Studio integration. For an x64 build, run the following commands.
+
+   ```bat
+   vcpkg install bgfx:x64-windows-static
+   vcpkg integrate install
+   ```
+
+   For an x86 build, use `bgfx:x86-windows-static`.
+
+2. Check that `NIFToolset_BgfxRenderer/Shaders/shaderc.exe` exists. If it is missing, copy the shader compiler from your matching bgfx tools build to that path.
+3. Open [NIFToolset_Reloaded.slnx](NIFToolset_Reloaded.slnx), choose **Debug** or **Release** and the matching platform, then select **Build → Build Solution**. For x64 Release, you can also run this from a Visual Studio Developer Command Prompt at the repository root.
+
+   ```bat
+   msbuild NIFToolset_Reloaded.slnx /m /p:Configuration=Release /p:Platform=x64
+   ```
+
+### Build outputs
+
+| Location | Contents |
+| --- | --- |
+| `Install/Include/` | Headers for applications that use the libraries |
+| `Install/Lib/<platform>/<configuration>/` | Static libraries, grouped by `Win32` or `x64` and by build configuration |
+| `Install/Bin/Shaders/bgfx/` | Compiled shaders in `dx11`, `glsl`, and `spirv` subdirectories |
+
+If the shader build reports that it cannot find `bgfx_shader.sh`, set the MSBuild property `BgfxShaderIncludeDir` to the **directory containing that file**. [Shader build rules](NIFToolset_BgfxRenderer/BgfxShaders.targets)
+
+---
+
+## Using the renderer
+
+Pass your application's native window handle and its client dimensions to `BgfxRenderer::Create`. To use the default shader layout, copy the generated `Shaders/bgfx/` directory next to your executable, preserving its backend subdirectories.
 
 ```cpp
-NiApplication::Settings settings;
-settings.m_bFullscreen = false;
-settings.m_kClearColor = NiColorA(0.0f, 0.0f, 0.0f, 1.0f);
-settings.m_pszTitle = "Your game application name";
-settings.m_uiWidth = 1920;
-settings.m_uiHeight = 1080;
-settings.m_fNear = 0.01f;
-settings.m_fFar = 10000.0f;
-settings.m_fFov = 45.0f;              // Degrees.
-settings.m_bAlphaSorting = true;
-settings.m_bShadows = false;          // Shadow-material parity is still incomplete.
-settings.m_bResizable = true;
-settings.m_bVSync = true;
-settings.m_pszBgfxShaderRoot = nullptr; // Use automatic shader discovery.
+#include "NiBgfxRenderer.h"
 
-m_pApp = new NiApplication();
-m_pApp->SetInitCallback(&CApplication::OnInit, this);
-m_pApp->SetShutdownCallback(&CApplication::OnShutdown, this);
-m_pApp->SetEventCallback(&CApplication::OnSDLEvent, this);
-m_pApp->SetUpdateCallback(&CApplication::OnUpdate, this);
-m_pApp->SetRenderCallback(&CApplication::OnRender, this);
-// m_pApp->SetResizeCallback(&CApplication::OnResize, this);
-
-if (m_pApp->Initialize(settings))
-{
-    m_pCamera = m_pApp->GetCamera();
-    m_pApp->Run();
-}
-
-bool CApplication::OnInit(NiApplication* pApp, void* pUserData)
-{
-    CApplication* pThis = static_cast<CApplication*>(pUserData);
-    return true;
-}
-
-void CApplication::OnShutdown(NiApplication* pApp, void* pUserData)
-{
-    CApplication* pThis = static_cast<CApplication*>(pUserData);
-}
-
-void CApplication::OnUpdate(NiApplication* pApp, float fDeltaTime, void* pUserData)
-{
-    CApplication* pThis = static_cast<CApplication*>(pUserData);
-}
-
-void CApplication::OnRender(NiApplication* pApp, void* pUserData)
-{
-    CApplication* pThis = static_cast<CApplication*>(pUserData);
-
-    pApp->BeginFrame();
-    pApp->BeginScene();
-    // Draw here.
-    pApp->EndScene();
-    pApp->EndFrame();
-    pApp->Present();
-}
-
-bool CApplication::OnSDLEvent(
-    NiApplication* pApp, const SDL_Event& kEvent, void* pUserData)
-{
-    CApplication* pThis = static_cast<CApplication*>(pUserData);
-    return false;
-}
+// hwnd is the application's HWND. width and height are the client dimensions.
+auto* renderer = BgfxRenderer::Create(hwnd, width, height, true);
 ```
 
-The older `m_eDriverType`, DXGI back-buffer/depth format settings, and D3D shader-cache renderer fields are no longer renderer settings for `NiApplication`.
+The fourth argument enables vertical sync. To load shaders from another directory, pass its path as the optional fifth argument. [Renderer interface](NIFToolset_BgfxRenderer/NiBgfxRenderer.h)
 
-## bgfx renderer status
+---
 
-The current backend implements the Gamebryo-facing `NiRenderer` lifecycle rather than only wrapping `bgfx::init()`/`bgfx::frame()`. Implemented paths include:
+## Project structure
 
-- default and secondary-window render-target groups;
-- resize/reset and presentation;
-- camera/view/projection setup and screen-space camera setup;
-- source textures, source cube maps, dynamic textures, rendered textures/cube maps, and depth/stencil buffers;
-- offscreen render-target framebuffer creation;
-- mip skipping and source texture revision refresh;
-- transient mesh submission for common POSITION, TEXCOORD, COLOR, and 16/32-bit INDEX streams;
-- triangle, triangle-strip, line, line-strip, and point primitives;
-- world transforms;
-- depth test/write, alpha blending/testing, stencil state, and face culling;
-- texture wrap/filter selection, base-map UV set selection, and `NiTextureTransform`;
-- `APPLY_REPLACE`, `APPLY_DECAL`, and `APPLY_MODULATE` base-texture behavior;
-- `NiVertexColorProperty` source-mode handling;
-- offscreen texture blits and rendered-texture screenshot/readback.
+| Project | Responsibility |
+| --- | --- |
+| `NIFToolset_Efd` | Foundation types, services, networking, and XML parsing |
+| `NIFToolset_System` | Memory, files, threads, and platform utilities |
+| `NIFToolset_Main` | Scene graph, streaming, textures, and renderer interfaces |
+| `NIFToolset_Mesh` | Meshes, vertex data streams, and modifiers |
+| `NIFToolset_Animation` | Animation controllers, sequences, and KFM support |
+| `NIFToolset_BgfxRenderer` | bgfx renderer and shader sources |
+| `NIFToolset_Particle` | Particle systems and simulation |
+| `NIFToolset_Collision` | Intersection tests, bounding volumes, and picking |
+| `NIFToolset_Portal` | Rooms, portals, and visibility culling |
+| `NIFToolset_Floodgate` | Task and data stream processing |
 
-See [`BGFX_PORT_STATUS.md`](BGFX_PORT_STATUS.md) for the remaining parity work and deliberately unadvertised capabilities.
+---
 
-## NiAudio
+## License
 
-NiMilesAudio was removed and replaced with the BASS-based `NiBASSAudio` implementation. Miles used proprietary middleware for which this repository does not contain a complete buildable source distribution.
-
-## Supported asset formats
-
-Images currently handled by the tool/runtime image path include BMP, TGA, SGI, and DDS. Gamebryo asset paths include KFM, NIF, and KF. Terrain data continues to use the repository's sector/archive format.
+The repository includes the [Emergent Game Technologies license notice](LICENSE). Third-party components carry their own notices, including the [TinyXML notice](NIFToolset_Efd/efdXML/tinyxml.h).
