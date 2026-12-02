@@ -518,6 +518,7 @@
       <DisableSpecificWarnings>4267</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -555,6 +556,7 @@ xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)
       <DisableSpecificWarnings>4267</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -589,6 +591,7 @@ xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)
       <DisableSpecificWarnings>4267</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -626,6 +629,7 @@ xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)
       <DisableSpecificWarnings>4267</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>

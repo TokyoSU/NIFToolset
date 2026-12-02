@@ -149,6 +149,7 @@
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Particle;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -185,6 +186,7 @@ xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Particle;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -218,6 +220,7 @@ xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Particle;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
@@ -254,6 +257,7 @@ xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)
       <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Animation;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Particle;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <SubSystem>
