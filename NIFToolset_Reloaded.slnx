@@ -6,6 +6,7 @@
   <Project Path="NIFToolset_Animation/NIFToolset_Animation.vcxproj" Id="8710518f-7ea2-4848-b324-9a2d78a8614a" />
   <Project Path="NIFToolset_BgfxRenderer/NIFToolset_BgfxRenderer.vcxproj" Id="2f21feff-c908-42a6-8098-f97388abdaa4" />
   <Project Path="NIFToolset_Collision/NIFToolset_Collision.vcxproj" Id="653aca57-846e-417c-b72b-9eb02385a987" />
+  <Project Path="NIFToolset_DirectX9/NIFToolset_DirectX9.vcxproj" Id="a7328ddb-f57a-4a04-a6c4-e25d063d4a20" />
   <Project Path="NIFToolset_Efd/NIFToolset_Efd.vcxproj" Id="dc963323-c765-43c7-8c97-d175f264392a" />
   <Project Path="NIFToolset_Floodgate/NIFToolset_Floodgate.vcxproj" Id="7866e746-49f3-4ed5-a4a5-f5277a674909" />
   <Project Path="NIFToolset_Main/NIFToolset_Main.vcxproj" Id="41e0625a-504b-4c57-a03b-73e37569053c" />

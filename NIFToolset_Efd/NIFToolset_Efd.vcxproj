@@ -1,0 +1,880 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="efdLogServer\efdLogServicePCH.cpp">
+      <PrecompiledHeaderFile>efdLogServicePCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdLogServicePCH.pch</PrecompiledHeaderOutputFile>
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdLogServer\LogService.cpp">
+      <PrecompiledHeaderFile>efdLogServicePCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdLogServicePCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdLogServer\LogServiceMessages.cpp">
+      <PrecompiledHeaderFile>efdLogServicePCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdLogServicePCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdLogServer\NetDestination.cpp">
+      <PrecompiledHeaderFile>efdLogServicePCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdLogServicePCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\BridgeService.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\ChannelManagerService.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\ConnectionTCP.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\efdNetworkPCH.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\efdNetworkSDM.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\IConnection.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\INetLib.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NameResolutionMessage.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NameResolutionService.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetErrorMessage.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetLib.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetService.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetTransportTCP.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetVersion.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\NetworkMessages.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\Socket.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\TransportFactory.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\win32\HostInfo_Win32.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\win32\NetLib_Win32.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\win32\Socket_Win32.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdNetwork\win32\TCPSocket_Win32.cpp">
+      <PrecompiledHeaderFile>efdNetworkPCH.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)efdNetworkPCH.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="efdXML\tinystr.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdXML\tinyxml.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdXML\tinyxmlerror.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efdXML\tinyxmlparser.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efd\Archive.cpp" />
+    <ClCompile Include="efd\AssetApplicationInfoMsg.cpp" />
+    <ClCompile Include="efd\AssetCacheResponse.cpp" />
+    <ClCompile Include="efd\AssetConfigService.cpp" />
+    <ClCompile Include="efd\AssetFactoryManager.cpp" />
+    <ClCompile Include="efd\AssetID.cpp" />
+    <ClCompile Include="efd\AssetLoaderThreadFunctor.cpp" />
+    <ClCompile Include="efd\AssetLoadRequest.cpp" />
+    <ClCompile Include="efd\AssetLoadResponse.cpp" />
+    <ClCompile Include="efd\AssetLocatorRequest.cpp" />
+    <ClCompile Include="efd\AssetLocatorResponse.cpp" />
+    <ClCompile Include="efd\AssetLocatorService.cpp" />
+    <ClCompile Include="efd\AssetMetaGraph.cpp" />
+    <ClCompile Include="efd\AssetUriReader.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efd\AssetUtil.cpp" />
+    <ClCompile Include="efd\AssetWeb.cpp" />
+    <ClCompile Include="efd\BaseAssetFactory.cpp" />
+    <ClCompile Include="efd\BinaryStream.cpp" />
+    <ClCompile Include="efd\CircularBuffer.cpp" />
+    <ClCompile Include="efd\Color.cpp" />
+    <ClCompile Include="efd\ConfigManager.cpp" />
+    <ClCompile Include="efd\ConfigSection.cpp" />
+    <ClCompile Include="efd\ConfigSource.cpp" />
+    <ClCompile Include="efd\ConnectionID.cpp" />
+    <ClCompile Include="efd\DataStream.cpp" />
+    <ClCompile Include="efd\DDEParser.cpp" />
+    <ClCompile Include="efd\DebugOutDestination.cpp" />
+    <ClCompile Include="efd\EEMath.cpp" />
+    <ClCompile Include="efd\efdPCH.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efd\EnumManager.cpp" />
+    <ClCompile Include="efd\File.cpp" />
+    <ClCompile Include="efd\FileCommon.cpp" />
+    <ClCompile Include="efd\FileDestination.cpp" />
+    <ClCompile Include="efd\FixedSizeAllocator.cpp" />
+    <ClCompile Include="efd\FixedString.cpp" />
+    <ClCompile Include="efd\FoundationSDM.cpp" />
+    <ClCompile Include="efd\GenericAssetFactory.cpp" />
+    <ClCompile Include="efd\GenericAssetLoadResponse.cpp" />
+    <ClCompile Include="efd\GlobalStringTable.cpp" />
+    <ClCompile Include="efd\GrowableBuffer.cpp" />
+    <ClCompile Include="efd\Helpers.cpp" />
+    <ClCompile Include="efd\IAssetFactory.cpp" />
+    <ClCompile Include="efd\IBase.cpp" />
+    <ClCompile Include="efd\ID128.cpp" />
+    <ClCompile Include="efd\ILogger.cpp" />
+    <ClCompile Include="efd\IMemLogHandler.cpp" />
+    <ClCompile Include="efd\IMessage.cpp" />
+    <ClCompile Include="efd\IMessageHelperSystemService.cpp" />
+    <ClCompile Include="efd\INetService.cpp" />
+    <ClCompile Include="efd\InitOptions.cpp" />
+    <ClCompile Include="efd\ISystemService.cpp" />
+    <ClCompile Include="efd\Logger.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efd\LoopedThread.cpp" />
+    <ClCompile Include="efd\LoopedThreadProcedure.cpp" />
+    <ClCompile Include="efd\MemManager.cpp" />
+    <ClCompile Include="efd\MemObject.cpp" />
+    <ClCompile Include="efd\MemoryDefines.cpp" />
+    <ClCompile Include="efd\MemTracker.cpp" />
+    <ClCompile Include="efd\MessageService.cpp" />
+    <ClCompile Include="efd\Metrics.cpp" />
+    <ClCompile Include="efd\NetMessage.cpp" />
+    <ClCompile Include="efd\NetMetricsDestination.cpp" />
+    <ClCompile Include="efd\ParameterList.cpp" />
+    <ClCompile Include="efd\ParameterListMessage.cpp" />
+    <ClCompile Include="efd\PathUtils.cpp" />
+    <ClCompile Include="efd\Point2.cpp" />
+    <ClCompile Include="efd\Point3.cpp" />
+    <ClCompile Include="efd\Point4.cpp" />
+    <ClCompile Include="efd\PrintDestination.cpp" />
+    <ClCompile Include="efd\Profiler.cpp" />
+    <ClCompile Include="efd\QOSCompare.cpp" />
+    <ClCompile Include="efd\Quaternion.cpp" />
+    <ClCompile Include="efd\ReloadManager.cpp" />
+    <ClCompile Include="efd\Serialize.cpp" />
+    <ClCompile Include="efd\ServiceAllocator.cpp" />
+    <ClCompile Include="efd\ServiceDiscoveryMessage.cpp" />
+    <ClCompile Include="efd\ServiceManager.cpp" />
+    <ClCompile Include="efd\SmartBuffer.cpp" />
+    <ClCompile Include="efd\StackUtils.cpp" />
+    <ClCompile Include="efd\StaticDataManager.cpp" />
+    <ClCompile Include="efd\StdHashMap.cpp" />
+    <ClCompile Include="efd\StdStreamFile.cpp" />
+    <ClCompile Include="efd\StreamMessage.cpp" />
+    <ClCompile Include="efd\String.cpp" />
+    <ClCompile Include="efd\SystemDesc.cpp" />
+    <ClCompile Include="efd\SystemLogger.cpp" />
+    <ClCompile Include="efd\Thread.cpp" />
+    <ClCompile Include="efd\ThreadFunctor.cpp" />
+    <ClCompile Include="efd\TimeType.cpp" />
+    <ClCompile Include="efd\ToolServiceManager.cpp" />
+    <ClCompile Include="efd\UniversalID.cpp" />
+    <ClCompile Include="efd\utf16char.cpp" />
+    <ClCompile Include="efd\utf8char.cpp" />
+    <ClCompile Include="efd\utf8string.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="efd\win32\AssertDialog_Win32.cpp" />
+    <ClCompile Include="efd\win32\DynamicModule_win32.cpp" />
+    <ClCompile Include="efd\win32\File_Win32.cpp" />
+    <ClCompile Include="efd\win32\ID128_Win32.cpp" />
+    <ClCompile Include="efd\win32\Matrix3_Win32.cpp" />
+    <ClCompile Include="efd\win32\PathUtils_Win32.cpp" />
+    <ClCompile Include="efd\win32\Point3_Win32.cpp" />
+    <ClCompile Include="efd\win32\Point4_Win32.cpp" />
+    <ClCompile Include="efd\win32\Quaternion_Win32.cpp" />
+    <ClCompile Include="efd\win32\StackUtils_Win32.cpp" />
+    <ClCompile Include="efd\win32\StringUtilities_Win32.cpp" />
+    <ClCompile Include="efd\win32\SystemDesc_Win32.cpp" />
+    <ClCompile Include="efd\win32\Thread_Win32.cpp" />
+    <ClCompile Include="efd\win32\TimeType_Win32.cpp" />
+    <ClCompile Include="efd\win32\Utilities_Win32.cpp" />
+    <ClCompile Include="efd\win32\Win32File.cpp" />
+    <ClCompile Include="efd\win32\Win32PlatformService.cpp" />
+    <ClCompile Include="efd\XMLMemLogHandler.cpp" />
+    <ClCompile Include="efd\XMLUtils.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="efdLogServer\efdLogServiceLibType.h" />
+    <ClInclude Include="efdLogServer\efdLogServicePCH.h" />
+    <ClInclude Include="efdLogServer\LogService.h" />
+    <ClInclude Include="efdLogServer\LogServiceMessages.h" />
+    <ClInclude Include="efdLogServer\NetDestination.h" />
+    <ClInclude Include="efdNetwork\BridgeService.h" />
+    <ClInclude Include="efdNetwork\ChannelManagerConfig.h" />
+    <ClInclude Include="efdNetwork\ChannelManagerService.h" />
+    <ClInclude Include="efdNetwork\ConnectionTCP.h" />
+    <ClInclude Include="efdNetwork\efdNetworkLibType.h" />
+    <ClInclude Include="efdNetwork\efdNetworkPCH.h" />
+    <ClInclude Include="efdNetwork\efdNetworkSDM.h" />
+    <ClInclude Include="efdNetwork\HostInfo.h" />
+    <ClInclude Include="efdNetwork\IConnection.h" />
+    <ClInclude Include="efdNetwork\INetLib.h" />
+    <ClInclude Include="efdNetwork\INetTransport.h" />
+    <ClInclude Include="efdNetwork\NameResolutionMessage.h" />
+    <ClInclude Include="efdNetwork\NameResolutionService.h" />
+    <ClInclude Include="efdNetwork\Net.h" />
+    <ClInclude Include="efdNetwork\NetCategory.h" />
+    <ClInclude Include="efdNetwork\NetErrorMessage.h" />
+    <ClInclude Include="efdNetwork\NetLib.h" />
+    <ClInclude Include="efdNetwork\NetListener.h" />
+    <ClInclude Include="efdNetwork\NetService.h" />
+    <ClInclude Include="efdNetwork\NetTransportTCP.h" />
+    <ClInclude Include="efdNetwork\NetVersion.h" />
+    <ClInclude Include="efdNetwork\NetworkMessages.h" />
+    <ClInclude Include="efdNetwork\Socket.h" />
+    <ClInclude Include="efdNetwork\SocketErrors.h" />
+    <ClInclude Include="efdNetwork\TCPSocket.h" />
+    <ClInclude Include="efdNetwork\TransportFactory.h" />
+    <ClInclude Include="efdNetwork\win32\efdNetworkPCH.h" />
+    <ClInclude Include="efdNetwork\win32\Net_Win32.h" />
+    <ClInclude Include="efdNetwork\win32\Socket_Win32.h" />
+    <ClInclude Include="efdXML\tinystr.h" />
+    <ClInclude Include="efdXML\tinyxml.h" />
+    <ClInclude Include="efd\Archive.h" />
+    <ClInclude Include="efd\AssertDialog.h" />
+    <ClInclude Include="efd\Asserts.h" />
+    <ClInclude Include="efd\AssetApplicationInfoMsg.h" />
+    <ClInclude Include="efd\AssetCacheResponse.h" />
+    <ClInclude Include="efd\AssetChangeHandler.h" />
+    <ClInclude Include="efd\AssetConfigService.h" />
+    <ClInclude Include="efd\AssetFactoryManager.h" />
+    <ClInclude Include="efd\AssetID.h" />
+    <ClInclude Include="efd\AssetLoaderThreadFunctor.h" />
+    <ClInclude Include="efd\AssetLoadRequest.h" />
+    <ClInclude Include="efd\AssetLoadResponse.h" />
+    <ClInclude Include="efd\AssetLocatorRequest.h" />
+    <ClInclude Include="efd\AssetLocatorResponse.h" />
+    <ClInclude Include="efd\AssetLocatorService.h" />
+    <ClInclude Include="efd\AssetMetaGraph.h" />
+    <ClInclude Include="efd\AssetUriReader.h" />
+    <ClInclude Include="efd\AssetUtil.h" />
+    <ClInclude Include="efd\AssetWeb.h" />
+    <ClInclude Include="efd\AtomicOperations.h" />
+    <ClInclude Include="efd\BaseAssetFactory.h" />
+    <ClInclude Include="efd\BinaryLoadSave.h" />
+    <ClInclude Include="efd\BinaryStream.h" />
+    <ClInclude Include="efd\BinaryStreamMacro.h" />
+    <ClInclude Include="efd\BitUtils.h" />
+    <ClInclude Include="efd\Category.h" />
+    <ClInclude Include="efd\CircularBuffer.h" />
+    <ClInclude Include="efd\ClassIDHelpers.h" />
+    <ClInclude Include="efd\ClassInfo.h" />
+    <ClInclude Include="efd\Color.h" />
+    <ClInclude Include="efd\ConfigManager.h" />
+    <ClInclude Include="efd\ConfigSection.h" />
+    <ClInclude Include="efd\ConfigSource.h" />
+    <ClInclude Include="efd\ConnectionID.h" />
+    <ClInclude Include="efd\CriticalSection.h" />
+    <ClInclude Include="efd\customalloc.h" />
+    <ClInclude Include="efd\DataDrivenEnum.h" />
+    <ClInclude Include="efd\DataStream.h" />
+    <ClInclude Include="efd\DataStreamUtils.h" />
+    <ClInclude Include="efd\DDEHeaderGenerator.h" />
+    <ClInclude Include="efd\DDEParser.h" />
+    <ClInclude Include="efd\DebugOutDestination.h" />
+    <ClInclude Include="efd\DeclareIDHelpers.h" />
+    <ClInclude Include="efd\DefaultInitializeMemoryLogHandler.h" />
+    <ClInclude Include="efd\DefaultInitializeMemoryManager.h" />
+    <ClInclude Include="efd\DependencyGraph.h" />
+    <ClInclude Include="efd\DynamicModule.h" />
+    <ClInclude Include="efd\ecrLogIDs.h" />
+    <ClInclude Include="efd\EEBasicString.h" />
+    <ClInclude Include="efd\EEHelpers.h" />
+    <ClInclude Include="efd\EEMath.h" />
+    <ClInclude Include="efd\efdBaseIDs.h" />
+    <ClInclude Include="efd\efdClassIDs.h" />
+    <ClInclude Include="efd\efdLibType.h" />
+    <ClInclude Include="efd\efdLogIDs.h" />
+    <ClInclude Include="efd\efdMessageIDs.h" />
+    <ClInclude Include="efd\efdNetFeatures.h" />
+    <ClInclude Include="efd\efdPCH.h" />
+    <ClInclude Include="efd\efdPrimitiveTypeIDs.h" />
+    <ClInclude Include="efd\efdQualityOfService.h" />
+    <ClInclude Include="efd\efdSystemServiceIDs.h" />
+    <ClInclude Include="efd\efdVirtualQualityOfService.h" />
+    <ClInclude Include="efd\Endian.h" />
+    <ClInclude Include="efd\EnumManager.h" />
+    <ClInclude Include="efd\ExternalMemAllocator.h" />
+    <ClInclude Include="efd\File.h" />
+    <ClInclude Include="efd\FileCommon.h" />
+    <ClInclude Include="efd\FileDestination.h" />
+    <ClInclude Include="efd\FixedNodePool.h" />
+    <ClInclude Include="efd\FixedSizeAllocator.h" />
+    <ClInclude Include="efd\FixedString.h" />
+    <ClInclude Include="efd\Float16.h" />
+    <ClInclude Include="efd\Foundation.h" />
+    <ClInclude Include="efd\FoundationSDM.h" />
+    <ClInclude Include="efd\GenericAssetFactory.h" />
+    <ClInclude Include="efd\GenericAssetLoadResponse.h" />
+    <ClInclude Include="efd\GenericFactory.h" />
+    <ClInclude Include="efd\GlobalStringTable.h" />
+    <ClInclude Include="efd\GrowableBuffer.h" />
+    <ClInclude Include="efd\Helpers.h" />
+    <ClInclude Include="efd\IAllocator.h" />
+    <ClInclude Include="efd\IAssetFactory.h" />
+    <ClInclude Include="efd\IAssetImporter.h" />
+    <ClInclude Include="efd\IAssetLocatorService.h" />
+    <ClInclude Include="efd\IAssetServer.h" />
+    <ClInclude Include="efd\IAssetTagger.h" />
+    <ClInclude Include="efd\IBase.h" />
+    <ClInclude Include="efd\IConfigManager.h" />
+    <ClInclude Include="efd\IConfigSection.h" />
+    <ClInclude Include="efd\IConfigSource.h" />
+    <ClInclude Include="efd\ID128.h" />
+    <ClInclude Include="efd\IDs.h" />
+    <ClInclude Include="efd\IFrameEvent.h" />
+    <ClInclude Include="efd\ILogDestination.h" />
+    <ClInclude Include="efd\ILogger.h" />
+    <ClInclude Include="efd\IMemLogHandler.h" />
+    <ClInclude Include="efd\IMessage.h" />
+    <ClInclude Include="efd\IMessageHelperSystemService.h" />
+    <ClInclude Include="efd\INetCallback.h" />
+    <ClInclude Include="efd\INetListener.h" />
+    <ClInclude Include="efd\INetService.h" />
+    <ClInclude Include="efd\InitOptions.h" />
+    <ClInclude Include="efd\IntrusiveLockFreeStack.h" />
+    <ClInclude Include="efd\IServiceDetailRegister.h" />
+    <ClInclude Include="efd\IStreamable.h" />
+    <ClInclude Include="efd\ISystemService.h" />
+    <ClInclude Include="efd\IUtilities.h" />
+    <ClInclude Include="efd\LockFreeQueue.h" />
+    <ClInclude Include="efd\LockFreeStack.h" />
+    <ClInclude Include="efd\Logger.h" />
+    <ClInclude Include="efd\LoggerMacros.h" />
+    <ClInclude Include="efd\LoopedThread.h" />
+    <ClInclude Include="efd\LoopedThreadProcedure.h" />
+    <ClInclude Include="efd\Matrix3.h" />
+    <ClInclude Include="efd\MemHint.h" />
+    <ClInclude Include="efd\MemManager.h" />
+    <ClInclude Include="efd\MemObject.h" />
+    <ClInclude Include="efd\MemoryDefines.h" />
+    <ClInclude Include="efd\MemTracker.h" />
+    <ClInclude Include="efd\MessageFactory.h" />
+    <ClInclude Include="efd\MessageHandlerBase.h" />
+    <ClInclude Include="efd\MessageService.h" />
+    <ClInclude Include="efd\Metrics.h" />
+    <ClInclude Include="efd\NetEnums.h" />
+    <ClInclude Include="efd\NetMessage.h" />
+    <ClInclude Include="efd\NetMetricsDestination.h" />
+    <ClInclude Include="efd\OrderedMap.h" />
+    <ClInclude Include="efd\OS.h" />
+    <ClInclude Include="efd\ParameterList.h" />
+    <ClInclude Include="efd\ParameterListMessage.h" />
+    <ClInclude Include="efd\ParseHelper.h" />
+    <ClInclude Include="efd\PathUtils.h" />
+    <ClInclude Include="efd\PlatformService.h" />
+    <ClInclude Include="efd\Point2.h" />
+    <ClInclude Include="efd\Point3.h" />
+    <ClInclude Include="efd\Point4.h" />
+    <ClInclude Include="efd\PrintDestination.h" />
+    <ClInclude Include="efd\ProcessorAffinity.h" />
+    <ClInclude Include="efd\Profiler.h" />
+    <ClInclude Include="efd\QOSCompare.h" />
+    <ClInclude Include="efd\Quaternion.h" />
+    <ClInclude Include="efd\RefCount.h" />
+    <ClInclude Include="efd\ReferenceCounting.h" />
+    <ClInclude Include="efd\ReloadManager.h" />
+    <ClInclude Include="efd\RTLib.h" />
+    <ClInclude Include="efd\SDMMacros.h" />
+    <ClInclude Include="efd\Semaphore.h" />
+    <ClInclude Include="efd\SequenceNumber.h" />
+    <ClInclude Include="efd\Serialize.h" />
+    <ClInclude Include="efd\SerializeEfdHelpers.h" />
+    <ClInclude Include="efd\SerializeRoutines.h" />
+    <ClInclude Include="efd\SerializeStlHelpers.h" />
+    <ClInclude Include="efd\ServiceAllocator.h" />
+    <ClInclude Include="efd\ServiceDiscoveryMessage.h" />
+    <ClInclude Include="efd\ServiceManager.h" />
+    <ClInclude Include="efd\SmallObjectAllocator.h" />
+    <ClInclude Include="efd\SmartBuffer.h" />
+    <ClInclude Include="efd\SmartCriticalSection.h" />
+    <ClInclude Include="efd\SmartPointer.h" />
+    <ClInclude Include="efd\StackUtils.h" />
+    <ClInclude Include="efd\StandardAllocator.h" />
+    <ClInclude Include="efd\StaticDataManager.h" />
+    <ClInclude Include="efd\StdContainers.h" />
+    <ClInclude Include="efd\StdHashMap.h" />
+    <ClInclude Include="efd\StdStreamFile.h" />
+    <ClInclude Include="efd\StreamInfo.h" />
+    <ClInclude Include="efd\StreamMessage.h" />
+    <ClInclude Include="efd\String.h" />
+    <ClInclude Include="efd\StringConverters.h" />
+    <ClInclude Include="efd\StringUtilities.h" />
+    <ClInclude Include="efd\SystemDesc.h" />
+    <ClInclude Include="efd\SystemFrameworkEnums.h" />
+    <ClInclude Include="efd\SystemLogger.h" />
+    <ClInclude Include="efd\SystemUniqueIndex.h" />
+    <ClInclude Include="efd\TemplateHelpers.h" />
+    <ClInclude Include="efd\Thread.h" />
+    <ClInclude Include="efd\ThreadFunctor.h" />
+    <ClInclude Include="efd\ThreadLocal.h" />
+    <ClInclude Include="efd\TimeType.h" />
+    <ClInclude Include="efd\TinyXML.h" />
+    <ClInclude Include="efd\ToolServiceManager.h" />
+    <ClInclude Include="efd\UniversalID.h" />
+    <ClInclude Include="efd\UniversalTypes.h" />
+    <ClInclude Include="efd\utf8char.h" />
+    <ClInclude Include="efd\utf8string.h" />
+    <ClInclude Include="efd\utf8string_iterator.h" />
+    <ClInclude Include="efd\Utilities.h" />
+    <ClInclude Include="efd\win32\efdPCH.h" />
+    <ClInclude Include="efd\win32\OS_Win32.h" />
+    <ClInclude Include="efd\win32\RTLib_Win32.h" />
+    <ClInclude Include="efd\win32\UniversalID_Win32.h" />
+    <ClInclude Include="efd\win32\UniversalTypes_Win32.h" />
+    <ClInclude Include="efd\win32\Win32File.h" />
+    <ClInclude Include="efd\win32\Win32PlatformService.h" />
+    <ClInclude Include="efd\XMLMemLogHandler.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="efdNetwork\ChannelManagerConfig.inl" />
+    <None Include="efdNetwork\ConnectionTCP.inl" />
+    <None Include="efdNetwork\INetLib.inl" />
+    <None Include="efdNetwork\NameResolutionMessage.inl" />
+    <None Include="efdNetwork\NetErrorMessage.inl" />
+    <None Include="efdNetwork\NetListener.inl" />
+    <None Include="efdNetwork\NetService.inl" />
+    <None Include="efdNetwork\NetworkMessages.inl" />
+    <None Include="efdNetwork\win32\Socket_Win32.inl" />
+    <None Include="efd\Archive.inl" />
+    <None Include="efd\AssetCacheResponse.inl" />
+    <None Include="efd\AssetConfigService.inl" />
+    <None Include="efd\AssetFactoryManager.inl" />
+    <None Include="efd\AssetID.inl" />
+    <None Include="efd\AssetLoaderThreadFunctor.inl" />
+    <None Include="efd\AssetLoadRequest.inl" />
+    <None Include="efd\AssetLoadResponse.inl" />
+    <None Include="efd\AtomicOperations.inl" />
+    <None Include="efd\BaseAssetFactory.inl" />
+    <None Include="efd\BinaryStream.inl" />
+    <None Include="efd\Category.inl" />
+    <None Include="efd\ClassInfo.inl" />
+    <None Include="efd\Color.inl" />
+    <None Include="efd\ConfigManager.inl" />
+    <None Include="efd\ConnectionID.inl" />
+    <None Include="efd\customalloc.inl" />
+    <None Include="efd\DataDrivenEnum.inl" />
+    <None Include="efd\DataStream.inl" />
+    <None Include="efd\DataStreamUtils.inl" />
+    <None Include="efd\DefaultInitializeMemoryManager.inl" />
+    <None Include="efd\DependencyGraph.inl" />
+    <None Include="efd\EnumManager.inl" />
+    <None Include="efd\ExternalMemAllocator.inl" />
+    <None Include="efd\FixedNodePool.inl" />
+    <None Include="efd\FixedString.inl" />
+    <None Include="efd\Float16.inl" />
+    <None Include="efd\GenericAssetFactory.inl" />
+    <None Include="efd\GenericFactory.inl" />
+    <None Include="efd\GlobalStringTable.inl" />
+    <None Include="efd\GrowableBuffer.inl" />
+    <None Include="efd\IAssetFactory.inl" />
+    <None Include="efd\IConfigSection.inl" />
+    <None Include="efd\ID128.inl" />
+    <None Include="efd\IFrameEvent.inl" />
+    <None Include="efd\ILogDestination.inl" />
+    <None Include="efd\IMessage.inl" />
+    <None Include="efd\IntrusiveLockFreeStack.inl" />
+    <None Include="efd\ISystemService.inl" />
+    <None Include="efd\LockFreeQueue.inl" />
+    <None Include="efd\LockFreeStack.inl" />
+    <None Include="efd\LoopedThread.inl" />
+    <None Include="efd\MemHint.inl" />
+    <None Include="efd\MemManager.inl" />
+    <None Include="efd\MemObject.inl" />
+    <None Include="efd\MemTracker.inl" />
+    <None Include="efd\MessageService.inl" />
+    <None Include="efd\NetMessage.inl" />
+    <None Include="efd\NetMetricsDestination.inl" />
+    <None Include="efd\OrderedMap.inl" />
+    <None Include="efd\ParameterList.inl" />
+    <None Include="efd\ParameterListMessage.inl" />
+    <None Include="efd\ParseHelper.inl" />
+    <None Include="efd\Point2.inl" />
+    <None Include="efd\Point4.inl" />
+    <None Include="efd\ProcessorAffinity.inl" />
+    <None Include="efd\Profiler.inl" />
+    <None Include="efd\QOSCompare.inl" />
+    <None Include="efd\Quaternion.inl" />
+    <None Include="efd\RefCount.inl" />
+    <None Include="efd\SequenceNumber.inl" />
+    <None Include="efd\ServiceManager.inl" />
+    <None Include="efd\SmallObjectAllocator.inl" />
+    <None Include="efd\SmartCriticalSection.inl" />
+    <None Include="efd\SmartPointer.inl" />
+    <None Include="efd\StaticDataManager.inl" />
+    <None Include="efd\StdContainers.inl" />
+    <None Include="efd\StreamMessage.inl" />
+    <None Include="efd\String.inl" />
+    <None Include="efd\SystemDesc.inl" />
+    <None Include="efd\Thread.inl" />
+    <None Include="efd\TimeType.inl" />
+    <None Include="efd\UniversalID.inl" />
+    <None Include="efd\utf16char.inl" />
+    <None Include="efd\utf8char.inl" />
+    <None Include="efd\utf8string.inl" />
+    <None Include="efd\utf8string_iterator.inl" />
+    <None Include="efd\win32\AtomicOperations_Win32.inl" />
+    <None Include="efd\win32\CriticalSection_Win32.inl" />
+    <None Include="efd\win32\EEMath_Win32.inl" />
+    <None Include="efd\win32\Endian_Win32.inl" />
+    <None Include="efd\win32\Matrix3_Win32.inl" />
+    <None Include="efd\win32\PathUtils_Win32.inl" />
+    <None Include="efd\win32\Point3_Win32.inl" />
+    <None Include="efd\win32\Point4_Win32.inl" />
+    <None Include="efd\win32\Semaphore_Win32.inl" />
+    <None Include="efd\win32\StringUtilities_Win32.inl" />
+    <None Include="efd\win32\SystemUniqueIndex_Win32.inl" />
+    <None Include="efd\win32\ThreadLocal_Win32.inl" />
+    <None Include="efd\win32\Utilities_Win32.inl" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{dc963323-c765-43c7-8c97-d175f264392a}</ProjectGuid>
+    <RootNamespace>NIFToolsetEfd</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;EE_CONFIG_DEBUG;NIDEBUG;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>efdPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <Lib>
+      <AdditionalDependencies>ws2_32.lib;rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Lib>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Include\efd" mkdir "$(SolutionDir)Install\Include\efd"
+if not exist "$(SolutionDir)Install\Include\efd\win32" mkdir "$(SolutionDir)Install\Include\efd\win32"
+if not exist "$(SolutionDir)Install\Include\efdLogServer" mkdir "$(SolutionDir)Install\Include\efdLogServer"
+if not exist "$(SolutionDir)Install\Include\efdNetwork" mkdir "$(SolutionDir)Install\Include\efdNetwork"
+if not exist "$(SolutionDir)Install\Include\efdXML" mkdir "$(SolutionDir)Install\Include\efdXML"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)efd\*.h" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\*.inl" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\win32\*.h" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efd\win32\*.inl" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efdLogServer\*.h" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdLogServer\*.inl" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdNetwork\*.h" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdNetwork\*.inl" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdXML\*.h" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(ProjectDir)efdXML\*.inl" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;EE_CONFIG_RELEASE;NIRELEASE;WIN32;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>efdPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <Lib>
+      <AdditionalDependencies>ws2_32.lib;rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Lib>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Include\efd" mkdir "$(SolutionDir)Install\Include\efd"
+if not exist "$(SolutionDir)Install\Include\efd\win32" mkdir "$(SolutionDir)Install\Include\efd\win32"
+if not exist "$(SolutionDir)Install\Include\efdLogServer" mkdir "$(SolutionDir)Install\Include\efdLogServer"
+if not exist "$(SolutionDir)Install\Include\efdNetwork" mkdir "$(SolutionDir)Install\Include\efdNetwork"
+if not exist "$(SolutionDir)Install\Include\efdXML" mkdir "$(SolutionDir)Install\Include\efdXML"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)efd\*.h" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\*.inl" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\win32\*.h" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efd\win32\*.inl" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efdLogServer\*.h" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdLogServer\*.inl" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdNetwork\*.h" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdNetwork\*.inl" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdXML\*.h" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(ProjectDir)efdXML\*.inl" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;EE_CONFIG_DEBUG;NIDEBUG;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>efdPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <Lib>
+      <AdditionalDependencies>ws2_32.lib;rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Lib>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Include\efd" mkdir "$(SolutionDir)Install\Include\efd"
+if not exist "$(SolutionDir)Install\Include\efd\win32" mkdir "$(SolutionDir)Install\Include\efd\win32"
+if not exist "$(SolutionDir)Install\Include\efdLogServer" mkdir "$(SolutionDir)Install\Include\efdLogServer"
+if not exist "$(SolutionDir)Install\Include\efdNetwork" mkdir "$(SolutionDir)Install\Include\efdNetwork"
+if not exist "$(SolutionDir)Install\Include\efdXML" mkdir "$(SolutionDir)Install\Include\efdXML"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)efd\*.h" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\*.inl" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\win32\*.h" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efd\win32\*.inl" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efdLogServer\*.h" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdLogServer\*.inl" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdNetwork\*.h" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdNetwork\*.inl" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdXML\*.h" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(ProjectDir)efdXML\*.inl" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;EE_CONFIG_RELEASE;NIRELEASE;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>efdPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <Lib>
+      <AdditionalDependencies>ws2_32.lib;rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Lib>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Include\efd" mkdir "$(SolutionDir)Install\Include\efd"
+if not exist "$(SolutionDir)Install\Include\efd\win32" mkdir "$(SolutionDir)Install\Include\efd\win32"
+if not exist "$(SolutionDir)Install\Include\efdLogServer" mkdir "$(SolutionDir)Install\Include\efdLogServer"
+if not exist "$(SolutionDir)Install\Include\efdNetwork" mkdir "$(SolutionDir)Install\Include\efdNetwork"
+if not exist "$(SolutionDir)Install\Include\efdXML" mkdir "$(SolutionDir)Install\Include\efdXML"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)efd\*.h" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\*.inl" "$(SolutionDir)Install\Include\efd"
+xcopy /y "$(ProjectDir)efd\win32\*.h" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efd\win32\*.inl" "$(SolutionDir)Install\Include\efd\win32"
+xcopy /y "$(ProjectDir)efdLogServer\*.h" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdLogServer\*.inl" "$(SolutionDir)Install\Include\efdLogServer"
+xcopy /y "$(ProjectDir)efdNetwork\*.h" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdNetwork\*.inl" "$(SolutionDir)Install\Include\efdNetwork"
+xcopy /y "$(ProjectDir)efdXML\*.h" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(ProjectDir)efdXML\*.inl" "$(SolutionDir)Install\Include\efdXML"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

@@ -50,6 +50,7 @@
 .vs/
 .idea/
 *.vcxproj*
+!/NIFToolset_*/*.vcxproj
 *.sln
 *.user
 *.filters

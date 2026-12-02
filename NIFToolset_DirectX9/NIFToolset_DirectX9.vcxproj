@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="NiD3DDefaultShader.cpp" />
+    <ClCompile Include="NiD3DGPUProgramCache.cpp" />
+    <ClCompile Include="NiD3DHLSLPixelShader.cpp" />
+    <ClCompile Include="NiD3DHLSLVertexShader.cpp" />
+    <ClCompile Include="NiD3DPass.cpp" />
+    <ClCompile Include="NiD3DPixelShader.cpp" />
+    <ClCompile Include="NiD3DRendererPCH.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="NiD3DRenderStateGroup.cpp" />
+    <ClCompile Include="NiD3DShader.cpp" />
+    <ClCompile Include="NiD3DShaderConstantMap.cpp" />
+    <ClCompile Include="NiD3DShaderFactory.cpp" />
+    <ClCompile Include="NiD3DShaderInterface.cpp" />
+    <ClCompile Include="NiD3DShaderLibrary.cpp" />
+    <ClCompile Include="NiD3DShaderProgram.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreator.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreator_DX9.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreatorAsm.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreatorAsm_DX9.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreatorHLSL.cpp" />
+    <ClCompile Include="NiD3DShaderProgramCreatorObj.cpp" />
+    <ClCompile Include="NiD3DShaderProgramFactory.cpp" />
+    <ClCompile Include="NiD3DTextureStage.cpp" />
+    <ClCompile Include="NiD3DTextureStageGroup.cpp" />
+    <ClCompile Include="NiD3DUtility.cpp" />
+    <ClCompile Include="NiD3DVertexShader.cpp" />
+    <ClCompile Include="NiD3DXInclude.cpp" />
+    <ClCompile Include="NiDX92DBufferData.cpp" />
+    <ClCompile Include="NiDX9DataStream.cpp" />
+    <ClCompile Include="NiDX9DataStreamFactory.cpp" />
+    <ClCompile Include="NiDX9Direct3DTexture.cpp" />
+    <ClCompile Include="NiDX9Direct3DTextureData.cpp" />
+    <ClCompile Include="NiDX9DynamicTextureData.cpp" />
+    <ClCompile Include="NiDX9Error.cpp" />
+    <ClCompile Include="NiDX9ErrorShader.cpp" />
+    <ClCompile Include="NiDX9FragmentShader.cpp" />
+    <ClCompile Include="NiDX9LightManager.cpp" />
+    <ClCompile Include="NiDX9MaterialManager.cpp" />
+    <ClCompile Include="NiDX9MeshMaterialBinding.cpp" />
+    <ClCompile Include="NiDX9PersistentSrcTextureRendererData.cpp" />
+    <ClCompile Include="NiDX9PixelFormat.cpp" />
+    <ClCompile Include="NiDX9RenderedCubeMapData.cpp" />
+    <ClCompile Include="NiDX9RenderedTextureData.cpp" />
+    <ClCompile Include="NiDX9Renderer.cpp" />
+    <ClCompile Include="NiDX9RendererMetrics.cpp" />
+    <ClCompile Include="NiDX9RendererSDM.cpp" />
+    <ClCompile Include="NiDX9RenderState.cpp" />
+    <ClCompile Include="NiDX9ShaderConstantManager.cpp" />
+    <ClCompile Include="NiDX9ShadowWriteShader.cpp" />
+    <ClCompile Include="NiDX9SourceCubeMapData.cpp" />
+    <ClCompile Include="NiDX9SourceTextureData.cpp" />
+    <ClCompile Include="NiDX9SystemDesc.cpp" />
+    <ClCompile Include="NiDX9TextureData.cpp" />
+    <ClCompile Include="NiDX9TextureManager.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="NiD3DDefaultShader.h" />
+    <ClInclude Include="NiD3DDefines.h" />
+    <ClInclude Include="NiD3DError.h" />
+    <ClInclude Include="NiD3DGPUProgramCache.h" />
+    <ClInclude Include="NiD3DHLSLPixelShader.h" />
+    <ClInclude Include="NiD3DHLSLVertexShader.h" />
+    <ClInclude Include="NiD3DMacros.h" />
+    <ClInclude Include="NiD3DPass.h" />
+    <ClInclude Include="NiD3DPixelShader.h" />
+    <ClInclude Include="NiD3DRendererHeaders.h" />
+    <ClInclude Include="NiD3DRendererPCH.h" />
+    <ClInclude Include="NiD3DRenderState.h" />
+    <ClInclude Include="NiD3DRenderStateGroup.h" />
+    <ClInclude Include="NiD3DShader.h" />
+    <ClInclude Include="NiD3DShaderConstantManager.h" />
+    <ClInclude Include="NiD3DShaderConstantMap.h" />
+    <ClInclude Include="NiD3DShaderFactory.h" />
+    <ClInclude Include="NiD3DShaderInterface.h" />
+    <ClInclude Include="NiD3DShaderLibrary.h" />
+    <ClInclude Include="NiD3DShaderLibraryInterface.h" />
+    <ClInclude Include="NiD3DShaderLibraryVersion.h" />
+    <ClInclude Include="NiD3DShaderProgram.h" />
+    <ClInclude Include="NiD3DShaderProgramCreator.h" />
+    <ClInclude Include="NiD3DShaderProgramCreatorAsm.h" />
+    <ClInclude Include="NiD3DShaderProgramCreatorHLSL.h" />
+    <ClInclude Include="NiD3DShaderProgramCreatorObj.h" />
+    <ClInclude Include="NiD3DShaderProgramFactory.h" />
+    <ClInclude Include="NiD3DTextureStage.h" />
+    <ClInclude Include="NiD3DTextureStageGroup.h" />
+    <ClInclude Include="NiD3DUtility.h" />
+    <ClInclude Include="NiD3DUtils.h" />
+    <ClInclude Include="NiD3DVertexShader.h" />
+    <ClInclude Include="NiD3DXInclude.h" />
+    <ClInclude Include="NiDX92DBufferData.h" />
+    <ClInclude Include="NiDX9DataStream.h" />
+    <ClInclude Include="NiDX9DataStreamFactory.h" />
+    <ClInclude Include="NiDX9Defines.h" />
+    <ClInclude Include="NiDX9Direct3DTexture.h" />
+    <ClInclude Include="NiDX9Direct3DTextureData.h" />
+    <ClInclude Include="NiDX9DynamicTextureData.h" />
+    <ClInclude Include="NiDX9Error.h" />
+    <ClInclude Include="NiDX9ErrorShader.h" />
+    <ClInclude Include="NiDX9FragmentShader.h" />
+    <ClInclude Include="NiDX9Headers.h" />
+    <ClInclude Include="NiDX9LightManager.h" />
+    <ClInclude Include="NiDX9MaterialManager.h" />
+    <ClInclude Include="NiDX9MeshMaterialBinding.h" />
+    <ClInclude Include="NiDX9PersistentSrcTextureRendererData.h" />
+    <ClInclude Include="NiDX9PixelFormat.h" />
+    <ClInclude Include="NiDX9RenderedCubeMapData.h" />
+    <ClInclude Include="NiDX9RenderedTextureData.h" />
+    <ClInclude Include="NiDX9Renderer.h" />
+    <ClInclude Include="NiDX9RendererHeaders.h" />
+    <ClInclude Include="NiDX9RendererLibType.h" />
+    <ClInclude Include="NiDX9RendererMetrics.h" />
+    <ClInclude Include="NiDX9RendererPCH.h" />
+    <ClInclude Include="NiDX9RendererSDM.h" />
+    <ClInclude Include="NiDX9RenderState.h" />
+    <ClInclude Include="NiDX9ShaderConstantManager.h" />
+    <ClInclude Include="NiDX9ShadowWriteShader.h" />
+    <ClInclude Include="NiDX9SourceCubeMapData.h" />
+    <ClInclude Include="NiDX9SourceTextureData.h" />
+    <ClInclude Include="NiDX9StringMacros.h" />
+    <ClInclude Include="NiDX9SystemDesc.h" />
+    <ClInclude Include="NiDX9TextureData.h" />
+    <ClInclude Include="NiDX9TextureManager.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="NiD3DHLSLPixelShader.inl" />
+    <ClInclude Include="NiD3DHLSLVertexShader.inl" />
+    <ClInclude Include="NiD3DPass.inl" />
+    <ClInclude Include="NiD3DPixelShader.inl" />
+    <ClInclude Include="NiD3DRenderStateGroup.inl" />
+    <ClInclude Include="NiD3DShader.inl" />
+    <ClInclude Include="NiD3DShaderConstantMap.inl" />
+    <ClInclude Include="NiD3DShaderFactory.inl" />
+    <ClInclude Include="NiD3DShaderInterface.inl" />
+    <ClInclude Include="NiD3DShaderLibraryVersion.inl" />
+    <ClInclude Include="NiD3DShaderProgram.inl" />
+    <ClInclude Include="NiD3DShaderProgramCreator.inl" />
+    <ClInclude Include="NiD3DShaderProgramCreatorAsm.inl" />
+    <ClInclude Include="NiD3DShaderProgramCreatorHLSL.inl" />
+    <ClInclude Include="NiD3DShaderProgramCreatorObj.inl" />
+    <ClInclude Include="NiD3DShaderProgramFactory.inl" />
+    <ClInclude Include="NiD3DTextureStage.inl" />
+    <ClInclude Include="NiD3DTextureStageGroup.inl" />
+    <ClInclude Include="NiD3DUtility.inl" />
+    <ClInclude Include="NiD3DVertexShader.inl" />
+    <ClInclude Include="NiDX9Direct3DTexture.inl" />
+    <ClInclude Include="NiDX9DynamicTextureData.inl" />
+    <ClInclude Include="NiDX9LightManager.inl" />
+    <ClInclude Include="NiDX9RenderedTextureData.inl" />
+    <ClInclude Include="NiDX9Renderer.inl" />
+    <ClInclude Include="NiDX9RendererMetrics.inl" />
+    <ClInclude Include="NiDX9RenderState.inl" />
+    <ClInclude Include="NiDX9ShaderConstantManager.inl" />
+    <ClInclude Include="NiDX9ShadowWriteShader.inl" />
+    <ClInclude Include="NiDX9SourceTextureData.inl" />
+    <ClInclude Include="NiDX9SystemDesc.inl" />
+    <ClInclude Include="NiDX9TextureData.inl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NIFToolset_Efd\NIFToolset_Efd.vcxproj">
+      <Project>{dc963323-c765-43c7-8c97-d175f264392a}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\NIFToolset_Floodgate\NIFToolset_Floodgate.vcxproj">
+      <Project>{7866e746-49f3-4ed5-a4a5-f5277a674909}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\NIFToolset_Main\NIFToolset_Main.vcxproj">
+      <Project>{41e0625a-504b-4c57-a03b-73e37569053c}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\NIFToolset_Mesh\NIFToolset_Mesh.vcxproj">
+      <Project>{3978e468-f320-4b52-bcff-43be4863ea67}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\NIFToolset_System\NIFToolset_System.vcxproj">
+      <Project>{90a1ccdc-2355-4054-af37-17e3ad54569f}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{a7328ddb-f57a-4a04-a6c4-e25d063d4a20}</ProjectGuid>
+    <RootNamespace>NIFToolset_DirectX9</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiD3DRendererPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;NIRELEASE;WIN32;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiD3DRendererPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiD3DRendererPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;NIRELEASE;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiD3DRendererPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(SolutionDir)NIFToolset_Main;$(SolutionDir)NIFToolset_System;$(SolutionDir)NIFToolset_Mesh;$(SolutionDir)NIFToolset_Floodgate;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

@@ -4,11 +4,11 @@
 
 **C++ libraries for loading, animating, and rendering Gamebryo assets on Windows.**
 
-Work with NIF scene graphs, KF animation sequences, and KFM animation data. The bgfx renderer connects those assets to a native application window.
+Work with NIF scene graphs, KF animation sequences, and KFM animation data. The bgfx and Direct3D 9 renderers connect those assets to a native application window.
 
 ![Language](https://img.shields.io/badge/C%2B%2B-20-00599C)
 ![Platform](https://img.shields.io/badge/Windows-x86%20%7C%20x64-0078D4)
-![Renderer](https://img.shields.io/badge/Renderer-bgfx-59636E)
+![Renderer](https://img.shields.io/badge/Renderer-bgfx%20%7C%20Direct3D%209-59636E)
 
 </div>
 
@@ -29,6 +29,7 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 | --- | --- |
 | Visual Studio with Desktop development with C++ | The solution uses MSVC toolset `v145`, C++20, and the Windows SDK. |
 | bgfx and bx | The renderer uses bgfx for graphics and bx for math. Its Visual Studio project selects static vcpkg packages. |
+| dxsdk-d3dx | The Direct3D 9 project uses the D3DX9 headers, import library, and matching runtime DLLs from vcpkg. |
 | bgfx shader compiler | The shader build expects `shaderc.exe` in `NIFToolset_BgfxRenderer/Shaders/` and needs the matching `bgfx_shader.sh` include. |
 
 EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks used by the EFD parser. Building EFD requires no separate TinyXML installation. [Bundled TinyXML source](NIFToolset_Efd/efdXML/tinyxml.h)
@@ -37,14 +38,14 @@ EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks 
 
 ## Building from source
 
-1. Install the C++ toolset and Windows SDK listed above. From a terminal where `vcpkg` is available, install bgfx for your target and enable Visual Studio integration. For an x64 build, run the following commands.
+1. Install the C++ toolset and Windows SDK listed above. From a terminal where `vcpkg` is available, install the renderer dependencies for your target and enable Visual Studio integration. For an x64 build, run the following commands.
 
    ```bat
-   vcpkg install bgfx:x64-windows-static
+   vcpkg install bgfx:x64-windows-static dxsdk-d3dx:x64-windows-static
    vcpkg integrate install
    ```
 
-   For an x86 build, use `bgfx:x86-windows-static`.
+   For an x86 build, use the `x86-windows-static` triplet for both packages.
 
 2. Check that `NIFToolset_BgfxRenderer/Shaders/shaderc.exe` exists. If it is missing, copy the shader compiler from your matching bgfx tools build to that path.
 3. Open [NIFToolset_Reloaded.slnx](NIFToolset_Reloaded.slnx), choose **Debug** or **Release** and the matching platform, then select **Build → Build Solution**. For x64 Release, you can also run this from a Visual Studio Developer Command Prompt at the repository root.
@@ -65,7 +66,7 @@ If the shader build reports that it cannot find `bgfx_shader.sh`, set the MSBuil
 
 ---
 
-## Using the renderer
+## Using bgfx
 
 Pass your application's native window handle and its client dimensions to `BgfxRenderer::Create`. To use the default shader layout, copy the generated `Shaders/bgfx/` directory next to your executable, preserving its backend subdirectories.
 
@@ -80,6 +81,30 @@ The fourth argument enables vertical sync. To load shaders from another director
 
 ---
 
+## Using Direct3D 9
+
+Build the **NIFToolset_DirectX9** project and add it as a project reference in your application. It references the EFD, System, Main, Floodgate, and Mesh projects. Use the same architecture and Debug or Release configuration throughout.
+
+In the application's startup translation unit, register the DX9 module alongside the existing engine modules before calling `NiInit()`. Create the renderer before loading meshes so their data streams use the DX9 factory.
+
+```cpp
+#include "NiDX9Renderer.h"
+
+static NiDX9RendererSDM dx9Registration;
+
+// After NiInit(), with an existing application window:
+NiRendererPtr CreateWindowRenderer(HWND hwnd, unsigned int width, unsigned int height)
+{
+    return NiDX9Renderer::Create(width, height, NiDX9Renderer::USE_NOFLAGS, hwnd, hwnd);
+}
+```
+
+Check the returned pointer before rendering. Release scene objects and the renderer before `NiShutdown()`. A standalone statically linked application using EFD's default allocator also needs `EE_USE_DEFAULT_ALLOCATOR` in one source file. [Renderer creation options](NIFToolset_DirectX9/NiDX9Renderer.h) · [Allocator setup](NIFToolset_Efd/efd/DefaultInitializeMemoryManager.h)
+
+The executable needs the matching D3DX runtime even with a static vcpkg triplet. Make `D3DX9_43.dll` and `D3DCompiler_43.dll` available next to the executable or on its DLL search path. For development with Debug libraries use `D3DX9d_43.dll` and the compiler DLL from the triplet's `debug/bin` directory.
+
+---
+
 ## Project structure
 
 | Project | Responsibility |
@@ -90,6 +115,7 @@ The fourth argument enables vertical sync. To load shaders from another director
 | `NIFToolset_Mesh` | Meshes, vertex data streams, and modifiers |
 | `NIFToolset_Animation` | Animation controllers, sequences, and KFM support |
 | `NIFToolset_BgfxRenderer` | bgfx renderer and shader sources |
+| `NIFToolset_DirectX9` | Native Direct3D 9 renderer, D3DX shaders, and hardware-instanced mesh submission |
 | `NIFToolset_Particle` | Particle systems and simulation |
 | `NIFToolset_Collision` | Intersection tests, bounding volumes, and picking |
 | `NIFToolset_Portal` | Rooms, portals, and visibility culling |

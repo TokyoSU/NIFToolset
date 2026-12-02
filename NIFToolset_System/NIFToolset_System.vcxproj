@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="NiAllocator.h" />
+    <ClInclude Include="NiBinaryLoadSave.h" />
+    <ClInclude Include="NiBinaryStream.h" />
+    <ClInclude Include="NiBinaryStreamMacro.h" />
+    <ClInclude Include="NiCriticalSection.h" />
+    <ClInclude Include="NiDebug.h" />
+    <ClInclude Include="NiDebugDefines.h" />
+    <ClInclude Include="NiEndian.h" />
+    <ClInclude Include="NiEnumerationStrings.h" />
+    <ClInclude Include="NiExternalMemAllocator.h" />
+    <ClInclude Include="NiFile.h" />
+    <ClInclude Include="NiFilename.h" />
+    <ClInclude Include="NiFixedAllocator.h" />
+    <ClInclude Include="NiFloat16.h" />
+    <ClInclude Include="NiInitOptions.h" />
+    <ClInclude Include="NiLog.h" />
+    <ClInclude Include="NiLogBehavior.h" />
+    <ClInclude Include="NiLoopedThread.h" />
+    <ClInclude Include="NiLoopedThreadProcedure.h" />
+    <ClInclude Include="NiMemHint.h" />
+    <ClInclude Include="NiMemManager.h" />
+    <ClInclude Include="NiMemObject.h" />
+    <ClInclude Include="NiMemoryDefines.h" />
+    <ClInclude Include="NiMemStream.h" />
+    <ClInclude Include="NiMemTracker.h" />
+    <ClInclude Include="NiMessageBox.h" />
+    <ClInclude Include="NiOS.h" />
+    <ClInclude Include="NiPath.h" />
+    <ClInclude Include="NiProcessorAffinity.h" />
+    <ClInclude Include="NiRTLib.h" />
+    <ClInclude Include="NiRWLock.h" />
+    <ClInclude Include="NiSDMMacros.h" />
+    <ClInclude Include="NiSearchPath.h" />
+    <ClInclude Include="NiSemaphore.h" />
+    <ClInclude Include="NiStandardAllocator.h" />
+    <ClInclude Include="NiStaticDataManager.h" />
+    <ClInclude Include="NiSystem.h" />
+    <ClInclude Include="NiSystemDesc.h" />
+    <ClInclude Include="NiSystemLibType.h" />
+    <ClInclude Include="NiSystemPCH.h" />
+    <ClInclude Include="NiSystemSDM.h" />
+    <ClInclude Include="NiTCreate.h" />
+    <ClInclude Include="NiThread.h" />
+    <ClInclude Include="NiThreadProcedure.h" />
+    <ClInclude Include="NiTSmallAllocStrategy.h" />
+    <ClInclude Include="NiTThreadLocal.h" />
+    <ClInclude Include="NiUniversalTypes.h" />
+    <ClInclude Include="NiVersion.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="NiDebug.cpp" />
+    <ClCompile Include="NiFilename.cpp" />
+    <ClCompile Include="NiInitOptions.cpp" />
+    <ClCompile Include="NiLog.cpp" />
+    <ClCompile Include="NiLogBehavior.cpp" />
+    <ClCompile Include="NiMemStream.cpp" />
+    <ClCompile Include="NiMessageBox.cpp" />
+    <ClCompile Include="NiSearchPath.cpp" />
+    <ClCompile Include="NiStaticDataManager.cpp" />
+    <ClCompile Include="NiSystemPCH.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="NiSystemSDM.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="NiLog.inl" />
+    <None Include="NiMessageBox.inl" />
+    <None Include="NiRWLock.inl" />
+    <None Include="NiSearchPath.inl" />
+    <None Include="NiSystem.inl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NIFToolset_Efd\NIFToolset_Efd.vcxproj">
+      <Project>{dc963323-c765-43c7-8c97-d175f264392a}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{90a1ccdc-2355-4054-af37-17e3ad54569f}</ProjectGuid>
+    <RootNamespace>NIFToolsetSystem</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)Build\bin\$(ProjectName)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiSystemPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;WIN32;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiSystemPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiSystemPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_NATIVE_STL;EE_EFD_CONFIG_RELEASE;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>NiSystemPCH.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(SolutionDir)NIFToolset_Efd;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DisableSpecificWarnings>4267</DisableSpecificWarnings>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <SubSystem>
+      </SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>if not exist "$(SolutionDir)Install" mkdir "$(SolutionDir)Install"
+if not exist "$(SolutionDir)Install\Lib" mkdir "$(SolutionDir)Install\Lib"
+if not exist "$(SolutionDir)Install\Include" mkdir "$(SolutionDir)Install\Include"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)" mkdir "$(SolutionDir)Install\Lib\$(Platform)"
+if not exist "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)" mkdir "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
+
+xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
+xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
+xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
