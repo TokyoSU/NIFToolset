@@ -77,6 +77,23 @@ NiDX9SourceTextureData* NiDX9SourceTextureData::Create(
     {
         pkSrcPixels = pkTexture->GetSourcePixelData();
 
+        if (pkSrcPixels && pkSrcPixels->GetNumFaces() > 1)
+        {
+            auto* atlas = NiDX9LoadPixelAtlas(pkRenderer->GetD3DDevice(), *pkSrcPixels,
+                ms_uiSkipLevels, pkThis->m_atlas);
+            if (!atlas || !pkThis->InitializeFromD3DTexture(atlas))
+            {
+                if (atlas) atlas->Release();
+                NiDelete pkThis;
+                return nullptr;
+            }
+            pkThis->m_uiWidth = pkThis->m_atlas.width;
+            pkThis->m_uiHeight = pkThis->m_atlas.height;
+            pkThis->m_uiSourceRevID = pkSrcPixels->GetRevisionID();
+            pkTexture->SetRendererData(pkThis);
+            return pkThis;
+        }
+
         if (!pkSrcPixels)
         {
             // Import file into pixel data object
@@ -106,6 +123,12 @@ NiDX9SourceTextureData* NiDX9SourceTextureData::Create(
                 }
                 else
                 {
+                    if (!pkTexture->GetLoadDirectToRendererHint() &&
+                        pkThis->LoadTextureFile(pcFilename, pkRenderer, kPrefs, true))
+                    {
+                        pkTexture->SetRendererData(pkThis);
+                        return pkThis;
+                    }
                     // Try to figure out why the file didn't load
 
                     // Check for missing file
@@ -793,6 +816,30 @@ void NiDX9SourceTextureData::Update()
     NiPixelData* pkSrcPixels =
         ((NiSourceTexture*)m_pkTexture)->GetSourcePixelData();
 
+    if (pkSrcPixels && m_atlas.layers > 1)
+    {
+        if (pkSrcPixels->GetRevisionID() != m_uiSourceRevID)
+        {
+            NiDX9AtlasLayout layout;
+            auto* atlas = NiDX9LoadPixelAtlas(m_pkRenderer->GetD3DDevice(), *pkSrcPixels,
+                ms_uiSkipLevels, layout);
+            if (atlas)
+            {
+                auto* old = m_pkD3DTexture;
+                if (InitializeFromD3DTexture(atlas))
+                {
+                    m_pkRenderer->GetRenderState()->ClearTexture(old);
+                    old->Release();
+                    m_atlas = layout;
+                    m_uiWidth = layout.width;
+                    m_uiHeight = layout.height;
+                    m_uiSourceRevID = pkSrcPixels->GetRevisionID();
+                }
+                else atlas->Release();
+            }
+        }
+        return;
+    }
     if (pkSrcPixels)
     {
         bool bPaletteExpand = UpdatePalette(pkSrcPixels->GetPalette());
@@ -943,6 +990,25 @@ bool NiDX9SourceTextureData::InitializeFromD3DTexture(
 }
 
 //--------------------------------------------------------------------------------------------------
+NiSourceTexture* NiDX9SourceTextureData::CreateTerrainParameters(NiDX9Renderer* renderer)
+{
+    class ParameterTexture : public NiSourceTexture {};
+    IDirect3DTexture9* native = nullptr;
+    if (FAILED(renderer->GetD3DDevice()->CreateTexture(64, 1, 1, 0,
+        D3DFMT_A32B32G32R32F, D3DPOOL_MANAGED, &native, nullptr))) return nullptr;
+    auto* texture = NiNew ParameterTexture;
+    auto* data = NiNew NiDX9SourceTextureData(texture, renderer);
+    if (!data->InitializeFromD3DTexture(native))
+    {
+        native->Release();
+        NiDelete data;
+        NiDelete texture;
+        return nullptr;
+    }
+    texture->SetRendererData(data);
+    return texture;
+}
+
 bool NiDX9SourceTextureData::UpdatePalette(NiPalette* pkNewPalette)
 {
     bool bPaletteExpand = false;
@@ -976,7 +1042,7 @@ bool NiDX9SourceTextureData::UpdatePalette(NiPalette* pkNewPalette)
 
 //--------------------------------------------------------------------------------------------------
 bool NiDX9SourceTextureData::LoadTextureFile(const char* pcFilename,
-    NiDX9Renderer* pkRenderer, const NiTexture::FormatPrefs& kPrefs)
+    NiDX9Renderer* pkRenderer, const NiTexture::FormatPrefs& kPrefs, bool arrayOnly)
 {
     if (pkRenderer == NULL)
         return false;
@@ -1001,7 +1067,7 @@ bool NiDX9SourceTextureData::LoadTextureFile(const char* pcFilename,
     else if (NiStricmp(pcExt, ".dds") == 0)
         eFormat = D3DXIFF_DDS;
 
-    if (eFormat == D3DXIFF_FORCE_DWORD)
+    if (eFormat == D3DXIFF_FORCE_DWORD || (arrayOnly && eFormat != D3DXIFF_DDS))
         return false;
 
     efd::File* pkIstr = efd::File::GetFile(acStandardFilename, efd::File::READ_ONLY);
@@ -1020,9 +1086,37 @@ bool NiDX9SourceTextureData::LoadTextureFile(const char* pcFilename,
 
     // Read file into memory
     unsigned char* pucBuffer = NiAlloc2(unsigned char, uiBufferLength, NiMemHint::TEXTURE);
-    pkIstr->Read(pucBuffer, uiBufferLength);
+    if (pkIstr->Read(pucBuffer, uiBufferLength) != uiBufferLength)
+    {
+        NiDelete pkIstr;
+        NiFree(pucBuffer);
+        return false;
+    }
 
     NiDelete pkIstr;
+
+    if (eFormat == D3DXIFF_DDS && uiBufferLength >= 148 &&
+        memcmp(pucBuffer + 84, "DX10", 4) == 0)
+    {
+        auto* atlas = NiDX9LoadDDSAtlas(pkD3DDevice, {pucBuffer, uiBufferLength},
+            ms_uiSkipLevels, m_atlas);
+        NiFree(pucBuffer);
+        if (!atlas) return false;
+        if (InitializeFromD3DTexture(atlas))
+        {
+            m_uiWidth = m_atlas.width;
+            m_uiHeight = m_atlas.height;
+            return true;
+        }
+        atlas->Release();
+        return false;
+    }
+
+    if (arrayOnly)
+    {
+        NiFree(pucBuffer);
+        return false;
+    }
 
     D3DXIMAGE_INFO kImageInfo;
     HRESULT hr = D3DXGetImageInfoFromFileInMemory((VOID*)pucBuffer,

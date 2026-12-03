@@ -13,6 +13,7 @@
 
 // Precompiled Header
 #include "NiD3DRendererPCH.h"
+#include "NiDX9TerrainBinding.h"
 
 #include "NiDX9MeshMaterialBinding.h"
 
@@ -38,6 +39,8 @@ NiDX9MeshMaterialBinding::~NiDX9MeshMaterialBinding()
 //--------------------------------------------------------------------------------------------------
 void NiDX9MeshMaterialBinding::Invalidate()
 {
+    NiDelete m_terrain;
+    m_terrain = nullptr;
     if (m_pkVertexDecl)
     {
         if (NiDX9Renderer::GetRenderer())

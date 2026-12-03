@@ -13,6 +13,8 @@
 
 // Precompiled Header
 #include "NiD3DRendererPCH.h"
+#include "NiDX9TerrainBinding.h"
+#include <NiExtendedMaterial.h>
 
 #include "NiDX9FragmentShader.h"
 #include "NiD3DShaderProgramFactory.h"
@@ -453,6 +455,27 @@ void NiDX9FragmentShader::PrepareTextureStage(
 
     unsigned int uiTextureFlags = pkStage->GetTextureFlags();
     unsigned short usObjTextureFlags = pkStage->GetObjTextureFlags();
+
+    const auto* extended = NiDynamicCast(NiExtendedMaterial, pkMesh->GetActiveMaterial());
+    if (extended && extended->GetTerrainEnabled() &&
+        usObjTextureFlags == NiD3DTextureStage::TSOTF_IGNORE &&
+        (uiTextureFlags & NiD3DTextureStage::TSTF_MAP_MASK) == NiD3DTextureStage::TSTF_MAP_SHADER)
+    {
+        const unsigned int slot = uiTextureFlags & NiD3DTextureStage::TSTF_INDEX_MASK;
+        if (slot < 3)
+        {
+            auto* binding = (NiDX9MeshMaterialBinding*)kRCC.m_pkMeshMaterialBinding;
+            if (slot == 2 && !binding->m_terrain)
+                binding->m_terrain = NiNew NiDX9TerrainBinding;
+            auto* source = slot == 2 ? binding->m_terrain->GetParameters(*m_pkD3DRenderer, kRCC, *extended) :
+                NiDX9TerrainBinding::GetSource(kRCC, *extended, slot);
+            pkStage->SetTexture(source);
+            pkStage->SetClampMode(NiTexturingProperty::CLAMP_S_CLAMP_T);
+            pkStage->SetFilterMode(slot == 2 ? NiTexturingProperty::FILTER_NEAREST : NiTexturingProperty::FILTER_TRILERP);
+            pkStage->SetMaxAnisotropy(1);
+            return;
+        }
+    }
 
     if (usObjTextureFlags == NiD3DTextureStage::TSOTF_IGNORE)
     {

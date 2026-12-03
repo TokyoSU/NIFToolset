@@ -182,12 +182,69 @@ static void AddTerrainSplatTextureArrayNode(NiMaterialNodeLibrary* pkLib)
     pkLib->AddNode(pkFrag);
 }
 
+// Parameters is a 64-texel point-sampled float texture. Storing the layer
+// vectors here permits dynamic indexing in ps_3_0 without unrolling 32 layers.
+static void AddDX9TerrainNode(NiMaterialNodeLibrary* library)
+{
+    auto* node = NiNew NiMaterialFragmentNode;
+    node->SetName("DX9TerrainSplat");
+    node->SetType("Pixel");
+    const char* names[] = { "UV", "DiffuseTiles", "AlphaTiles", "Parameters", "ColorOut" };
+    for (unsigned int i = 0; i < 5; ++i)
+    {
+        auto* resource = NiNew NiMaterialResource;
+        resource->SetType(i == 0 ? "float2" : i == 4 ? "float3" : "sampler2D");
+        resource->SetVariable(names[i]);
+        if (i == 4)
+            node->AddOutputResource(resource);
+        else
+            node->AddInputResource(resource);
+    }
+    auto* block = NiNew NiCodeBlock;
+    block->SetLanguage("hlsl/Cg");
+    block->SetPlatform("DX9");
+    block->SetTarget("ps_3_0");
+    block->SetText(R"(
+float4 info = tex2Dlod(Parameters, float4(0.5/64,0.5,0,0));
+float4 d = tex2Dlod(Parameters, float4(1.5/64,0.5,0,0));
+float4 a = tex2Dlod(Parameters, float4(2.5/64,0.5,0,0));
+float2 dx = ddx(UV), dy = ddy(UV);
+ColorOut = float3(1,1,1);
+[loop] for (int i = 0; i < (int)info.x; ++i)
+{
+    float4 layer = tex2Dlod(Parameters,float4((i+3.5)/64,0.5,0,0));
+    if (i > 0 && layer.z <= 0) continue;
+    float2 tile = float2(fmod((float)i,d.x),floor(i/d.x));
+    float2 ddxUV = dx*layer.xy, ddyUV = dy*layer.xy;
+    float2 inset = min(0.5, max(d.zw, max(abs(ddxUV),abs(ddyUV)))*0.5);
+    float2 uv = (tile + clamp(frac(UV*layer.xy),inset,1-inset))/d.xy;
+    float3 col = tex2Dgrad(DiffuseTiles,uv,ddxUV/d.xy,ddyUV/d.xy).rgb;
+    if (i == 0) { ColorOut = col; continue; }
+    float2 atile = float2(fmod((float)i,a.x),floor(i/a.x));
+    float alpha = 0;
+    float2 ai = min(0.5,max(a.zw,max(abs(dx),abs(dy)))*0.5);
+    [unroll] for (int y=-1;y<=1;++y)
+    [unroll] for (int x=-1;x<=1;++x)
+    {
+        float2 coord = clamp(UV + float2(x,y)*a.zw*info.y,ai,1-ai);
+        alpha += tex2Dgrad(AlphaTiles,(atile+coord)/a.xy,dx/a.xy,dy/a.xy).r
+            *((2-abs(x))*(2-abs(y)) / 16.0);
+    }
+    if (layer.w > 0.5) alpha = 1-alpha;
+    ColorOut = lerp(ColorOut,col,saturate(layer.z*smoothstep(0.5-info.z,0.5+info.z,alpha)));
+}
+)");
+    node->AddCodeBlock(block);
+    library->AddNode(node);
+}
+
 NiMaterialNodeLibrary* NiExtendedMaterialNodeLibrary::CreateMaterialNodeLibrary()
 {
     NiMaterialNodeLibrary* pkLib =
         NiStandardMaterialNodeLibrary::CreateMaterialNodeLibrary();
 
     AddTerrainSplatTextureArrayNode(pkLib);
+    AddDX9TerrainNode(pkLib);
 
     return pkLib;
 }

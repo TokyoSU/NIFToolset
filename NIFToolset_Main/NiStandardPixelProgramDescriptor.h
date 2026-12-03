@@ -143,7 +143,8 @@ public:
     // First Byte, Index 4
     NiDeclareDefaultIndexedBitfieldEntry(PSSMWHICHLIGHT, 4, BITFIELDSTART, 4)
     NiDeclareDefaultIndexedBitfieldEntry(ALPHATEST,  1, PSSMWHICHLIGHT, 4)       
-    // 5 bits free for future use
+    NiDeclareDefaultIndexedBitfieldEntry(DX9TERRAINSPLAT, 1, ALPHATEST, 4)
+    // Remaining bits are available for future use.
 
     NiEndDefaultBitfieldEnum();
 };

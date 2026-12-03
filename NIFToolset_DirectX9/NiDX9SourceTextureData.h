@@ -17,6 +17,7 @@
 
 #include "NiDX9PersistentSrcTextureRendererData.h"
 #include "NiDX9TextureData.h"
+#include "NiDX9TextureAtlas.h"
 
 class NIDX9RENDERER_ENTRY NiDX9SourceTextureData :
     public NiDX9TextureData
@@ -26,6 +27,8 @@ public:
         NiDX9Renderer* pkRenderer);
     virtual ~NiDX9SourceTextureData();
 
+    const NiDX9AtlasLayout& GetAtlasLayout() const { return m_atlas; }
+    static NiSourceTexture* CreateTerrainParameters(NiDX9Renderer* renderer);
     virtual void Update();
     virtual NiPalette* GetPalette();
 
@@ -69,8 +72,9 @@ protected:
     static unsigned int ms_uiSkipLevels;
 
     bool LoadTextureFile(const char* pcFilename, NiDX9Renderer* pkRenderer,
-        const NiTexture::FormatPrefs& kPrefs);
+        const NiTexture::FormatPrefs& kPrefs, bool arrayOnly = false);
 
+    NiDX9AtlasLayout m_atlas;
     unsigned int m_uiSourceRevID;   // can be compared with source PixelData
     unsigned int m_uiPalRevID;      // used w/ palletized src & RGB(A) dest
 };

@@ -4208,7 +4208,7 @@ bool NiDX9Renderer::CreateSourceTextureRendererData(
     if (m_ulDeviceThreadID == GetCurrentThreadId())
     {
         // Device thread - load texture immediately
-        m_pkTextureManager->PrecacheTexture(pkTexture);
+        return m_pkTextureManager->PrecacheTexture(pkTexture);
     }
     else
     {

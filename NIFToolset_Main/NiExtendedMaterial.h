@@ -31,7 +31,7 @@ public:
         MAX_TERRAIN_LAYERS = 32,
         EXTENDED_VERTEX_VERSION = NiStandardMaterial::VERTEX_VERSION,
         EXTENDED_GEOMETRY_VERSION = NiStandardMaterial::GEOMETRY_VERSION,
-        EXTENDED_PIXEL_VERSION = NiStandardMaterial::PIXEL_VERSION + 1000
+        EXTENDED_PIXEL_VERSION = NiStandardMaterial::PIXEL_VERSION + 1001
     };
 
     static NiExtendedMaterial* Create();
@@ -93,6 +93,12 @@ protected:
         NiMaterialResource** apkUVSets,
         unsigned int uiNumStandardUVs,
         unsigned int uiNumTexEffectUVs) override;
+
+    ReturnCode GenerateShaderDescArray(NiMaterialDescriptor* material,
+        RenderPassDescriptor* passes, unsigned int maxPasses, unsigned int& count) override;
+
+    bool HandleBaseMap(Context& context, NiMaterialResource* uv,
+        NiMaterialResource*& diffuse, NiMaterialResource*& opacity, bool opacityOnly) override;
 
     virtual void AddReplacementShaders() override;
 

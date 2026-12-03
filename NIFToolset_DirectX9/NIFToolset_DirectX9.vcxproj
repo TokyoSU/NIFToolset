@@ -72,6 +72,8 @@
     <ClCompile Include="NiDX9SourceCubeMapData.cpp" />
     <ClCompile Include="NiDX9SourceTextureData.cpp" />
     <ClCompile Include="NiDX9SystemDesc.cpp" />
+    <ClCompile Include="NiDX9TerrainBinding.cpp" />
+    <ClCompile Include="NiDX9TextureAtlas.cpp" />
     <ClCompile Include="NiDX9TextureData.cpp" />
     <ClCompile Include="NiDX9TextureManager.cpp" />
   </ItemGroup>
@@ -140,6 +142,8 @@
     <ClInclude Include="NiDX9SourceTextureData.h" />
     <ClInclude Include="NiDX9StringMacros.h" />
     <ClInclude Include="NiDX9SystemDesc.h" />
+    <ClInclude Include="NiDX9TerrainBinding.h" />
+    <ClInclude Include="NiDX9TextureAtlas.h" />
     <ClInclude Include="NiDX9TextureData.h" />
     <ClInclude Include="NiDX9TextureManager.h" />
   </ItemGroup>

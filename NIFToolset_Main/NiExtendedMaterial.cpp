@@ -1,5 +1,6 @@
 #include "NiMainPCH.h"
 #include "NiExtendedMaterial.h"
+#include <NiCommonSemantics.h>
 #include "NiExtendedMaterialNodeLibrary.h"
 #include <NiMaterialNode.h>
 #include <NiMaterialResource.h>
@@ -156,7 +157,17 @@ bool NiExtendedMaterial::GenerateDescriptor(
     if (m_bTerrainEnabled)
     {
         pkDesc->SetUSERDEFINED00(1);
-        pkDesc->SetBASEMAPCOUNT(0);
+        const bool dx9 = NiRenderer::GetRenderer()->GetRendererID() == NiSystemDesc::RENDERER_DX9;
+        pkDesc->SetBASEMAPCOUNT(dx9 ? 1 : 0);
+        if (dx9)
+        {
+            if (!pkGeometry->ContainsData(NiCommonSemantics::TEXCOORD(), 0))
+                return false;
+            pkDesc->SetCUSTOMMAP00COUNT(0);
+            pkDesc->SetCUSTOMMAP01COUNT(0);
+            pkDesc->SetINPUTUVCOUNT(1);
+            pkDesc->SetTextureUsage(0, 0, TEX_OUT_PASSTHRU);
+        }
         pkDesc->SetDETAILMAPCOUNT(0);
         pkDesc->SetDARKMAPCOUNT(0);
         pkDesc->SetGLOWMAPCOUNT(0);
@@ -225,6 +236,9 @@ bool NiExtendedMaterial::HandlePreLightTextureApplication(
     {
         return false;
     }
+
+    if (NiRenderer::GetRenderer()->GetRendererID() == NiSystemDesc::RENDERER_DX9)
+        return true; // HandleBaseMap supplied the DX9 splat result to standard lighting.
 
     if (!m_bTerrainEnabled) {
         NiOutputDebugString("NiExtendedMaterial: terrain disabled\n");
@@ -324,6 +338,45 @@ bool NiExtendedMaterial::HandlePreLightTextureApplication(
     uiTexturesApplied += 2;
 
     NiOutputDebugString("NiExtendedMaterial: terrain diffuse override applied\n");
+    return true;
+}
+
+NiFragmentMaterial::ReturnCode NiExtendedMaterial::GenerateShaderDescArray(
+    NiMaterialDescriptor* material, RenderPassDescriptor* passes, unsigned int maxPasses,
+    unsigned int& count)
+{
+    ReturnCode result = NiStandardMaterial::GenerateShaderDescArray(material, passes, maxPasses, count);
+    if (result == RC_SUCCESS && NiRenderer::GetRenderer()->GetRendererID() == NiSystemDesc::RENDERER_DX9)
+    {
+        // Ordinary base maps and atlas-based terrain require distinct disk-cache keys.
+        for (unsigned int i = 0; i < count; ++i)
+            static_cast<NiStandardPixelProgramDescriptor*>(passes[i].m_pkPixelDesc)->SetDX9TERRAINSPLAT(
+                static_cast<NiStandardMaterialDescriptor*>(material)->GetUSERDEFINED00());
+    }
+    return result;
+}
+
+bool NiExtendedMaterial::HandleBaseMap(Context& context, NiMaterialResource* uv,
+    NiMaterialResource*& diffuse, NiMaterialResource*& opacity, bool opacityOnly)
+{
+    if (!m_bTerrainEnabled || NiRenderer::GetRenderer()->GetRendererID() != NiSystemDesc::RENDERER_DX9)
+        return NiStandardMaterial::HandleBaseMap(context, uv, diffuse, opacity, opacityOnly);
+    if (opacityOnly)
+        return true; // Terrain is opaque.
+    auto* node = GetAttachableNodeFromLibrary("DX9TerrainSplat");
+    if (!node || !uv)
+        return false;
+    context.m_spConfigurator->AddNode(node);
+    if (!context.m_spConfigurator->AddBinding(uv, node->GetInputResourceByVariableName("UV")))
+        return false;
+    const char* names[] = { "DiffuseTiles", "AlphaTiles", "Parameters" };
+    for (unsigned int i = 0; i < 3; ++i)
+    {
+        auto* sampler = InsertTextureSampler(context, "Shader", TEXTURE_SAMPLER_2D, i);
+        if (!context.m_spConfigurator->AddBinding(sampler, node->GetInputResourceByVariableName(names[i])))
+            return false;
+    }
+    diffuse = node->GetOutputResourceByVariableName("ColorOut");
     return true;
 }
 

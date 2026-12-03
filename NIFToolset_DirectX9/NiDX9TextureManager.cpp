@@ -85,6 +85,12 @@ LPDIRECT3DBASETEXTURE9 NiDX9TextureManager::PrepareTextureForRendering(
         bChanged = true;
     }
 
+    if (!pkTexData)
+    {
+        pkRenderer->UnlockSourceDataCriticalSection();
+        return NULL;
+    }
+
     unsigned int uiWidth = pkTexData->GetWidth();
     unsigned int uiHeight = pkTexData->GetHeight();
 
@@ -180,6 +186,9 @@ bool NiDX9TextureManager::PrecacheTexture(NiTexture* pkIm)
         }
     }
     pkRenderer->UnlockSourceDataCriticalSection();
+
+    if (!pkTexData)
+        return false;
 
     NiDX9RenderedTextureData* pkRendered = pkTexData->GetAsRenderedTexture();
     if (pkRendered) // renderer texture

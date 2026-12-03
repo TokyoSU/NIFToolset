@@ -23,6 +23,7 @@
 #include <NiUniversalTypes.h>
 #include <NiTArray.h>
 
+class NiDX9TerrainBinding;
 class NiMesh;
 class NiDataStreamRef;
 class NiSemanticAdapterTable;
@@ -49,6 +50,7 @@ public:
         unsigned int uiValue0,
         unsigned int uiValue1);
     void Invalidate();
+    NiDX9TerrainBinding* m_terrain = nullptr;
 
     LPDIRECT3DVERTEXDECLARATION9 GetD3DDeclaration() const;
 
