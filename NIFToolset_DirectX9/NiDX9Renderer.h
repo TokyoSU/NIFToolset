@@ -362,9 +362,21 @@ public:
         unsigned int uiBackBufferCount = 1,
         unsigned int uiRefreshRate = REFRESHRATE_DEFAULT);
     void DestroySwapChainRenderTargetGroup(NiWindowRef kWndDevice);
-    NiRenderTargetGroup* GetSwapChainRenderTargetGroup(NiWindowRef kWndDevice)
-        const;
+    NiRenderTargetGroup* GetSwapChainRenderTargetGroup(NiWindowRef kWndDevice) const;
+
     bool RecreateSwapChainRenderTargetGroup(unsigned int uiUseFlags,
+        NiWindowRef kWndDevice,
+        FrameBufferFormat eFBFormat = FBFMT_UNKNOWN,
+        DepthStencilFormat eDSFormat = DSFMT_UNKNOWN,
+        PresentationInterval ePresentationInterval = PRESENT_INTERVAL_ONE,
+        SwapEffect eSwapEffect = SWAPEFFECT_DEFAULT,
+        unsigned int uiFBMode = FBMODE_DEFAULT,
+        unsigned int uiBackBufferCount = 1,
+        unsigned int uiRefreshRate = REFRESHRATE_DEFAULT);
+
+
+    bool RecreateSwapChainRenderTargetGroupSized(unsigned int uiWidth, unsigned int uiHeight,
+        unsigned int uiUseFlags,
         NiWindowRef kWndDevice,
         FrameBufferFormat eFBFormat = FBFMT_UNKNOWN,
         DepthStencilFormat eDSFormat = DSFMT_UNKNOWN,

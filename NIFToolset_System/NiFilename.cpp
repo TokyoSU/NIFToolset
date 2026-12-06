@@ -41,8 +41,7 @@ bool NiFilename::GetFullPath(char* pcFullPath, unsigned int uiStrLen) const
 void NiFilename::Splitpath(const char* pcStr)
 {
 #if _MSC_VER >= 1400
-    _splitpath_s(pcStr, m_acDrive, _MAX_DRIVE, m_acDir, _MAX_DIR,
-        m_acFname, _MAX_FNAME, m_acExt, _MAX_EXT);
+    _splitpath_s(pcStr, m_acDrive, _MAX_DRIVE, m_acDir, _MAX_DIR, m_acFname, _MAX_FNAME, m_acExt, _MAX_EXT);
 #else //#if _MSC_VER >= 1400
     _splitpath(pcStr, m_acDrive, m_acDir, m_acFname, m_acExt);
 #endif //#if _MSC_VER >= 1400

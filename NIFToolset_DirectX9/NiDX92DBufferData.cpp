@@ -1236,13 +1236,9 @@ NiDX9SwapChainBufferData* NiDX9SwapChainBufferData::Create(
     const D3DPRESENT_PARAMETERS& kD3DPresentParams, Ni2DBuffer*& pkBuffer)
 {
     NiDX9SwapChainBufferData* pkThis = NiNew NiDX9SwapChainBufferData;
+    NiMemcpy(&pkThis->m_kD3DPresentParams, sizeof(pkThis->m_kD3DPresentParams), &kD3DPresentParams, sizeof(kD3DPresentParams));
 
-    NiMemcpy(&pkThis->m_kD3DPresentParams,
-        sizeof(pkThis->m_kD3DPresentParams), &kD3DPresentParams,
-        sizeof(kD3DPresentParams));
-
-    if (pkD3DDevice9->CreateAdditionalSwapChain(
-        &pkThis->m_kD3DPresentParams, &pkThis->m_pkSwapChain))
+    if (FAILED(pkD3DDevice9->CreateAdditionalSwapChain(&pkThis->m_kD3DPresentParams, &pkThis->m_pkSwapChain)))
     {
         NiDelete pkThis;
         return NULL;
@@ -1251,9 +1247,7 @@ NiDX9SwapChainBufferData* NiDX9SwapChainBufferData::Create(
     pkThis->m_pkSurface = NULL;
 
     //  Grab the render target and depth-stencil target
-    HRESULT eD3DRet = pkThis->m_pkSwapChain->GetBackBuffer(0,
-        D3DBACKBUFFER_TYPE_MONO, &pkThis->m_pkSurface);
-
+    HRESULT eD3DRet = pkThis->m_pkSwapChain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &pkThis->m_pkSurface);
     if (FAILED(eD3DRet))
     {
         NiDelete pkThis;
@@ -1269,28 +1263,23 @@ NiDX9SwapChainBufferData* NiDX9SwapChainBufferData::Create(
         return NULL;
     }
 
-    pkThis->m_pkPixelFormat =
-        NiDX9PixelFormat::CreateFromD3DFormat(kSurfDesc.Format);
-
-    NiDX9Renderer::Message(
-        "NiDX9Renderer::Create> Using %s backbuffer format\n",
-        NiDX9SystemDesc::GetD3D9FormatString(kSurfDesc.Format));
+    pkThis->m_pkPixelFormat = NiDX9PixelFormat::CreateFromD3DFormat(kSurfDesc.Format);
+    NiDX9Renderer::Message("NiDX9Renderer::Create> Using %s backbuffer format.", NiDX9SystemDesc::GetD3D9FormatString(kSurfDesc.Format));
 
     if (pkBuffer == NULL)
     {
         // Create the buffer if it did not exist prior to this. Note
         // that it is assumed that the app will refcount this
         // buffer after this has been created otherwise it will leak.
-        pkBuffer = Ni2DBuffer::Create(kSurfDesc.Width, kSurfDesc.Height,
-            pkThis);
+        pkBuffer = Ni2DBuffer::Create(kSurfDesc.Width, kSurfDesc.Height, pkThis);
     }
     else
     {
         pkBuffer->SetRendererData(pkThis);
     }
+
     pkThis->m_pkBuffer = pkBuffer;
-    pkThis->m_eMSAAPref = GetMSAAPrefFromD3DTypeAndQuality(
-        kSurfDesc.MultiSampleType, kSurfDesc.MultiSampleQuality);
+    pkThis->m_eMSAAPref = GetMSAAPrefFromD3DTypeAndQuality(kSurfDesc.MultiSampleType, kSurfDesc.MultiSampleQuality);
 
     return pkThis;
 }
@@ -1310,26 +1299,20 @@ bool NiDX9SwapChainBufferData::Recreate(LPDIRECT3DDEVICE9 pkD3DDevice9)
 
     ms_apkCurrentBuffer[0] = NULL;
     ms_pkCurrentDepthStencil = NULL;
-
     m_pkSwapChain = NULL;
     m_pkSurface = NULL;
-    if (!pkD3DDevice9->CreateAdditionalSwapChain(
-        &m_kD3DPresentParams, &m_pkSwapChain))
+
+    if (SUCCEEDED(pkD3DDevice9->CreateAdditionalSwapChain(&m_kD3DPresentParams, &m_pkSwapChain)))
     {
         //  Grab the render target and depth-stencil target
-        m_pkSwapChain->GetBackBuffer(0,
-            D3DBACKBUFFER_TYPE_MONO, &m_pkSurface);
+        m_pkSwapChain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &m_pkSurface);
 
         //  Get the surface desc...
         D3DSURFACE_DESC kSurfDesc;
         if (m_pkSurface->GetDesc(&kSurfDesc) == 0)
         {
-            m_pkPixelFormat =
-                NiDX9PixelFormat::CreateFromD3DFormat(kSurfDesc.Format);
-
-            NiDX9Renderer::Message(
-                "NiDX9Renderer::Recreate> Using %s backbuffer format\n",
-                NiDX9SystemDesc::GetD3D9FormatString(kSurfDesc.Format));
+            m_pkPixelFormat = NiDX9PixelFormat::CreateFromD3DFormat(kSurfDesc.Format);
+            NiDX9Renderer::Message("NiDX9Renderer::Recreate> Using %s backbuffer format.", NiDX9SystemDesc::GetD3D9FormatString(kSurfDesc.Format));
         }
         else
         {

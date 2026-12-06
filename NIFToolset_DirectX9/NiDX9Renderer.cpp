@@ -995,25 +995,19 @@ bool NiDX9Renderer::InitializeRendererFromDevice(
         // Add info to the current onscreen render target
         Ni2DBuffer* pkBackBuffer = NULL;
         NiDepthStencilBuffer* pkDepthBuffer = NULL;
-        NiDX9ImplicitBufferData::Create(
-            m_pkD3DDevice9, kD3DPresentParams, pkBackBuffer);
-        NiDX9ImplicitDepthStencilBufferData::Create(
-            m_pkD3DDevice9, pkDepthBuffer);
+        NiDX9ImplicitBufferData::Create(m_pkD3DDevice9, kD3DPresentParams, pkBackBuffer);
+        NiDX9ImplicitDepthStencilBufferData::Create(m_pkD3DDevice9, pkDepthBuffer);
 
         m_spDefaultRenderTargetGroup = NiRenderTargetGroup::Create(1, this);
         m_spDefaultRenderTargetGroup->AttachBuffer(pkBackBuffer, 0);
         m_spDefaultRenderTargetGroup->AttachDepthStencilBuffer(pkDepthBuffer);
     }
 
-    m_eAdapterFormat = GetCompatibleAdapterFormat(GetNiFBFormat((D3DFORMAT)
-        m_spDefaultRenderTargetGroup->GetPixelFormat(0)->GetRendererHint()));
+    m_eAdapterFormat = GetCompatibleAdapterFormat(GetNiFBFormat((D3DFORMAT)m_spDefaultRenderTargetGroup->GetPixelFormat(0)->GetRendererHint()));
 
     if (!InitializeTextureDefaults())
     {
-        // do not set error string - InitializeTextureDefaults will set it
-        Error("NiDX9Renderer::Initialize> Could not initialize texture "
-            "defaults - FAILING\n");
-
+        Error("NiDX9Renderer::Initialize> Could not initialize texture defaults - FAILING.");
         return false;
     }
 
@@ -1185,9 +1179,7 @@ bool NiDX9Renderer::Recreate()
             // Wait no longer than two seconds
             if (NiGetCurrentTimeInSec() - fStartTime > 2.0f)
             {
-                NILOG("Error: Floodgate taking longer than two second to "
-                    "complete its set of currently active task. Now attempting"
-                    " to restore the D3D device while Floodgate is active\n");
+                NILOG("Error: Floodgate taking longer than two second to complete its set of currently active task. Now attempting to restore the D3D device while Floodgate is active.");
                 break;
             }
         }
@@ -1208,8 +1200,7 @@ bool NiDX9Renderer::Recreate()
     NiTListIterator pkListIter = m_kD3DDefaultBuffers.GetHeadPos();
     while (pkListIter)
     {
-        NiDX9DataStream* pkDataStream =
-            m_kD3DDefaultBuffers.GetNext(pkListIter);
+        NiDX9DataStream* pkDataStream = m_kD3DDefaultBuffers.GetNext(pkListIter);
         pkDataStream->LostDevice();
 
         // Increment the ref count to prevent the object from being
@@ -1226,8 +1217,7 @@ bool NiDX9Renderer::Recreate()
         NiDX9OnscreenBufferData* pkTarget;
         NiDX9DepthStencilBufferData* pkDSTarget;
 
-        m_kOnscreenRenderTargetGroups.GetNext(pkIter, kHWND,
-            spRenderTargetGroup);
+        m_kOnscreenRenderTargetGroups.GetNext(pkIter, kHWND, spRenderTargetGroup);
         EE_ASSERT(spRenderTargetGroup);
 
         pkBuffer = spRenderTargetGroup->GetBuffer(0);
@@ -1237,9 +1227,7 @@ bool NiDX9Renderer::Recreate()
         // deleted in the callbacks
         pkBuffer->IncRefCount();
 
-        pkTarget = NiDynamicCast(NiDX9OnscreenBufferData,
-            (NiDX92DBufferData*)pkBuffer->GetRendererData());
-
+        pkTarget = NiDynamicCast(NiDX9OnscreenBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
         EE_ASSERT(pkTarget);
         pkTarget->Shutdown();
 
@@ -1250,9 +1238,7 @@ bool NiDX9Renderer::Recreate()
         pkBuffer = spRenderTargetGroup->GetDepthStencilBuffer();
         if (pkBuffer)
         {
-            pkDSTarget = NiDynamicCast(NiDX9DepthStencilBufferData,
-                (NiDX92DBufferData*)pkBuffer->GetRendererData());
-
+            pkDSTarget = NiDynamicCast(NiDX9DepthStencilBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
             if (pkDSTarget)
             {
                 pkDSTarget->Shutdown();
@@ -1337,11 +1323,10 @@ bool NiDX9Renderer::Recreate()
         if (pfnFunc)
         {
             bool bResult = (*pfnFunc)(true, pvData);
-
             if (bResult == false)
             {
-                Error("NiDX9Renderer::Recreate> Reset notification function "
-                    "failed before device reset - FAILING\n");
+                Error("NiDX9Renderer::Recreate> Reset notification function failed before device reset - FAILING.");
+
                 // Release locks
                 UnlockRenderer();
                 UnlockSourceDataCriticalSection();
@@ -1352,17 +1337,16 @@ bool NiDX9Renderer::Recreate()
     }
 
     const Ni2DBuffer* pkBuffer = m_spDefaultRenderTargetGroup->GetBuffer(0);
-    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(
-        NiDX9OnscreenBufferData, (NiDX92DBufferData*)
-        pkBuffer->GetRendererData());
+    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(NiDX9OnscreenBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
     EE_ASSERT(pkOnscreenBuffData);
 
-    HRESULT eD3dRet = m_pkD3DDevice9->Reset((D3DPRESENT_PARAMETERS*)
-        &pkOnscreenBuffData->GetPresentParams());
+    ReleaseDeferredResources();
 
+    HRESULT eD3dRet = m_pkD3DDevice9->Reset((D3DPRESENT_PARAMETERS*)&pkOnscreenBuffData->GetPresentParams());
     if (FAILED(eD3dRet))
     {
-        Error("NiDX9Renderer::Recreate> Device reset failed - FAILING\n");
+        Error("NiDX9Renderer::Recreate> Device reset failed: %s", NiDX9ErrorString(eD3dRet));
+
         // Release locks
         UnlockRenderer();
         UnlockSourceDataCriticalSection();
@@ -1387,24 +1371,19 @@ bool NiDX9Renderer::Recreate()
         NiDX9OnscreenBufferData* pkTarget;
         NiDX9DepthStencilBufferData* pkDSTarget;
 
-        m_kOnscreenRenderTargetGroups.GetNext(pkIter, kHWND,
-            spRenderTargetGroup);
+        m_kOnscreenRenderTargetGroups.GetNext(pkIter, kHWND, spRenderTargetGroup);
         EE_ASSERT(spRenderTargetGroup);
 
         pkBuffer = spRenderTargetGroup->GetBuffer(0);
         EE_ASSERT(pkBuffer);
 
-        pkTarget = NiDynamicCast(NiDX9OnscreenBufferData,
-            (NiDX92DBufferData*)pkBuffer->GetRendererData());
-
+        pkTarget = NiDynamicCast(NiDX9OnscreenBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
         EE_ASSERT(pkTarget);
 
         // This call may fail if the window is iconified, etc
         pkTarget->Recreate(m_pkD3DDevice9);
 
-        pkDSTarget = NiDynamicCast(NiDX9DepthStencilBufferData,
-            (NiDX92DBufferData*)
-            spRenderTargetGroup->GetDepthStencilBufferRendererData());
+        pkDSTarget = NiDynamicCast(NiDX9DepthStencilBufferData, (NiDX92DBufferData*)spRenderTargetGroup->GetDepthStencilBufferRendererData());
         if (pkDSTarget)
         {
             pkDSTarget->Recreate(m_pkD3DDevice9);
@@ -1468,8 +1447,7 @@ bool NiDX9Renderer::Recreate()
     pkListIter = m_kD3DDefaultBuffers.GetHeadPos();
     while (pkListIter)
     {
-        NiDX9DataStream* pkDataStream =
-            m_kD3DDefaultBuffers.GetNext(pkListIter);
+        NiDX9DataStream* pkDataStream = m_kD3DDefaultBuffers.GetNext(pkListIter);
         pkDataStream->Recreate();
 
         // Decrement the ref count to that was previously incremented
@@ -1479,8 +1457,7 @@ bool NiDX9Renderer::Recreate()
     kShaderPos = m_kD3DShaders.GetHeadPos();
     while (kShaderPos)
     {
-        NiD3DShaderInterface* pkD3DShader =
-            m_kD3DShaders.GetNext(kShaderPos);
+        NiD3DShaderInterface* pkD3DShader = m_kD3DShaders.GetNext(kShaderPos);
         pkD3DShader->HandleResetDevice();
 
         // Decrement the ref count to that was previously incremented
@@ -1495,11 +1472,10 @@ bool NiDX9Renderer::Recreate()
         if (pfnFunc)
         {
             bool bResult = (*pfnFunc)(false, pvData);
-
             if (bResult == false)
             {
-                Error("NiDX9Renderer::Recreate> Reset notification function "
-                    "failed after device reset - FAILING\n");
+                Error("NiDX9Renderer::Recreate> Reset notification function failed after device reset - FAILING.");
+
                 // Release locks
                 UnlockRenderer();
                 UnlockSourceDataCriticalSection();
@@ -1519,8 +1495,6 @@ bool NiDX9Renderer::Recreate()
     UnlockRenderer();
     UnlockSourceDataCriticalSection();
     m_kD3DDefaultBuffersLock.Unlock();
-
-//CODEBLOCK(3) - DO NOT DELETE THIS LINE
 
     return true;
 }
@@ -1542,13 +1516,10 @@ NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(
     NIASSERT_D3D9_DEVICE_THREAD;
 
     const Ni2DBuffer* pkBuffer = m_spDefaultRenderTargetGroup->GetBuffer(0);
-    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(
-        NiDX9OnscreenBufferData, (NiDX92DBufferData*)
-        pkBuffer->GetRendererData());
+    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(NiDX9OnscreenBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
     EE_ASSERT(pkOnscreenBuffData);
 
-    D3DPRESENT_PARAMETERS& kPrimaryPresent =
-        pkOnscreenBuffData->GetPresentParams();
+    D3DPRESENT_PARAMETERS& kPrimaryPresent = pkOnscreenBuffData->GetPresentParams();
     D3DPRESENT_PARAMETERS kTempBackup;
     NiMemcpy(&kTempBackup, &kPrimaryPresent, sizeof(kTempBackup));
 
@@ -1557,27 +1528,22 @@ NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(
         uiFBMode, eFBFormat, eDSFormat, uiBackBufferCount, eSwapEffect,
         uiRefreshRate, ePresentationInterval, kPrimaryPresent))
     {
-        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup,
-            sizeof(kTempBackup));
+        Warning("NiDX9Renderer::Recreate> Failed to InitializePresentParams.");
+        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup, sizeof(kTempBackup));
         return RECREATESTATUS_FAILED;
     }
 
     if (kWndDevice)
-    {
         kPrimaryPresent.hDeviceWindow = kWndDevice;
-    }
 
     if (!Recreate())
     {
-        Warning("NiDX9Renderer::Recreate> Could not reset device to "
-            "desired parameters - trying to recover original values\n");
-        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup,
-            sizeof(kTempBackup));
+        Warning("NiDX9Renderer::Recreate> Could not reset device to desired parameters - trying to recover original values.");
+        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup, sizeof(kTempBackup));
+
         if (!Recreate())
         {
-            Error("NiDX9Renderer::Recreate> Could not recover original "
-                "presentation parameters\n");
-
+            Error("NiDX9Renderer::Recreate> Could not recover original presentation parameters.");
             return RECREATESTATUS_FAILED;
         }
         else
@@ -1603,22 +1569,17 @@ NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(
 }
 
 //------------------------------------------------------------------------------------------------
-NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(unsigned int uiWidth,
-    unsigned int uiHeight)
+NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(unsigned int uiWidth, unsigned int uiHeight)
 {
     NIASSERT_D3D9_DEVICE_THREAD;
 
     const Ni2DBuffer* pkBuffer = m_spDefaultRenderTargetGroup->GetBuffer(0);
-    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(
-        NiDX9OnscreenBufferData, (NiDX92DBufferData*)
-        pkBuffer->GetRendererData());
+    NiDX9OnscreenBufferData* pkOnscreenBuffData = NiDynamicCast(NiDX9OnscreenBufferData, (NiDX92DBufferData*)pkBuffer->GetRendererData());
     EE_ASSERT(pkOnscreenBuffData);
 
-    D3DPRESENT_PARAMETERS& kPrimaryPresent =
-        pkOnscreenBuffData->GetPresentParams();
+    D3DPRESENT_PARAMETERS& kPrimaryPresent = pkOnscreenBuffData->GetPresentParams();
     D3DPRESENT_PARAMETERS kTempBackup;
-    NiMemcpy(&kTempBackup, sizeof(kTempBackup), &kPrimaryPresent,
-        sizeof(kPrimaryPresent));
+    NiMemcpy(&kTempBackup, sizeof(kTempBackup), &kPrimaryPresent, sizeof(kPrimaryPresent));
 
     // Change just width and height
     kPrimaryPresent.BackBufferWidth = uiWidth;
@@ -1626,15 +1587,12 @@ NiDX9Renderer::RecreateStatus NiDX9Renderer::Recreate(unsigned int uiWidth,
 
     if (!Recreate())
     {
-        Warning("NiDX9Renderer::Recreate> Could not reset device to "
-            "desired parameters - trying to recover original values\n");
-        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup,
-            sizeof(kTempBackup));
+        Warning("NiDX9Renderer::Recreate> Could not reset device to desired parameters - trying to recover original values.");
+        NiMemcpy(&kPrimaryPresent, sizeof(kPrimaryPresent), &kTempBackup, sizeof(kTempBackup));
+
         if (!Recreate())
         {
-            Error("NiDX9Renderer::Recreate> Could not recover original "
-                "presentation parameters\n");
-
+            Error("NiDX9Renderer::Recreate> Could not recover original presentation parameters.");
             return RECREATESTATUS_FAILED;
         }
         else
@@ -1807,6 +1765,7 @@ bool NiDX9Renderer::RecreateSwapChainRenderTargetGroup(
         return true;
 
     NiRenderTargetGroupPtr spRenderTargetGroup;
+
     // Does the framebuffer exist?
     if (!m_kOnscreenRenderTargetGroups.GetAt(kWndDevice, spRenderTargetGroup))
         return false;
@@ -1828,10 +1787,71 @@ bool NiDX9Renderer::RecreateSwapChainRenderTargetGroup(
     }
 
     Ni2DBuffer* pkNewBuffer = NULL;
-    NiDX9SwapChainBufferData* pkNewTarget =
-        NiDX9SwapChainBufferData::Create(m_pkD3DDevice9,
-        kD3DPresentParams, pkNewBuffer);
+    NiDX9SwapChainBufferData* pkNewTarget = NiDX9SwapChainBufferData::Create(m_pkD3DDevice9, kD3DPresentParams, pkNewBuffer);
+    if (pkNewTarget)
+    {
+        spRenderTargetGroup->AttachBuffer(pkNewBuffer, 0);
 
+        NiDepthStencilBuffer* pkDSBuffer = NULL;
+        NiDX9SwapChainDepthStencilBufferData::Create(m_pkD3DDevice9, pkNewTarget, pkDSBuffer);
+
+        if (pkDSBuffer)
+        {
+            spRenderTargetGroup->AttachDepthStencilBuffer(pkDSBuffer);
+        }
+    }
+    else
+    {
+        return false;
+    }
+
+    return true;
+}
+
+//------------------------------------------------------------------------------------------------
+bool NiDX9Renderer::RecreateSwapChainRenderTargetGroupSized(
+    unsigned int uiWidth,
+    unsigned int uiHeight,
+    unsigned int uiUseFlags,
+    NiWindowRef kWndDevice,
+    FrameBufferFormat eFBFormat,
+    DepthStencilFormat eDSFormat,
+    PresentationInterval ePresentationInterval,
+    SwapEffect eSwapEffect,
+    unsigned int uiFBMode,
+    unsigned int uiBackBufferCount,
+    unsigned int uiRefreshRate)
+{
+    NIASSERT_D3D9_DEVICE_THREAD;
+
+    // Does the framebuffer already exist?
+    if (!kWndDevice)
+        return true;
+
+    NiRenderTargetGroupPtr spRenderTargetGroup;
+
+    // Does the framebuffer exist?
+    if (!m_kOnscreenRenderTargetGroups.GetAt(kWndDevice, spRenderTargetGroup))
+        return false;
+
+    if (!spRenderTargetGroup->AttachBuffer(NULL, 0))
+        return false;
+
+    if (!spRenderTargetGroup->AttachDepthStencilBuffer(NULL))
+        return false;
+
+    D3DPRESENT_PARAMETERS kD3DPresentParams;
+
+    if (!InitializePresentParams(kWndDevice, uiWidth, uiHeight, uiUseFlags,
+        uiFBMode, eFBFormat, eDSFormat, uiBackBufferCount,
+        eSwapEffect, uiRefreshRate, ePresentationInterval,
+        kD3DPresentParams))
+    {
+        return false;
+    }
+
+    Ni2DBuffer* pkNewBuffer = NULL;
+    NiDX9SwapChainBufferData* pkNewTarget = NiDX9SwapChainBufferData::Create(m_pkD3DDevice9, kD3DPresentParams, pkNewBuffer);
     if (pkNewTarget)
     {
         spRenderTargetGroup->AttachBuffer(pkNewBuffer, 0);
@@ -1896,7 +1916,6 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     // m_kWndDevice
 
     bool bWindowed = (uiUseFlags & USE_FULLSCREEN) ? false : true;
-
     const D3DCAPS9& kD3dCaps9 = m_pkDeviceDesc->GetCaps();
 
     unsigned int uiBitDepth = 32;
@@ -1907,17 +1926,13 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     // format, based on supported formats in the hardware
     if (eFBFormat == FBFMT_UNKNOWN)
     {
-        eFBFormat = m_pkDeviceDesc->GetNearestFrameBufferFormat(bWindowed,
-            uiBitDepth);
+        eFBFormat = m_pkDeviceDesc->GetNearestFrameBufferFormat(bWindowed, uiBitDepth);
     }
 
     if (eFBFormat == FBFMT_UNKNOWN)
     {
-        SetLastErrorString("Creation failed: Could not find desired "
-            "framebuffer format");
-        Warning("NiDX9Renderer::Initialize> No matching "
-            "framebuffer format available\n");
-
+        SetLastErrorString("Creation failed: Could not find desired framebuffer format");
+        Warning("NiDX9Renderer::Initialize> No matching framebuffer format available.");
         return false;
     }
 
@@ -1928,18 +1943,13 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     // format, based on supported formats in the hardware
     if (eDSFormat == DSFMT_UNKNOWN)
     {
-        eDSFormat = m_pkDeviceDesc->GetNearestDepthStencilFormat(
-            eAdapterFormat, eD3DFBFormat,
-            uiBitDepth, (uiUseFlags & USE_STENCIL) ? 8 : 0);
+        eDSFormat = m_pkDeviceDesc->GetNearestDepthStencilFormat(eAdapterFormat, eD3DFBFormat, uiBitDepth, (uiUseFlags & USE_STENCIL) ? 8 : 0);
     }
 
     if (eDSFormat == DSFMT_UNKNOWN)
     {
-        SetLastErrorString("Creation failed: Could not find desired "
-            "depth/stencil format");
-        Warning("NiDX9Renderer::Initialize> No matching "
-            "depth/stencil format available\n");
-
+        SetLastErrorString("Creation failed: Could not find desired depth/stencil format.");
+        Warning("NiDX9Renderer::Initialize> No matching depth/stencil format available.");
         return false;
     }
 
@@ -1947,32 +1957,18 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
 
     kD3DPresentParams.BackBufferWidth = uiWidth;
     kD3DPresentParams.BackBufferHeight = uiHeight;
-
     kD3DPresentParams.BackBufferFormat = eD3DFBFormat;
-
     kD3DPresentParams.MultiSampleType = GetMultiSampleType(uiFBMode);
     kD3DPresentParams.MultiSampleQuality = GetMultiSampleQuality(uiFBMode);
-
     kD3DPresentParams.AutoDepthStencilFormat = GetD3DFormat(eDSFormat);
-
-    kD3DPresentParams.EnableAutoDepthStencil =
-        (uiUseFlags & USE_MANUALDEPTHSTENCIL) ? false : true;
-
+    kD3DPresentParams.EnableAutoDepthStencil = (uiUseFlags & USE_MANUALDEPTHSTENCIL) ? false : true;
     kD3DPresentParams.BackBufferCount = uiBackBufferCount;
-
     kD3DPresentParams.Windowed = bWindowed;
-
-    kD3DPresentParams.SwapEffect = GetSwapEffect(eSwapEffect, uiFBMode,
-        uiUseFlags);
-    kD3DPresentParams.Flags = (uiFBMode == FBMODE_LOCKABLE)
-        ? D3DPRESENTFLAG_LOCKABLE_BACKBUFFER : 0;
-
+    kD3DPresentParams.SwapEffect = GetSwapEffect(eSwapEffect, uiFBMode, uiUseFlags);
+    kD3DPresentParams.Flags = (uiFBMode == FBMODE_LOCKABLE) ? D3DPRESENTFLAG_LOCKABLE_BACKBUFFER : 0;
     kD3DPresentParams.hDeviceWindow = kWndDevice;
-
-    kD3DPresentParams.FullScreen_RefreshRateInHz =
-        GetRefreshRate(uiRefreshRate);
-    kD3DPresentParams.PresentationInterval =
-        GetPresentInterval(ePresentationInterval);
+    kD3DPresentParams.FullScreen_RefreshRateInHz = GetRefreshRate(uiRefreshRate);
+    kD3DPresentParams.PresentationInterval = GetPresentInterval(ePresentationInterval);
 
     ///////////////////////
     // Multisample Validate
@@ -1985,8 +1981,7 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     // If the selected mode can't be supported, default to NONE
     if (FAILED(eD3dRet))
     {
-        Warning("NiDX9Renderer::Initialize> Could not support "
-            "requested antialiasing mode - disabling\n");
+        Warning("NiDX9Renderer::Initialize> Could not support requested antialiasing mode - disabling.");
         kD3DPresentParams.MultiSampleType = D3DMULTISAMPLE_NONE;
     }
     else if (uiQualityLevels <= kD3DPresentParams.MultiSampleQuality)
@@ -2003,8 +1998,7 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     else if (kD3DPresentParams.BackBufferCount > 3)
         kD3DPresentParams.BackBufferCount = 3;
 
-    unsigned int uiRequestedRefresh
-        = kD3DPresentParams.FullScreen_RefreshRateInHz;
+    unsigned int uiRequestedRefresh = kD3DPresentParams.FullScreen_RefreshRateInHz;
 
     ///////////////////////////////////
     // Fullscreen display mode validate (including refresh rate)
@@ -2023,19 +2017,14 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
             kD3DPresentParams.BackBufferHeight,
             kD3DPresentParams.FullScreen_RefreshRateInHz))
         {
-            SetLastErrorString("Creation failed: Could not match desired "
-                "fullscreen mode");
-            Warning("NiDX9Renderer::Initialize> Could not find "
-                "matching fullscreen display mode\n");
-
+            SetLastErrorString("Creation failed: Could not match desired fullscreen mode");
+            Warning("NiDX9Renderer::Initialize> Could not find matching fullscreen display mode.");
             return false;
         }
 
-        if (uiRequestedRefresh
-            != kD3DPresentParams.FullScreen_RefreshRateInHz)
+        if (uiRequestedRefresh != kD3DPresentParams.FullScreen_RefreshRateInHz)
         {
-            Warning("NiDX9Renderer::Initialize> Could not match "
-                "requested fullscreen refresh rate - using closest\n");
+            Warning("NiDX9Renderer::Initialize> Could not match requested fullscreen refresh rate - using closest.");
         }
     }
 
@@ -2043,19 +2032,14 @@ bool NiDX9Renderer::InitializePresentParams(NiWindowRef kWndDevice,
     // Present Interval Validate
     if (kD3DPresentParams.Windowed)
     {
-        if (kD3DPresentParams.PresentationInterval !=
-            D3DPRESENT_INTERVAL_DEFAULT &&
-            kD3DPresentParams.PresentationInterval !=
-            D3DPRESENT_INTERVAL_IMMEDIATE &&
-            kD3DPresentParams.PresentationInterval !=
-            D3DPRESENT_INTERVAL_ONE)
+        if (kD3DPresentParams.PresentationInterval != D3DPRESENT_INTERVAL_DEFAULT &&
+            kD3DPresentParams.PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE &&
+            kD3DPresentParams.PresentationInterval != D3DPRESENT_INTERVAL_ONE)
         {
-            kD3DPresentParams.PresentationInterval =
-                D3DPRESENT_INTERVAL_IMMEDIATE;
+            kD3DPresentParams.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
         }
     }
-    else if (!(kD3DPresentParams.PresentationInterval &
-        kD3dCaps9.PresentationIntervals))
+    else if (!(kD3DPresentParams.PresentationInterval & kD3dCaps9.PresentationIntervals))
     {
         kD3DPresentParams.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     }
@@ -3495,9 +3479,11 @@ bool NiDX9Renderer::Do_BeginFrame()
 
         while (m_kBuffersToUseAtDisplayFrame.GetSize())
             m_kBuffersToUseAtDisplayFrame.RemoveHead();
+
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 //------------------------------------------------------------------------------------------------
@@ -4077,8 +4063,7 @@ bool NiDX9Renderer::LostDeviceRestore()
     HRESULT eD3dRet = m_pkD3DDevice9->TestCooperativeLevel();
     if (eD3dRet == D3DERR_DEVICENOTRESET)
     {
-        bool bSuccess = Recreate();
-        return bSuccess;
+        return Recreate();
     }
     else if (eD3dRet == D3DERR_DEVICELOST)
     {
@@ -4109,8 +4094,9 @@ bool NiDX9Renderer::LostDeviceRestore()
     }
     else
     {
-        EE_ASSERT(SUCCEEDED(eD3dRet));
-        return true;
+        bool bSuccess = SUCCEEDED(eD3dRet);
+        EE_ASSERT(bSuccess);
+        return bSuccess;
     }
 }
 
@@ -4158,8 +4144,7 @@ void NiDX9Renderer::ReleaseDeferredResources()
         NiTListIterator kIter = ms_akDeferredReleaseList[i].GetHeadPos();
         while (kIter)
         {
-            IUnknown* pkD3DResource =
-                ms_akDeferredReleaseList[i].GetNext(kIter);
+            IUnknown* pkD3DResource = ms_akDeferredReleaseList[i].GetNext(kIter);
 
             // Call the original release function so any necessary tracking is
             // done. Since we know this is the device thread, these calls
