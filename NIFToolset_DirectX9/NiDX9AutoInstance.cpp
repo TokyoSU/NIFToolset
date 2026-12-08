@@ -171,8 +171,8 @@ inline bool QuickReject(NiMesh& kFirst, NiRenderObject& kNext)
     // candidate checks. Same rule as HasMatchingGeometry, so nothing it accepts is lost.
     if (!kFirst.GetStreamRefCount())
         return false;
-    const NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(0);
-    const NiDataStreamRef* pkNextRef = kNextMesh.GetStreamRefAt(0);
+    NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(0);
+    NiDataStreamRef* pkNextRef = kNextMesh.GetStreamRefAt(0);
     if (pkFirstRef == pkNextRef)
         return false;
     NiDataStream* pkFirstStream = pkFirstRef ? pkFirstRef->GetDataStream() : NULL;

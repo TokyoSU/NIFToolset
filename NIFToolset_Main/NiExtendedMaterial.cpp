@@ -74,7 +74,15 @@ void NiExtendedMaterial::SetTerrainEnabled(bool bEnabled)
         return;
 
     m_bTerrainEnabled = bEnabled;
-    UnloadShaders();
+
+    // Only drop the NiShader objects. The GPU program caches must stay: they
+    // hold the programs loaded from the .cache files on disk, and the terrain
+    // state is already part of the program keys (USERDEFINED00 ->
+    // DX9TERRAINSPLAT). Calling UnloadShaders() here cleared those caches, so
+    // every launch recompiled the terrain shaders with D3DX and appended a
+    // duplicate entry to the cache file.
+    for (unsigned int ui = 0; ui < MATERIAL_HASH_BUCKET_COUNT; ui++)
+        m_akShaderHashTable[ui].RemoveAll();
 }
 
 bool NiExtendedMaterial::GetTerrainEnabled() const
@@ -110,8 +118,9 @@ void NiExtendedMaterial::SetTerrainLayerCount(NiUInt32 uiLayerCount)
     if (m_uiTerrainLayerCount == uiLayerCount)
         return;
 
+    // The layer count is only sent as a uniform (TerrainInfo): it is not part
+    // of the generated code, so no shader or GPU program has to be dropped.
     m_uiTerrainLayerCount = uiLayerCount;
-    UnloadShaders();
 }
 
 NiUInt32 NiExtendedMaterial::GetTerrainLayerCount() const

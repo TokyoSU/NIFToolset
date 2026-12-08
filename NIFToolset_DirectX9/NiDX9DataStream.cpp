@@ -137,6 +137,7 @@ NiDX9DataStream::~NiDX9DataStream()
 void NiDX9DataStream::Resize(NiUInt32 uiSize)
 {
     m_spGeometryIdentity.reset();
+    m_bIdentityResolved = false;
     Deallocate();
 
     m_uiSize = uiSize;
@@ -681,8 +682,15 @@ LPDIRECT3DINDEXBUFFER9 NiDX9DataStream::GetIndexBuffer() const
 // last owner release it as soon as the corresponding geometry is unloaded.
 const void* NiDX9DataStream::GetStaticGeometryIdentity()
 {
-    if (m_spGeometryIdentity && m_uiIdentityRevision == GetRevisionID())
-        return m_spGeometryIdentity.get();
+    if (m_bIdentityResolved && m_uiIdentityRevision == GetRevisionID())
+        return m_pvGeometryIdentity;
+    m_pvGeometryIdentity = ComputeStaticGeometryIdentity();
+    m_bIdentityResolved = true;
+    return m_pvGeometryIdentity;
+}
+
+const void* NiDX9DataStream::ComputeStaticGeometryIdentity()
+{
     m_spGeometryIdentity.reset();
     m_uiIdentityRevision = GetRevisionID();
     if (!m_pucLocalBufferCopy || !m_uiSize || m_uiSize > 65536 ||
@@ -948,7 +956,10 @@ void* NiDX9DataStream::MapBuffer(NiUInt8 uiLockType,
     NiUInt32, NiUInt32)
 {
     if (uiLockType & (LOCK_WRITE | LOCK_TOOL_WRITE))
+    {
         m_spGeometryIdentity.reset();
+        m_bIdentityResolved = false;
+    }
     // If allocate failed, the code below will fall through safely
     // but return NULL pointer values
 
@@ -1026,6 +1037,7 @@ void* NiDX9DataStream::MapBuffer(NiUInt8 uiLockType,
 void NiDX9DataStream::SetAccessMask(NiUInt8 uiAccessMask)
 {
     m_spGeometryIdentity.reset();
+    m_bIdentityResolved = false;
     m_uiAccessMask = uiAccessMask;
 }
 

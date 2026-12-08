@@ -126,6 +126,7 @@ protected:
     void AcquireDX9BufferInfo();
 
     void* DX9Lock(NiUInt8 uiLockType);
+    const void* ComputeStaticGeometryIdentity();
     void DX9Unlock();
 
     D3DPOOL DetermineD3DPool();
@@ -133,6 +134,10 @@ protected:
     NiDX9BufferInfo* m_pkDX9BufferInfo;
     NiUInt32 m_uiIdentityRevision = 0;
     std::shared_ptr<const std::vector<NiUInt8>> m_spGeometryIdentity;
+    // Raw copy of m_spGeometryIdentity.get() (NULL when the stream is not static geometry)
+    // and whether it is up to date: the per-frame query is then two compares, also in Debug.
+    const void* m_pvGeometryIdentity = NULL;
+    bool m_bIdentityResolved = false;
     NiUInt8* m_pucLocalBufferCopy;
 
     NiUInt32 m_uiDX9UsageFlags;
