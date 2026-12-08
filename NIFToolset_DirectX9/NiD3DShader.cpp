@@ -122,8 +122,10 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
     bool bStatesCommitted = false;
     const NiDynamicEffectState* pkPreviousEffectState = NULL;
 
+    // Hot loop: locals instead of repeated accessor calls (each one is a real call in Debug).
+    const NiUInt32 uiRenderObjectCount = pkVisibleArray->GetCount();
     for (NiUInt32 uiRenderObjectIndex = 0;
-        uiRenderObjectIndex < pkVisibleArray->GetCount();
+        uiRenderObjectIndex < uiRenderObjectCount;
         uiRenderObjectIndex++)
     {
         NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, &pkVisibleArray->GetAt(uiRenderObjectIndex));
@@ -145,11 +147,16 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
         pkRenderer->SetEffectState(pkMesh->GetEffectState());
 
         const NiMaterialInstance* pkMatInst = pkMesh->GetActiveMaterialInstance();
-        NiDX9MeshMaterialBindingPtr spVertexDeclaration;
+        // The material instance owns the binding for the whole draw, so a raw pointer is
+        // enough on the common path (no AddRef/Release per mesh). The smart pointer is only
+        // needed when the binding is created on the fly below.
+        NiDX9MeshMaterialBindingPtr spCreatedDeclaration;
+        NiDX9MeshMaterialBinding* pkVertexDeclaration;
         if (!pkMatInst)
         {
-            pkRenderer->GetShaderAndVertexDecl(pkMesh, spVertexDeclaration);
-            if (spVertexDeclaration == NULL)
+            pkRenderer->GetShaderAndVertexDecl(pkMesh, spCreatedDeclaration);
+            pkVertexDeclaration = spCreatedDeclaration.data();
+            if (pkVertexDeclaration == NULL)
             {
                 EE_FAIL("GetShaderAndVertexDecl failed - skipping render");
                 continue;
@@ -157,18 +164,16 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
         }
         else
         {
-            spVertexDeclaration = (NiDX9MeshMaterialBinding*)pkMatInst->GetVertexDeclarationCache();
+            pkVertexDeclaration = (NiDX9MeshMaterialBinding*)pkMatInst->GetVertexDeclarationCache();
         }
 
-        NiTransform kWorld = pkMesh->GetWorldTransform();
-        NiBound kWorldBound = pkMesh->GetWorldBound();
-
+        // Point at the mesh's own transform/bound instead of copying them every draw.
         kRCC.m_pkMesh = pkMesh;
-        kRCC.m_pkMeshMaterialBinding = ((NiVertexDeclarationCache*)(spVertexDeclaration.data()));
-        kRCC.m_pkWorldBound = &kWorldBound;
+        kRCC.m_pkMeshMaterialBinding = ((NiVertexDeclarationCache*)pkVertexDeclaration);
+        kRCC.m_pkWorldBound = &pkMesh->GetWorldBound();
         kRCC.m_pkEffects = pkRenderer->GetEffectState();
         kRCC.m_pkState = pkRenderer->GetPropertyState();
-        kRCC.m_pkWorld = &kWorld;
+        kRCC.m_pkWorld = &pkMesh->GetWorldTransform();
         kRCC.m_uiPass = 0;
 
         // Preprocess the pipeline
@@ -194,7 +199,7 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
         EE_ASSERT(eGeomType);
 
         // Get the first vertex buffer
-        if (spVertexDeclaration->m_kStreamsToSet.GetSize() == 0)
+        if (pkVertexDeclaration->m_kStreamsToSet.GetSize() == 0)
         {
             NiDX9Renderer::Warning(
                 "NiD3DShader::RenderMeshes> "
@@ -205,21 +210,21 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
             continue;
         }
 
-        bool bIndexed = spVertexDeclaration->m_pkIndexStreamRef != NULL;
+        bool bIndexed = pkVertexDeclaration->m_pkIndexStreamRef != NULL;
 
         const NiDataStreamRef* pkStreamRef = NULL;
         if (bIndexed)
         {
-            pkStreamRef = spVertexDeclaration->m_pkIndexStreamRef;
+            pkStreamRef = pkVertexDeclaration->m_pkIndexStreamRef;
         }
         else
         {
             pkStreamRef = pkMesh->GetStreamRefAt(
-                spVertexDeclaration->m_kStreamsToSet.GetAt(0));
+                pkVertexDeclaration->m_kStreamsToSet.GetAt(0));
         }
 
         // Set vertex declaration on renderState
-        pkRenderState->SetDeclaration(spVertexDeclaration->GetD3DDeclaration());
+        pkRenderState->SetDeclaration(pkVertexDeclaration->GetD3DDeclaration());
 
         // Get active submesh count
         NiUInt32 uiSubmeshCount = 0;
@@ -536,13 +541,20 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
 
         NiUInt32 uiRegionOffset = kRegion.GetStartIndex() * uiStride;
 
-        UINT frequency = 1;
-        if (instanced && uiVertexStreamsSet == 0)
-            frequency = instanceFrequency;
-        else if (instanced && pkStreamRef->IsPerInstance())
-            frequency = D3DSTREAMSOURCE_INSTANCEDATA | 1u;
-        HRESULT hr = m_pkD3DDevice->SetStreamSourceFreq(uiVertexStreamsSet, frequency);
-        EE_ASSERT(SUCCEEDED(hr));
+        HRESULT hr;
+        // Stream frequencies are only ever changed here for instanced draws, and
+        // PostRenderSubmesh restores them to 1 right after. Non-instanced draws can
+        // therefore skip the redundant SetStreamSourceFreq(slot, 1) device calls.
+        if (instanced)
+        {
+            UINT frequency = 1;
+            if (uiVertexStreamsSet == 0)
+                frequency = instanceFrequency;
+            else if (pkStreamRef->IsPerInstance())
+                frequency = D3DSTREAMSOURCE_INSTANCEDATA | 1u;
+            hr = m_pkD3DDevice->SetStreamSourceFreq(uiVertexStreamsSet, frequency);
+            EE_ASSERT(SUCCEEDED(hr));
+        }
 
         hr = m_pkD3DDevice->SetStreamSource(
             uiVertexStreamsSet, // StreamNumber

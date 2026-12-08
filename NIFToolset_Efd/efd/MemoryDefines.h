@@ -26,6 +26,11 @@
 #include <alloca.h>
 #else
 #include <malloc.h>
+
+// Outside namespace efd: mimalloc.h pulls in standard headers in C++ mode.
+#if defined(EE_PLATFORM_WIN32)
+#include <mimalloc.h>
+#endif
 #endif
 
 // Provide EE_USE_MEMORY_MANAGEMENT in the configuration to enable
@@ -325,7 +330,18 @@ EE_EFD_ENTRY void _AlignedFree(void* pvMemory, size_t stSizeInBytes = EE_MEM_DEA
     #define EE_ALIGN_CLASS_END(T) __attribute__((aligned(T)))
     #define EE_STACK_ALLOC(T, count) (T*)alloca(sizeof(T)*(count))
     #define EE_STACK_FREE(x)
-#elif defined(EE_PLATFORM_XBOX360) || defined(EE_PLATFORM_WIN32)
+#elif defined(EE_PLATFORM_WIN32)
+    // Gamebryo's ExternalMemAllocator (NiNew/NiMalloc/EE_ALLOC...) goes through mimalloc.
+    // Same signatures as _aligned_malloc/_aligned_realloc. Never mix with _aligned_free.
+    #define EE_EXTERNAL_ALIGNED_MALLOC mi_malloc_aligned
+    #define EE_EXTERNAL_ALIGNED_REALLOC mi_realloc_aligned
+    #define EE_EXTERNAL_ALIGNED_FREE mi_free
+    #define EE_ALIGN_OF(T) __alignof(T)
+    #define EE_ALIGN_CLASS_BEGIN(T) __declspec(align(T))
+    #define EE_ALIGN_CLASS_END(T)
+    #define EE_STACK_ALLOC(T, count) (T*)_malloca(sizeof(T)*(count))
+    #define EE_STACK_FREE _freea
+#elif defined(EE_PLATFORM_XBOX360)
     #define EE_EXTERNAL_ALIGNED_MALLOC _aligned_malloc
     #define EE_EXTERNAL_ALIGNED_REALLOC _aligned_realloc
     #define EE_EXTERNAL_ALIGNED_FREE _aligned_free

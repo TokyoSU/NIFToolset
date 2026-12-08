@@ -113,6 +113,8 @@ NiMesh* GetInstanceCandidate(NiRenderObject& kObject)
 }
 
 // Compare stream layout, regions and contents before sharing an indexed draw.
+// Fast path: element descriptions live on the NiDataStream, so when both refs point to
+// the same stream only regions and semantic bindings (owned by the ref) need comparing.
 //------------------------------------------------------------------------------------------------
 bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
 {
@@ -120,39 +122,60 @@ bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
         return false;
     for (NiUInt32 uiIndex = 0; uiIndex < uiCount; ++uiIndex)
     {
-        NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(uiIndex);
-        NiDataStreamRef* pkSecondRef = kSecond.GetStreamRefAt(uiIndex);
-        NiDX9DataStream* pkFirstStream = static_cast<NiDX9DataStream*>(pkFirstRef->GetDataStream());
-        NiDX9DataStream* pkSecondStream = static_cast<NiDX9DataStream*>(pkSecondRef->GetDataStream());
-        if (pkFirstRef->GetElementDescCount() != pkSecondRef->GetElementDescCount() ||
-            pkFirstRef->GetRegionForSubmesh(0).GetStartIndex() !=
-                pkSecondRef->GetRegionForSubmesh(0).GetStartIndex() ||
-            pkFirstRef->GetRegionForSubmesh(0).GetRange() !=
-                pkSecondRef->GetRegionForSubmesh(0).GetRange())
+        const NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(uiIndex);
+        const NiDataStreamRef* pkSecondRef = kSecond.GetStreamRefAt(uiIndex);
+        if (pkFirstRef == pkSecondRef)
+            continue;
+        const NiDataStream::Region& kFirstRegion = pkFirstRef->GetRegionForSubmesh(0);
+        const NiDataStream::Region& kSecondRegion = pkSecondRef->GetRegionForSubmesh(0);
+        if (kFirstRegion.GetStartIndex() != kSecondRegion.GetStartIndex() ||
+            kFirstRegion.GetRange() != kSecondRegion.GetRange())
             return false;
+        NiDX9DataStream* pkFirstStream =
+            static_cast<NiDX9DataStream*>(const_cast<NiDataStream*>(pkFirstRef->GetDataStream()));
+        NiDX9DataStream* pkSecondStream =
+            static_cast<NiDX9DataStream*>(const_cast<NiDataStream*>(pkSecondRef->GetDataStream()));
+        const NiUInt32 uiElementCount = pkFirstStream->GetElementDescCount();
         if (pkFirstStream != pkSecondStream)
         {
-            if (pkFirstStream->GetSize() != pkSecondStream->GetSize() ||
+            if (uiElementCount != pkSecondStream->GetElementDescCount() ||
+                pkFirstStream->GetSize() != pkSecondStream->GetSize() ||
                 pkFirstStream->GetStride() != pkSecondStream->GetStride() ||
                 pkFirstStream->GetUsage() != pkSecondStream->GetUsage() ||
                 pkFirstStream->GetGPUConstantSingleEntry() !=
                     pkSecondStream->GetGPUConstantSingleEntry())
                 return false;
+            for (NiUInt32 uiElement = 0; uiElement < uiElementCount; ++uiElement)
+            {
+                const NiDataStreamElement& kFirstElement = pkFirstStream->GetElementDescAt(uiElement);
+                const NiDataStreamElement& kSecondElement = pkSecondStream->GetElementDescAt(uiElement);
+                if (kFirstElement.GetFormat() != kSecondElement.GetFormat() ||
+                    kFirstElement.GetOffset() != kSecondElement.GetOffset())
+                    return false;
+            }
+            // Content hash last: it is the only potentially non-trivial check.
             const void* pvIdentity = pkFirstStream->GetStaticGeometryIdentity();
             if (!pvIdentity || pvIdentity != pkSecondStream->GetStaticGeometryIdentity())
                 return false;
         }
-        for (NiUInt32 uiElement = 0; uiElement < pkFirstRef->GetElementDescCount(); ++uiElement)
-            if (pkFirstRef->GetSemanticNameAt(uiElement) != pkSecondRef->GetSemanticNameAt(uiElement) ||
-                pkFirstRef->GetSemanticIndexAt(uiElement) !=
-                    pkSecondRef->GetSemanticIndexAt(uiElement) ||
-                pkFirstRef->GetElementDescAt(uiElement).GetFormat() !=
-                    pkSecondRef->GetElementDescAt(uiElement).GetFormat() ||
-                pkFirstRef->GetElementDescAt(uiElement).GetOffset() !=
-                    pkSecondRef->GetElementDescAt(uiElement).GetOffset())
+        for (NiUInt32 uiElement = 0; uiElement < uiElementCount; ++uiElement)
+            if (pkFirstRef->GetSemanticIndexAt(uiElement) != pkSecondRef->GetSemanticIndexAt(uiElement) ||
+                pkFirstRef->GetSemanticNameAt(uiElement) != pkSecondRef->GetSemanticNameAt(uiElement))
                 return false;
     }
     return true;
+}
+
+// Pointer-only rejection used before the full candidate/state/geometry checks.
+//------------------------------------------------------------------------------------------------
+inline bool QuickReject(NiMesh& kFirst, NiRenderObject& kNext)
+{
+    if (kNext.GetRTTI() != &NiMesh::ms_RTTI)
+        return true;
+    NiMesh& kNextMesh = static_cast<NiMesh&>(kNext);
+    return kNextMesh.GetActiveMaterial() != kFirst.GetActiveMaterial() ||
+        kNextMesh.GetStreamRefCount() != kFirst.GetStreamRefCount() ||
+        kNextMesh.GetPrimitiveType() != kFirst.GetPrimitiveType();
 }
 
 // The proxy builds its own shader constant binding cache.
@@ -257,7 +280,7 @@ NiMeshPtr CreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV)
     for (NiUInt32 uiIndex = 0; uiIndex < uiRowCount; ++uiIndex)
         kElements.AddElement(NiDataStreamElement::F_FLOAT32_4);
     NiDataStreamPtr spInstanceStream = NiDataStream::CreateDataStream(kElements, MAX_INSTANCES,
-        NiDataStream::ACCESS_GPU_READ | NiDataStream::ACCESS_CPU_WRITE_MUTABLE,
+        NiDataStream::ACCESS_GPU_READ | NiDataStream::ACCESS_CPU_WRITE_VOLATILE,
         NiDataStream::USAGE_VERTEX);
     if (!spInstanceStream)
         return NULL;
@@ -287,8 +310,19 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
     struct CacheEntry
     {
         NiMeshPtr m_spMesh;
+        // Shader/binding pair already validated for this proxy. Held by smart pointer so
+        // the addresses cannot be recycled while compared.
+        NiShaderPtr m_spValidatedShader;
+        NiDX9MeshMaterialBindingPtr m_spValidatedBinding;
         NiUInt32 m_uiLastFrame = 0;
         bool m_bInstanceUV = false;
+
+        void Reset()
+        {
+            m_spMesh = NULL;
+            m_spValidatedShader = NULL;
+            m_spValidatedBinding = NULL;
+        }
     };
     CacheEntry m_akEntries[64];
     NiVisibleArray m_kPending;
@@ -317,7 +351,7 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
         return pkProxy;
     }
 
-    NiMesh* FindOrCreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV, NiUInt32 uiFrame)
+    CacheEntry* FindOrCreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV, NiUInt32 uiFrame)
     {
         const size_t stAddress = reinterpret_cast<size_t>(&kSourceMesh);
         NiUInt8& ucHint = m_aucProxyHints[((stAddress >> 4) ^ (stAddress >> 16)) & 4095];
@@ -326,10 +360,10 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
         const NiUInt32 uiStreams = kSourceMesh.GetStreamRefCount();
         if (ucHint)
         {
-            NiMesh* pkProxy = MatchProxy(m_akEntries[ucHint - 1], kSourceMesh,
-                bInstanceUV, pkMaterial, uiExtra, uiStreams, uiFrame);
-            if (pkProxy)
-                return pkProxy;
+            CacheEntry& kHinted = m_akEntries[ucHint - 1];
+            if (MatchProxy(kHinted, kSourceMesh, bInstanceUV, pkMaterial, uiExtra, uiStreams,
+                uiFrame))
+                return &kHinted;
         }
 
         NiUInt32 uiVictim = 0;
@@ -343,12 +377,11 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             }
             if (ui + 1 != ucHint)
             {
-                NiMesh* pkProxy = MatchProxy(kEntry, kSourceMesh, bInstanceUV,
-                    pkMaterial, uiExtra, uiStreams, uiFrame);
-                if (pkProxy)
+                if (MatchProxy(kEntry, kSourceMesh, bInstanceUV, pkMaterial, uiExtra, uiStreams,
+                    uiFrame))
                 {
                     ucHint = static_cast<NiUInt8>(ui + 1);
-                    return pkProxy;
+                    return &kEntry;
                 }
             }
             if (m_akEntries[uiVictim].m_spMesh &&
@@ -358,11 +391,12 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             }
         }
         CacheEntry& kVictim = m_akEntries[uiVictim];
+        kVictim.Reset();
         kVictim.m_spMesh = CreateInstanceMesh(kSourceMesh, bInstanceUV);
         kVictim.m_bInstanceUV = bInstanceUV;
         kVictim.m_uiLastFrame = uiFrame;
         ucHint = kVictim.m_spMesh ? static_cast<NiUInt8>(uiVictim + 1) : 0;
-        return kVictim.m_spMesh;
+        return kVictim.m_spMesh ? &kVictim : NULL;
     }
 
     struct RenderSequence
@@ -373,6 +407,25 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
         NiShader* m_pkBucketShader;
         NiUInt32 m_uiObjectCount;
         NiUInt32 m_uiFrame;
+        // Last GetInstanceCandidate result. Only valid while nothing was rendered, because
+        // draw callbacks may change the objects (see Render).
+        NiUInt32 m_uiMemoIndex;
+        NiMesh* m_pkMemoCandidate;
+
+        NiMesh* GetCandidate(NiUInt32 uiIndex)
+        {
+            if (m_uiMemoIndex != uiIndex)
+            {
+                m_pkMemoCandidate = GetInstanceCandidate(GetObject(uiIndex));
+                m_uiMemoIndex = uiIndex;
+            }
+            return m_pkMemoCandidate;
+        }
+
+        void InvalidateMemo()
+        {
+            m_uiMemoIndex = ~0u;
+        }
 
         void Render()
         {
@@ -409,6 +462,7 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
         {
             if (uiBegin == uiEnd)
                 return;
+            InvalidateMemo();
             if (!m_pkBucketShader)
             {
                 for (NiUInt32 uiIndex = uiBegin; uiIndex < uiEnd; ++uiIndex)
@@ -428,44 +482,34 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
 
         NiUInt32 GetRunLength(NiUInt32 uiIndex)
         {
-            NiMesh* pkFirstMesh = GetInstanceCandidate(GetObject(uiIndex));
+            NiMesh* pkFirstMesh = GetCandidate(uiIndex);
             NiUInt32 uiRunLength = 1;
             while (pkFirstMesh && uiRunLength < MAX_INSTANCES && uiRunLength < m_uiObjectCount - uiIndex)
             {
-                NiMesh* pkNextMesh = GetInstanceCandidate(GetObject(uiIndex + uiRunLength));
-                if (!pkNextMesh || pkNextMesh->GetStreamRefCount() !=
-                    pkFirstMesh->GetStreamRefCount() ||
-                    !HasMatchingRenderState(*pkFirstMesh, *pkNextMesh) ||
-                        !HasMatchingGeometry(*pkFirstMesh, *pkNextMesh,
-                        pkFirstMesh->GetStreamRefCount()))
+                const NiUInt32 uiNext = uiIndex + uiRunLength;
+                // Cheapest tests first: most neighbours differ by material or stream count.
+                if (QuickReject(*pkFirstMesh, GetObject(uiNext)))
+                    break;
+                NiMesh* pkNextMesh = GetCandidate(uiNext);
+                if (!pkNextMesh ||
+                    !HasMatchingGeometry(*pkFirstMesh, *pkNextMesh,
+                        pkFirstMesh->GetStreamRefCount()) ||
+                    !HasMatchingRenderState(*pkFirstMesh, *pkNextMesh))
                     break;
                 ++uiRunLength;
             }
             return uiRunLength;
         }
 
-        bool SubmitRun(NiUInt32 uiIndex, NiUInt32 uiRunLength)
+        // Validation of the shader/binding chosen for the proxy. Result is cached per proxy.
+        static bool ValidateInstanceShader(NiMesh* pkProxy, NiDX9FragmentShader* pkShader,
+            NiDX9MeshMaterialBinding* pkBinding, bool bInstanceUV)
         {
-            NiMesh* pkFirstMesh = static_cast<NiMesh*>(&GetObject(uiIndex));
-            const bool bInstanceUV = HasInstanceUV(*pkFirstMesh);
-            NiMesh* pkProxy = m_kCache.FindOrCreateInstanceMesh(*pkFirstMesh, bInstanceUV, m_uiFrame);
-            if (!pkProxy)
-            {
+            if (pkShader->GetRenderPassCount() != 1 || !pkBinding ||
+                !pkBinding->GetD3DDeclaration() || !pkBinding->m_pkIndexStreamRef)
                 return false;
-            }
-            pkProxy->SetPropertyState(pkFirstMesh->GetPropertyState());
-            pkProxy->SetEffectState(pkFirstMesh->GetEffectState());
-            pkProxy->SetMaterialNeedsUpdate(true);
-            NiDX9MeshMaterialBindingPtr spBinding;
-            NiDX9FragmentShader* pkShader = NiDynamicCast(NiDX9FragmentShader,
-                m_kRenderer.GetShaderAndVertexDecl_NoErrorShader(pkProxy, spBinding));
-            if (!pkShader || pkShader->GetRenderPassCount() != 1 || !spBinding ||
-                !spBinding->GetD3DDeclaration() || !spBinding->m_pkIndexStreamRef)
-            {
-                return false;
-            }
             // A replacement shader can bind successfully while ignoring the instance stream.
-            const NiTPrimitiveArray<NiUInt16>& kStreams = spBinding->m_kStreamsToSet;
+            const NiTPrimitiveArray<NiUInt16>& kStreams = pkBinding->m_kStreamsToSet;
             bool bHasInstanceStream = false;
             const bool bValidStreamZero = kStreams.GetSize() &&
                 !pkProxy->GetStreamRefAt(kStreams.GetAt(0))->IsPerInstance();
@@ -473,21 +517,84 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
                 if (pkProxy->GetStreamRefAt(kStreams.GetAt(uiElement))->IsPerInstance())
                     bHasInstanceStream = true;
             const NiSemanticAdapterTable& kSemantics = pkShader->GetSemanticAdapterTable();
+            const NiFixedString& kInstanceTransforms = NiCommonSemantics::INSTANCETRANSFORMS();
             NiUInt32 uiInstanceRows = 0;
-            for (NiUInt32 uiElement =
-                0; uiElement < kSemantics.GetNumAllocatedTableEntries(); ++uiElement)
+            for (NiUInt32 uiElement = 0; uiElement < kSemantics.GetNumAllocatedTableEntries();
+                ++uiElement)
             {
-                if (kSemantics.GetGenericSemanticName(uiElement) ==
-                    NiCommonSemantics::INSTANCETRANSFORMS())
+                if (kSemantics.GetGenericSemanticName(uiElement) == kInstanceTransforms)
                 {
                     const NiUInt32 uiRow = kSemantics.GetGenericSemanticIndex(uiElement);
                     if (uiRow < 5)
                         uiInstanceRows |= 1u << uiRow;
                 }
             }
-            if (!bValidStreamZero || !bHasInstanceStream || uiInstanceRows != (bInstanceUV ? 31u : 7u))
+            return bValidStreamZero && bHasInstanceStream &&
+                uiInstanceRows == (bInstanceUV ? 31u : 7u);
+        }
+
+        bool SubmitRun(NiUInt32 uiIndex, NiUInt32 uiRunLength)
+        {
+            NiMesh* pkFirstMesh = static_cast<NiMesh*>(&GetObject(uiIndex));
+            InvalidateMemo();
+            const bool bInstanceUV = HasInstanceUV(*pkFirstMesh);
+            CacheEntry* pkEntry = m_kCache.FindOrCreateInstanceMesh(*pkFirstMesh, bInstanceUV,
+                m_uiFrame);
+            if (!pkEntry)
             {
                 return false;
+            }
+            NiMesh* pkProxy = pkEntry->m_spMesh;
+
+            // Re-evaluating the material (NiStandardMaterial::IsShaderCurrent) every run was the
+            // bulk of GetShaderAndVertexDecl_NoErrorShader. Only do it when the proxy's inputs
+            // changed: other property/effect state, or the source itself flagged dirty (property
+            // controller, new state...). The proxy holds the previous states by smart pointer, so
+            // pointer equality cannot be an address reuse.
+            bool bMaterialDirty = pkProxy->GetPropertyState() != pkFirstMesh->GetPropertyState() ||
+                pkProxy->GetEffectState() != pkFirstMesh->GetEffectState();
+            const NiMaterialInstance* pkSourceInstance = pkFirstMesh->GetActiveMaterialInstance();
+            if (pkSourceInstance->IsMaterialUpdatePending(
+                pkFirstMesh->GetMaterialNeedsUpdateDefault()))
+            {
+                bMaterialDirty = true;
+                // Explicitly DIRTY (not just "default" update): resolve the source as an ordinary
+                // draw would, so the flag does not stay set forever while the source is only drawn
+                // through the proxy.
+                if (pkSourceInstance->IsMaterialUpdatePending(false))
+                    pkFirstMesh->GetShaderFromMaterial();
+            }
+            if (bMaterialDirty)
+            {
+                pkProxy->SetPropertyState(pkFirstMesh->GetPropertyState());
+                pkProxy->SetEffectState(pkFirstMesh->GetEffectState());
+                pkProxy->SetMaterialNeedsUpdate(true);
+            }
+            NiDX9MeshMaterialBindingPtr spBinding;
+            NiD3DShaderInterface* pkShaderInterface =
+                m_kRenderer.GetShaderAndVertexDecl_NoErrorShader(pkProxy, spBinding);
+            if (!pkShaderInterface || !spBinding || !spBinding->GetD3DDeclaration())
+            {
+                return false;
+            }
+            NiDX9FragmentShader* pkShader;
+            if (pkEntry->m_spValidatedShader.data() == static_cast<NiShader*>(pkShaderInterface) &&
+                pkEntry->m_spValidatedBinding.data() == spBinding.data())
+            {
+                pkShader = static_cast<NiDX9FragmentShader*>(pkShaderInterface);
+            }
+            else
+            {
+                pkEntry->m_spValidatedShader = NULL;
+                pkEntry->m_spValidatedBinding = NULL;
+                pkShader = NiDynamicCast(NiDX9FragmentShader, pkShaderInterface);
+                if (!pkShader || !ValidateInstanceShader(pkProxy, pkShader, spBinding.data(),
+                    bInstanceUV))
+                {
+                    return false;
+                }
+                pkEntry->m_spValidatedShader = pkShaderInterface;
+                pkEntry->m_spValidatedBinding = spBinding;
             }
             NiDataStreamRef* pkStreamRef = pkProxy->GetVisibleInstanceStream();
             NiDataStream* pkStream = pkStreamRef->GetDataStream();
@@ -565,10 +672,10 @@ void NiDX9Renderer::RenderVisibleSequence(NiVisibleArray& kVisible, NiShader* pk
     {
         for (AutoInstanceCache::CacheEntry& kEntry : kCache.m_akEntries)
             if (uiFrame - kEntry.m_uiLastFrame >= 120)
-                kEntry.m_spMesh = NULL;
+                kEntry.Reset();
         kCache.m_uiLastSweep = uiFrame;
     }
     AutoInstanceCache::RenderSequence kSequence = { *this, kCache, kVisible, pkBucketShader,
-        uiObjectCount, uiFrame };
+        uiObjectCount, uiFrame, ~0u, NULL };
     kSequence.Render();
 }

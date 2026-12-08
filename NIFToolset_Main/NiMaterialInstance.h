@@ -50,6 +50,8 @@ public:
     bool HasUsableCachedShader(const NiRenderObject* pkGeometry) const;;
 
     inline void SetMaterialNeedsUpdate(bool bNeedsUpdate);
+    // True when the next GetCurrentShader call would re-evaluate the material.
+    inline bool IsMaterialUpdatePending(bool bGeometryDefault) const;
 
     inline const NiSemanticAdapterTable& GetSemanticAdapterTable() const;
     inline NiSemanticAdapterTable& GetSemanticAdapterTable();

@@ -151,6 +151,12 @@ inline void NiMaterialInstance::SetMaterialNeedsUpdate(bool bNeedsUpdate)
 }
 
 //--------------------------------------------------------------------------------------------------
+inline bool NiMaterialInstance::IsMaterialUpdatePending(bool bGeometryDefault) const
+{
+    return m_eNeedsUpdate == DIRTY || (m_eNeedsUpdate == UNKNOWN && bGeometryDefault);
+}
+
+//--------------------------------------------------------------------------------------------------
 inline NiVertexDeclarationCache NiMaterialInstance::GetVertexDeclarationCache()
     const
 {
