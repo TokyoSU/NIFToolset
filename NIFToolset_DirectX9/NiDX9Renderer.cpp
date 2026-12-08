@@ -3358,6 +3358,23 @@ bool NiDX9Renderer::PrecacheShader(NiRenderObject* pkRenderObject)
     EE_ASSERT(pkRenderObject != NULL);
     EE_ASSERT(NiIsKindOf(NiMesh, pkRenderObject));
 
+    // Fast path (called for every visible mesh, every frame, by the sort
+    // processors): the shader and vertex declaration are already cached and
+    // nothing asks for a re-validation, so GetCurrentShader() would only
+    // return the cached shader. Skip the call chain and the smart pointers.
+    const NiMaterialInstance* pkMatInst =
+        pkRenderObject->GetActiveMaterialInstance();
+    if (pkMatInst && pkMatInst->GetMaterial() && pkMatInst->GetCachedShader() &&
+        !pkMatInst->IsMaterialUpdatePending(
+            pkRenderObject->GetMaterialNeedsUpdateDefault()))
+    {
+        const NiDX9MeshMaterialBinding* pkBinding =
+            (const NiDX9MeshMaterialBinding*)
+            pkMatInst->GetVertexDeclarationCache();
+        if (pkBinding && pkBinding->GetD3DDeclaration())
+            return true;
+    }
+
     NiMesh* pkMesh = (NiMesh*)pkRenderObject;
 
     NiDX9MeshMaterialBindingPtr spDecl;

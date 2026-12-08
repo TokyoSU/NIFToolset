@@ -903,6 +903,11 @@ protected:
     /// unknown.
     bool m_bInputDataIsFromStreamOut;
 
+    /// Set by OnVisible (any view), cleared by the selective update passes.
+    /// Property controllers only change how a mesh looks, never its bound, so
+    /// they are skipped while the mesh is not drawn.
+    bool m_bVisibleSinceUpdate;
+
     static bool ms_bPreload;
     static bool ms_bDestroyAppData;
 };

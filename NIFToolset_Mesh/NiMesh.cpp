@@ -143,7 +143,8 @@ NiMesh::NiMesh() :
     m_eMeshPrimitiveType(NiPrimitiveType::PRIMITIVE_TRIANGLES),
     m_uiFirstSubmeshPrimitiveCount(0xFFFFFFFF),
     m_uiSubmeshCount(1),
-    m_bInputDataIsFromStreamOut(false)
+    m_bInputDataIsFromStreamOut(false),
+    m_bVisibleSinceUpdate(true)
 {
     m_kBound.SetCenter(0.0f, 0.0f, 0.0f);
     m_kBound.SetRadius(0.0f);
@@ -209,14 +210,20 @@ void NiMesh::UpdateSelectedDownwardPass(NiUpdateProcess& kUpdate)
 
     NIMETRICS_MAIN_INCREMENTUPDATES();
 
-    UpdateObjectControllers(kUpdate.GetTime(),
-        GetSelectiveUpdatePropertyControllers());
+    // Property controllers (alpha, UV scroll, material colors...) only change
+    // how the mesh looks, not its bound: skip them while no view draws it. The
+    // first frame it becomes visible again uses the previous values.
+    const bool bUpdateProperties =
+        GetSelectiveUpdatePropertyControllers() && m_bVisibleSinceUpdate;
+    m_bVisibleSinceUpdate = false;
+
+    UpdateObjectControllers(kUpdate.GetTime(), bUpdateProperties);
 
     // Scene-level selective updates intentionally avoid a full
     // UpdateProperties() traversal every frame. Preserve the legacy material
     // invalidation behavior for meshes whose local properties are animated so
     // shader/material caches still refresh when a property controller ticks.
-    if (GetSelectiveUpdatePropertyControllers())
+    if (bUpdateProperties)
     {
         // Only controllers that can change the shader choice force a material
         // re-validation (GenerateDescriptor + IsShaderCurrent every frame otherwise).
@@ -245,14 +252,20 @@ void NiMesh::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
 
     NIMETRICS_MAIN_INCREMENTUPDATES();
 
-    UpdateObjectControllers(kUpdate.GetTime(),
-        GetSelectiveUpdatePropertyControllers());
+    // Property controllers (alpha, UV scroll, material colors...) only change
+    // how the mesh looks, not its bound: skip them while no view draws it. The
+    // first frame it becomes visible again uses the previous values.
+    const bool bUpdateProperties =
+        GetSelectiveUpdatePropertyControllers() && m_bVisibleSinceUpdate;
+    m_bVisibleSinceUpdate = false;
+
+    UpdateObjectControllers(kUpdate.GetTime(), bUpdateProperties);
 
     // Scene-level selective updates intentionally avoid a full
     // UpdateProperties() traversal every frame. Preserve the legacy material
     // invalidation behavior for meshes whose local properties are animated so
     // shader/material caches still refresh when a property controller ticks.
-    if (GetSelectiveUpdatePropertyControllers())
+    if (bUpdateProperties)
     {
         // Only controllers that can change the shader choice force a material
         // re-validation (GenerateDescriptor + IsShaderCurrent every frame otherwise).
@@ -273,6 +286,8 @@ void NiMesh::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
 //--------------------------------------------------------------------------------------------------
 void NiMesh::OnVisible(NiCullingProcess& kCuller)
 {
+    m_bVisibleSinceUpdate = true;
+
     // Issue a prefetch to avoid cache miss latency in CompleteModifiers.
     NiPrefetch128(&m_uiNumModifiers);
 

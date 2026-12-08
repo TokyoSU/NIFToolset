@@ -161,9 +161,32 @@ inline bool QuickReject(NiMesh& kFirst, NiRenderObject& kNext)
     if (kNext.GetRTTI() != &NiMesh::ms_RTTI)
         return true;
     NiMesh& kNextMesh = static_cast<NiMesh&>(kNext);
-    return kNextMesh.GetActiveMaterial() != kFirst.GetActiveMaterial() ||
+    if (kNextMesh.GetActiveMaterial() != kFirst.GetActiveMaterial() ||
         kNextMesh.GetStreamRefCount() != kFirst.GetStreamRefCount() ||
-        kNextMesh.GetPrimitiveType() != kFirst.GetPrimitiveType();
+        kNextMesh.GetPrimitiveType() != kFirst.GetPrimitiveType())
+        return true;
+
+    // Neighbours of one shader bucket share the material, so the usual difference is the
+    // geometry: compare the first stream (pointer, then cached identity) before the full
+    // candidate checks. Same rule as HasMatchingGeometry, so nothing it accepts is lost.
+    if (!kFirst.GetStreamRefCount())
+        return false;
+    const NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(0);
+    const NiDataStreamRef* pkNextRef = kNextMesh.GetStreamRefAt(0);
+    if (pkFirstRef == pkNextRef)
+        return false;
+    NiDataStream* pkFirstStream = pkFirstRef ? pkFirstRef->GetDataStream() : NULL;
+    NiDataStream* pkNextStream = pkNextRef ? pkNextRef->GetDataStream() : NULL;
+    if (pkFirstStream == pkNextStream)
+        return false;
+    if (!pkFirstStream || !pkNextStream ||
+        pkFirstStream->GetRTTI() != &NiDX9DataStream::ms_RTTI ||
+        pkNextStream->GetRTTI() != &NiDX9DataStream::ms_RTTI)
+        return true;
+    const void* pvIdentity =
+        static_cast<NiDX9DataStream*>(pkFirstStream)->GetStaticGeometryIdentity();
+    return !pvIdentity ||
+        pvIdentity != static_cast<NiDX9DataStream*>(pkNextStream)->GetStaticGeometryIdentity();
 }
 
 // The proxy builds its own shader constant binding cache.
@@ -470,6 +493,16 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
 
         NiUInt32 GetRunLength(NiUInt32 uiIndex)
         {
+            // Pointer-only rejection against the next object before the full candidate
+            // checks: most neighbours differ by material, so most objects never pay for
+            // GetInstanceCandidate.
+            if (m_uiObjectCount - uiIndex < 2)
+                return 1;
+            NiRenderObject& kFirstObject = GetObject(uiIndex);
+            if (kFirstObject.GetRTTI() != &NiMesh::ms_RTTI ||
+                QuickReject(static_cast<NiMesh&>(kFirstObject), GetObject(uiIndex + 1)))
+                return 1;
+
             NiMesh* pkFirstMesh = GetCandidate(uiIndex);
             NiUInt32 uiRunLength = 1;
             while (pkFirstMesh && uiRunLength < MAX_INSTANCES && uiRunLength < m_uiObjectCount - uiIndex)
