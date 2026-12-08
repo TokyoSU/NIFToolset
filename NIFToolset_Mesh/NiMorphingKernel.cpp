@@ -114,8 +114,12 @@ public:
             size_t stTSourceSize = sizeof(TSource);
             if (stTSourceSize == sizeof(float))
             {
+                // Use the real stream stride: when normals are interleaved
+                // with other elements (UV, color...), a stride of
+                // sizeof(NiPoint3) normalized the neighbouring data as if it
+                // were normals, which corrupted the texture coordinates.
                 NiPoint3::UnitizeVectors((NiPoint3*)pkOutSource,
-                    uiSourceCount, sizeof(NiPoint3));
+                    uiSourceCount, uiSourceStride);
             }
             else
             {

@@ -715,7 +715,10 @@ bool NiMorphMeshModifier::SubmitTasks(NiMesh* pkMesh,
         NiUInt16 maxIndex = uiActiveCount;
         for (NiUInt16 uj = uiActiveCount; uj < m_uiNumTargets; ++uj)
         {
-            if (kWeightsIter[uj] > maxSoFar)
+            // Compare the weight of the target at sorted slot uj (the old code
+            // compared kWeightsIter[uj], the weight of an unrelated target,
+            // so the active set and its weights jumped around between frames).
+            if (kWeightsIter[m_puiSortIndexes[uj]] > maxSoFar)
             {
                 maxIndex = uj;
                 maxSoFar = kWeightsIter[m_puiSortIndexes[uj]];
