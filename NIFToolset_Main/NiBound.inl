@@ -80,8 +80,7 @@ inline int NiBound::WhichSide(const NiPlane& kPlane) const
 inline void NiBound::Update(const NiBound& bound, const NiTransform& xform)
 {
     // rigid motion does not change the bounding sphere radius
-    m_kCenter = xform.m_fScale * (xform.m_Rotate * bound.m_kCenter) +
-        xform.m_Translate;
+    xform.TransformPoint(bound.m_kCenter, m_kCenter);
     m_fRadius = xform.m_fScale * bound.m_fRadius;
 }
 

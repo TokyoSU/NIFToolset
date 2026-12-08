@@ -31,6 +31,13 @@ public:
     NiTransform operator*(const NiTransform &xform) const;
     void Invert(NiTransform& kDest) const;
     inline NiPoint3 operator*(const NiPoint3 &kPoint) const;
+
+    // kOut = m_fScale * (m_Rotate * kIn) + m_Translate, written component by
+    // component. Same result as operator*, but without the efd::Point3
+    // temporaries and the NiPoint3(const efd::Point3&) conversions that the
+    // operator chain creates (one out-of-line call each in Debug).
+    // kIn and kOut may be the same object.
+    inline void TransformPoint(const NiPoint3& kIn, NiPoint3& kOut) const;
     static void Interpolate(
         float fAmount,
         const NiTransform& kStart,

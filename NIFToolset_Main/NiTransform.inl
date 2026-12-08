@@ -18,7 +18,7 @@ inline NiTransform NiTransform::operator*(const NiTransform &xform) const
 
     res.m_fScale = m_fScale * xform.m_fScale;
     res.m_Rotate = m_Rotate * xform.m_Rotate;
-    res.m_Translate = m_Translate + m_fScale * (m_Rotate * xform.m_Translate);
+    TransformPoint(xform.m_Translate, res.m_Translate);
 
     return res;
 }
@@ -26,5 +26,20 @@ inline NiTransform NiTransform::operator*(const NiTransform &xform) const
 //--------------------------------------------------------------------------------------------------
 inline NiPoint3 NiTransform::operator*(const NiPoint3 &kPoint) const
 {
-    return (((m_Rotate * kPoint) * m_fScale) + m_Translate);
+    const float (*m)[3] = m_Rotate.m_pEntry;
+    const float x = kPoint.x, y = kPoint.y, z = kPoint.z;
+    return NiPoint3(
+        (m[0][0] * x + m[0][1] * y + m[0][2] * z) * m_fScale + m_Translate.x,
+        (m[1][0] * x + m[1][1] * y + m[1][2] * z) * m_fScale + m_Translate.y,
+        (m[2][0] * x + m[2][1] * y + m[2][2] * z) * m_fScale + m_Translate.z);
+}
+
+//--------------------------------------------------------------------------------------------------
+inline void NiTransform::TransformPoint(const NiPoint3& kIn, NiPoint3& kOut) const
+{
+    const float (*m)[3] = m_Rotate.m_pEntry;
+    const float x = kIn.x, y = kIn.y, z = kIn.z;
+    kOut.x = (m[0][0] * x + m[0][1] * y + m[0][2] * z) * m_fScale + m_Translate.x;
+    kOut.y = (m[1][0] * x + m[1][1] * y + m[1][2] * z) * m_fScale + m_Translate.y;
+    kOut.z = (m[2][0] * x + m[2][1] * y + m[2][2] * z) * m_fScale + m_Translate.z;
 }

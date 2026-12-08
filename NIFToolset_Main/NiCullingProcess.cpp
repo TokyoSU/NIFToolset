@@ -140,46 +140,53 @@ void NiCullingProcess::Process(const NiCamera* pkCamera,
 //--------------------------------------------------------------------------------------------------
 void NiCullingProcess::Process(NiAVObject* pkObject)
 {
-    if (!m_kPlanes.IsAnyPlaneActive())
+    // Hot path: called for every non app-culled object of the scene graph,
+    // every frame. Same result as the stock Gamebryo loop, but the bound and
+    // the planes are read once into locals and the plane test is written
+    // inline, so a Debug build does not pay ~8 out-of-line accessor calls
+    // (IsPlaneActive, GetWorldBound, WhichSide, Distance, operator*...) per
+    // plane and per object.
+    const unsigned int uiSaveActive = m_kPlanes.GetActivePlaneState();
+    if (uiSaveActive == 0)
     {
         pkObject->OnVisible(*this);
+        return;
     }
-    else
+
+    const NiBound& kBound = pkObject->GetWorldBound();
+    const NiPoint3& kCenter = kBound.GetCenter();
+    const float fCx = kCenter.x;
+    const float fCy = kCenter.y;
+    const float fCz = kCenter.z;
+    const float fRadius = kBound.GetRadius();
+
+    const NiPlane* pkPlanes = &m_kPlanes.GetPlane(0);
+    unsigned int uiActive = uiSaveActive;
+
+    for (unsigned int i = 0; i < NiFrustumPlanes::MAX_PLANES; i++)
     {
-        // Determine if the object is not visible by comparing its world
-        // bound to each culling plane.
-        unsigned int uiSaveActive = m_kPlanes.GetActivePlaneState();
+        const unsigned int uiBit = 1u << i;
+        if ((uiActive & uiBit) == 0)
+            continue;
 
-        unsigned int i;
-        for (i = 0; i < NiFrustumPlanes::MAX_PLANES; i++)
-        {
-            if (m_kPlanes.IsPlaneActive(i))
-            {
-                int iSide = pkObject->GetWorldBound().WhichSide(
-                    m_kPlanes.GetPlane(i));
+        const NiPlane& kPlane = pkPlanes[i];
+        const NiPoint3& kNormal = kPlane.GetNormal();
+        const float fDistance = kNormal.x * fCx + kNormal.y * fCy +
+            kNormal.z * fCz - kPlane.GetConstant();
 
-                if (iSide == NiPlane::NEGATIVE_SIDE)
-                {
-                    // The object is not visible since it is on the negative
-                    // side of the plane.
-                    break;
-                }
+        // Fully on the negative side of a plane: not visible. Nothing was
+        // written to m_kPlanes yet, so there is no state to restore.
+        if (fDistance <= -fRadius)
+            return;
 
-                if (iSide == NiPlane::POSITIVE_SIDE)
-                {
-                    // The object is fully on the positive side of the plane,
-                    // so there is no need to compare child objects to this
-                    // plane.
-                    m_kPlanes.DisablePlane(i);
-                }
-            }
-        }
-
-        if (i == NiFrustumPlanes::MAX_PLANES)
-            pkObject->OnVisible(*this);
-
-        m_kPlanes.SetActivePlaneState(uiSaveActive);
+        // Fully on the positive side: children do not need this plane.
+        if (fDistance >= fRadius)
+            uiActive &= ~uiBit;
     }
+
+    m_kPlanes.SetActivePlaneState(uiActive);
+    pkObject->OnVisible(*this);
+    m_kPlanes.SetActivePlaneState(uiSaveActive);
 }
 
 //--------------------------------------------------------------------------------------------------
