@@ -43,7 +43,7 @@ inline void NiStencilProperty::SetStencilOn(bool bOn)
 //--------------------------------------------------------------------------------------------------
 inline bool NiStencilProperty::GetStencilOn() const
 {
-    return GetBit(ENABLE_MASK);
+    return ((m_uFlags & ENABLE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ inline void NiStencilProperty::SetStencilFunction(TestFunc eFunc)
 inline NiStencilProperty::TestFunc
     NiStencilProperty::GetStencilFunction() const
 {
-    return (TestFunc)GetField(TESTFUNC_MASK, TESTFUNC_POS);
+    return (TestFunc)((m_uFlags & TESTFUNC_MASK) >> TESTFUNC_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -106,7 +106,7 @@ inline void NiStencilProperty::SetStencilPassAction(Action eAct)
 inline NiStencilProperty::Action
     NiStencilProperty::GetStencilPassAction() const
 {
-    return (Action)GetField(PASSACTION_MASK, PASSACTION_POS);
+    return (Action)((m_uFlags & PASSACTION_MASK) >> PASSACTION_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -119,7 +119,7 @@ inline void NiStencilProperty::SetStencilPassZFailAction(Action eAct)
 inline NiStencilProperty::Action
     NiStencilProperty::GetStencilPassZFailAction() const
 {
-    return (Action)GetField(ZFAILACTION_MASK, ZFAILACTION_POS);
+    return (Action)((m_uFlags & ZFAILACTION_MASK) >> ZFAILACTION_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ inline void NiStencilProperty::SetStencilFailAction(Action eAct)
 inline NiStencilProperty::Action
     NiStencilProperty::GetStencilFailAction() const
 {
-    return (Action)GetField(FAILACTION_MASK, FAILACTION_POS);
+    return (Action)((m_uFlags & FAILACTION_MASK) >> FAILACTION_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ inline void NiStencilProperty::SetDrawMode(DrawMode eDraw)
 //--------------------------------------------------------------------------------------------------
 inline NiStencilProperty::DrawMode NiStencilProperty::GetDrawMode() const
 {
-    return (DrawMode)GetField(DRAWMODE_MASK, DRAWMODE_POS);
+    return (DrawMode)((m_uFlags & DRAWMODE_MASK) >> DRAWMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------

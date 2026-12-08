@@ -33,7 +33,7 @@ inline void NiAlphaProperty::SetAlphaBlending(bool bAlpha)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAlphaProperty::GetAlphaBlending() const
 {
-    return GetBit(ALPHA_BLEND_MASK);
+    return ((m_uFlags & ALPHA_BLEND_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -47,7 +47,7 @@ inline NiAlphaProperty::AlphaFunction
 NiAlphaProperty::GetSrcBlendMode() const
 {
     return (NiAlphaProperty::AlphaFunction)
-        GetField(SRC_BLEND_MASK, SRC_BLEND_POS);
+        ((m_uFlags & SRC_BLEND_MASK) >> SRC_BLEND_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -61,7 +61,7 @@ inline NiAlphaProperty::AlphaFunction NiAlphaProperty::GetDestBlendMode()
     const
 {
     return (NiAlphaProperty::AlphaFunction)
-        GetField(DEST_BLEND_MASK, DEST_BLEND_POS);
+        ((m_uFlags & DEST_BLEND_MASK) >> DEST_BLEND_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -73,7 +73,7 @@ inline void NiAlphaProperty::SetAlphaTesting(bool bAlpha)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAlphaProperty::GetAlphaTesting() const
 {
-    return GetBit(TEST_ENABLE_MASK);
+    return ((m_uFlags & TEST_ENABLE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -86,7 +86,7 @@ inline void NiAlphaProperty::SetTestMode(TestFunction eTestFunc)
 inline NiAlphaProperty::TestFunction NiAlphaProperty::GetTestMode() const
 {
     return (NiAlphaProperty::TestFunction)
-        GetField(TEST_FUNC_MASK, TEST_FUNC_POS);
+        ((m_uFlags & TEST_FUNC_MASK) >> TEST_FUNC_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ inline void NiAlphaProperty::SetNoSorter(bool bNoSort)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAlphaProperty::GetNoSorter() const
 {
-    return GetBit(ALPHA_NOSORTER_MASK);
+    return ((m_uFlags & ALPHA_NOSORTER_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

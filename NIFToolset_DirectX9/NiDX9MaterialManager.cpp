@@ -88,6 +88,7 @@ NiDX9MaterialManager::~NiDX9MaterialManager()
 void NiDX9MaterialManager::Initialize()
 {
     m_pkCurrentMaterial = NULL;
+    m_bHasLastSentMaterial = false;
 
     SetCurrentMaterial(*NiMaterialProperty::GetDefault());
 
@@ -136,7 +137,14 @@ void NiDX9MaterialManager::UpdateToDevice(LPDIRECT3DDEVICE9 pkD3DDevice9)
 
         m_bChanged = false;
 
-        pkD3DDevice9->SetMaterial(m_pkCurrentMaterial->GetD3DMaterial());
+        const D3DMATERIAL9* pkMat = m_pkCurrentMaterial->GetD3DMaterial();
+        if (!m_bHasLastSentMaterial ||
+            memcmp(pkMat, &m_kLastSentMaterial, sizeof(D3DMATERIAL9)) != 0)
+        {
+            pkD3DDevice9->SetMaterial(pkMat);
+            m_kLastSentMaterial = *pkMat;
+            m_bHasLastSentMaterial = true;
+        }
     }
 }
 

@@ -131,6 +131,12 @@ protected:
         NiShaderConstantMapEntry* pkEntry, unsigned int uiInternal);
     NiD3DError SetDefinedConstantOther(const NiRenderCallContext& kRCC,
         NiD3DShaderProgram* pkShaderProgram, NiShaderConstantMapEntry* pkEntry);
+    NiD3DError SetDefinedTexTransformConstant(const NiRenderCallContext& kRCC,
+        NiD3DShaderProgram* pkShaderProgram, NiShaderConstantMapEntry* pkEntry);
+    NiD3DError SetDefinedMaterialSceneConstant(const NiRenderCallContext& kRCC,
+        NiD3DShaderProgram* pkShaderProgram, NiShaderConstantMapEntry* pkEntry);
+    NiD3DError SetDefinedConstantRare(const NiRenderCallContext& kRCC,
+        NiD3DShaderProgram* pkShaderProgram, NiShaderConstantMapEntry* pkEntry);
     virtual NiD3DError SetConstantConstant(
         const NiRenderCallContext& kRCC,
         NiD3DShaderProgram* pkShaderProgram,

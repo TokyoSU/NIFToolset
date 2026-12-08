@@ -33,7 +33,7 @@ inline NiVertexColorProperty::SourceVertexMode
     NiVertexColorProperty::GetSourceMode() const
 {
     return (SourceVertexMode)
-        GetField(SOURCEVERTEXMODE_MASK, SOURCEVERTEXMODE_POS);
+        ((m_uFlags & SOURCEVERTEXMODE_MASK) >> SOURCEVERTEXMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ inline NiVertexColorProperty::LightingMode
     NiVertexColorProperty::GetLightingMode() const
 {
     return (LightingMode)
-        GetField(LIGHTINGMODE_MASK, LIGHTINGMODE_POS);
+        ((m_uFlags & LIGHTINGMODE_MASK) >> LIGHTINGMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------

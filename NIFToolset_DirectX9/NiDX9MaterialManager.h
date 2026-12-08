@@ -58,6 +58,12 @@ protected:
 
     MaterialEntry* m_pkCurrentMaterial;
     bool m_bChanged;
+
+    // Last material actually sent to the device. Every mesh clone owns its
+    // own NiMaterialProperty, so the current entry changes on almost every
+    // draw even when the values are identical: compare the values instead.
+    D3DMATERIAL9 m_kLastSentMaterial;
+    bool m_bHasLastSentMaterial = false;
 };
 
 #endif  //#ifndef NIDX9MATERIALMANAGER_H

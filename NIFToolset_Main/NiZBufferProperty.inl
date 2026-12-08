@@ -31,7 +31,7 @@ inline void NiZBufferProperty::SetZBufferTest(bool bZBufferTest)
 //--------------------------------------------------------------------------------------------------
 inline bool NiZBufferProperty::GetZBufferTest() const
 {
-    return GetBit(ZBUFFERTEST_MASK);
+    return ((m_uFlags & ZBUFFERTEST_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -43,7 +43,7 @@ inline void NiZBufferProperty::SetZBufferWrite(bool bZBufferWrite)
 //--------------------------------------------------------------------------------------------------
 inline bool NiZBufferProperty::GetZBufferWrite() const
 {
-    return GetBit(ZBUFFERWRITE_MASK);
+    return ((m_uFlags & ZBUFFERWRITE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ inline void NiZBufferProperty::SetTestFunction(TestFunction eTest)
 inline NiZBufferProperty::TestFunction NiZBufferProperty::GetTestFunction()
     const
 {
-    return (TestFunction)GetField(TESTFUNCTION_MASK, TESTFUNCTION_POS);
+    return (TestFunction)((m_uFlags & TESTFUNCTION_MASK) >> TESTFUNCTION_POS);
 }
 
 //--------------------------------------------------------------------------------------------------

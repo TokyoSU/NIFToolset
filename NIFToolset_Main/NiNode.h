@@ -29,6 +29,13 @@ class NIMAIN_ENTRY NiNode : public NiAVObject
     NiDeclareViewerStrings;
 
 public:
+    // When true (default), UpdateRigidDownwardPass does not update the
+    // children of a rigid node that did not pass culling last frame: its
+    // world bound only depends on its own transform and m_kBound. The
+    // children catch up on the first update after they become visible (one
+    // frame late). Set to false to restore the original behavior.
+    static bool ms_bSkipInvisibleRigidChildren;
+
     // construction and destruction
     NiNode(unsigned int uiNumChildren = 0);
     virtual ~NiNode();

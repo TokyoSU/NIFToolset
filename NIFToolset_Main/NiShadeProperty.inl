@@ -29,7 +29,7 @@ inline void NiShadeProperty::SetSmooth(bool bSmooth)
 //--------------------------------------------------------------------------------------------------
 inline bool NiShadeProperty::GetSmooth() const
 {
-    return GetBit(SMOOTH_MASK);
+    return ((m_uFlags & SMOOTH_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -107,6 +107,11 @@ public:
     // application-specified culling
     inline void SetAppCulled(bool bAppCulled);
     inline bool GetAppCulled() const;
+
+    // Set by NiCullingProcess each time the object passes culling (any
+    // camera). NiNode::UpdateRigidDownwardPass reads and clears it to skip
+    // the children of rigid subtrees that were not visible last frame.
+    inline void MarkCulledVisible();
     // name search
     virtual NiAVObject* GetObjectByName(const NiFixedString& kName);
     // type search
@@ -195,6 +200,10 @@ protected:
     // construction(abstract base class)
     NiAVObject();
 
+    // Returns true if the object passed culling since the last call, and
+    // clears the flag.
+    inline bool ConsumeCulledVisible();
+
     // Declared here as there is already a flag vector available.  However,
     // only subclasses actually make access to this public
     inline void SetSortObject(bool bSort);
@@ -241,7 +250,10 @@ protected:
         SELECTIVE_XFORMS_OVERRIDE_MASK  = 0x0080,
 
         // Is the object a leaf or a node.
-        IS_NODE                         = 0x0100
+        IS_NODE                         = 0x0100,
+
+        // Passed culling since the last rigid update (MarkCulledVisible).
+        VISIBLE_LAST_CULL_MASK          = 0x0200
     };
 
     // bound

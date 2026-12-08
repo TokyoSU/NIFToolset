@@ -35,7 +35,7 @@ inline void NiTexturingProperty::Map::SetTexture(NiTexture* pkTexture)
 inline NiTexturingProperty::ClampMode
     NiTexturingProperty::Map::GetClampMode() const
 {
-    return (ClampMode)GetField(CLAMPMODE_MASK, CLAMPMODE_POS);
+    return (ClampMode)((m_uFlags & CLAMPMODE_MASK) >> CLAMPMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ inline void NiTexturingProperty::Map::SetClampMode(
 inline NiTexturingProperty::FilterMode
     NiTexturingProperty::Map::GetFilterMode() const
 {
-    return (FilterMode)GetField(FILTERMODE_MASK, FILTERMODE_POS);
+    return (FilterMode)((m_uFlags & FILTERMODE_MASK) >> FILTERMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -75,7 +75,7 @@ inline void NiTexturingProperty::Map::SetMaxAnisotropy(
 //--------------------------------------------------------------------------------------------------
 inline unsigned int NiTexturingProperty::Map::GetTextureIndex() const
 {
-    return GetField(TEXCOORD_MASK, TEXCOORD_POS);
+    return ((m_uFlags & TEXCOORD_MASK) >> TEXCOORD_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -549,7 +549,7 @@ inline unsigned int NiTexturingProperty::GetDecalArrayCount() const
 //--------------------------------------------------------------------------------------------------
 inline unsigned int NiTexturingProperty::GetDecalMapCount() const
 {
-    return GetField(DECALCOUNT_MASK, DECALCOUNT_POS);
+    return ((m_uFlags & DECALCOUNT_MASK) >> DECALCOUNT_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -594,7 +594,7 @@ inline unsigned int NiTexturingProperty::GetShaderMapCount() const
 inline NiTexturingProperty::ApplyMode NiTexturingProperty::GetApplyMode()
     const
 {
-    return (ApplyMode)GetField(APPLYMODE_MASK, APPLYMODE_POS);
+    return (ApplyMode)((m_uFlags & APPLYMODE_MASK) >> APPLYMODE_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -611,7 +611,7 @@ inline void NiTexturingProperty::SetApplyMode(
 //--------------------------------------------------------------------------------------------------
 inline bool NiTexturingProperty::IsMultiTexture() const
 {
-    return GetBit(MULTITEXTURE_MASK);
+    return ((m_uFlags & MULTITEXTURE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -149,6 +149,7 @@ void NiCullingProcess::Process(NiAVObject* pkObject)
     const unsigned int uiSaveActive = m_kPlanes.GetActivePlaneState();
     if (uiSaveActive == 0)
     {
+        pkObject->MarkCulledVisible();
         pkObject->OnVisible(*this);
         return;
     }
@@ -185,6 +186,7 @@ void NiCullingProcess::Process(NiAVObject* pkObject)
     }
 
     m_kPlanes.SetActivePlaneState(uiActive);
+    pkObject->MarkCulledVisible();
     pkObject->OnVisible(*this);
     m_kPlanes.SetActivePlaneState(uiSaveActive);
 }

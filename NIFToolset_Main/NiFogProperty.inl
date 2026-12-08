@@ -32,7 +32,7 @@ inline void NiFogProperty::SetFog(bool bFog)
 //--------------------------------------------------------------------------------------------------
 inline bool NiFogProperty::GetFog() const
 {
-    return GetBit(FOG_MASK);
+    return ((m_uFlags & FOG_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -44,7 +44,7 @@ inline void NiFogProperty::SetFogFunction(FogFunction eFunc)
 //--------------------------------------------------------------------------------------------------
 inline NiFogProperty::FogFunction NiFogProperty::GetFogFunction() const
 {
-    return (FogFunction)GetField(FOG_FUNC_MASK, FOG_FUNC_POS);
+    return (FogFunction)((m_uFlags & FOG_FUNC_MASK) >> FOG_FUNC_POS);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -74,7 +74,7 @@ inline float NiFogProperty::GetDepth() const
 //--------------------------------------------------------------------------------------------------
 inline bool NiFogProperty::IsEqualFast(const NiFogProperty& kProp) const
 {
-    return &kProp == this || (!kProp.GetFog() && !GetBit(FOG_MASK));
+    return &kProp == this || (!kProp.GetFog() && !((m_uFlags & FOG_MASK) != 0));
 }
 
 //--------------------------------------------------------------------------------------------------

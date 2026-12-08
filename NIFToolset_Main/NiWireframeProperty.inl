@@ -29,7 +29,7 @@ inline void NiWireframeProperty::SetWireframe(bool bWireframe)
 //--------------------------------------------------------------------------------------------------
 inline bool NiWireframeProperty::GetWireframe() const
 {
-    return GetBit(WIREFRAME_MASK);
+    return ((m_uFlags & WIREFRAME_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

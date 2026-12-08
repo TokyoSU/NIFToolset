@@ -338,6 +338,20 @@ inline void NiAVObject::UpdateObjectControllers(float fTime, bool bProperties)
 }
 
 //--------------------------------------------------------------------------------------------------
+inline void NiAVObject::MarkCulledVisible()
+{
+    m_uFlags |= VISIBLE_LAST_CULL_MASK;
+}
+
+//--------------------------------------------------------------------------------------------------
+inline bool NiAVObject::ConsumeCulledVisible()
+{
+    const bool bVisible = (m_uFlags & VISIBLE_LAST_CULL_MASK) != 0;
+    m_uFlags &= ~VISIBLE_LAST_CULL_MASK;
+    return bVisible;
+}
+
+//--------------------------------------------------------------------------------------------------
 inline void NiAVObject::DoSelectedUpdate(NiUpdateProcess& kUpdate)
 {
     if (GetSelectiveUpdate())

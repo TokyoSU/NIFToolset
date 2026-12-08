@@ -29,7 +29,7 @@ inline void NiSpecularProperty::SetSpecular(bool bSpec)
 //--------------------------------------------------------------------------------------------------
 inline bool NiSpecularProperty::GetSpecular() const
 {
-    return GetBit(SPEC_MASK);
+    return ((m_uFlags & SPEC_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

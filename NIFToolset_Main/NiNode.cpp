@@ -189,6 +189,9 @@ bool NiNode::SameTopology(NiAVObject* pkObj0, NiAVObject* pkObj1)
 }
 
 //--------------------------------------------------------------------------------------------------
+bool NiNode::ms_bSkipInvisibleRigidChildren = true;
+
+//--------------------------------------------------------------------------------------------------
 void NiNode::UpdateDownwardPass(NiUpdateProcess& kUpdate)
 {
     NIMETRICS_MAIN_INCREMENTUPDATES();
@@ -293,6 +296,12 @@ void NiNode::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
         UpdateWorldData();
         m_kWorldBound.Update(m_kBound, m_kWorld);
     }
+
+    // Rigid: the world bound above does not depend on the children. If this
+    // node was not visible last frame, nothing below it was rendered, so
+    // their controllers and world transforms can wait.
+    if (!ConsumeCulledVisible() && ms_bSkipInvisibleRigidChildren)
+        return;
 
     for (unsigned int i = 0; i < m_kChildren.GetSize(); i++)
     {

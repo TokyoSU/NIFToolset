@@ -1538,75 +1538,94 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     NiD3DShaderProgram* pkShaderProgram,
     NiShaderConstantMapEntry* pkEntry)
 {
+    // Only dispatches. In Debug, the prologue of a function fills its whole
+    // stack frame (/RTC), and the original switch had locals for ~90 cases.
+    // Each group below has its own, much smaller frame.
+    switch (pkEntry->GetInternal())
+    {
+    case SCM_DEF_TEXTRANSFORMBASE:
+    case SCM_DEF_INVTEXTRANSFORMBASE:
+    case SCM_DEF_TEXTRANSFORMBASE_T:
+    case SCM_DEF_INVTEXTRANSFORMBASE_T:
+    case SCM_DEF_TEXTRANSFORMDARK:
+    case SCM_DEF_INVTEXTRANSFORMDARK:
+    case SCM_DEF_TEXTRANSFORMDARK_T:
+    case SCM_DEF_INVTEXTRANSFORMDARK_T:
+    case SCM_DEF_TEXTRANSFORMDETAIL:
+    case SCM_DEF_INVTEXTRANSFORMDETAIL:
+    case SCM_DEF_TEXTRANSFORMDETAIL_T:
+    case SCM_DEF_INVTEXTRANSFORMDETAIL_T:
+    case SCM_DEF_TEXTRANSFORMGLOSS:
+    case SCM_DEF_INVTEXTRANSFORMGLOSS:
+    case SCM_DEF_TEXTRANSFORMGLOSS_T:
+    case SCM_DEF_INVTEXTRANSFORMGLOSS_T:
+    case SCM_DEF_TEXTRANSFORMGLOW:
+    case SCM_DEF_INVTEXTRANSFORMGLOW:
+    case SCM_DEF_TEXTRANSFORMGLOW_T:
+    case SCM_DEF_INVTEXTRANSFORMGLOW_T:
+    case SCM_DEF_TEXTRANSFORMBUMP:
+    case SCM_DEF_INVTEXTRANSFORMBUMP:
+    case SCM_DEF_TEXTRANSFORMBUMP_T:
+    case SCM_DEF_INVTEXTRANSFORMBUMP_T:
+    case SCM_DEF_TEXTRANSFORMNORMAL:
+    case SCM_DEF_INVTEXTRANSFORMNORMAL:
+    case SCM_DEF_TEXTRANSFORMNORMAL_T:
+    case SCM_DEF_INVTEXTRANSFORMNORMAL_T:
+    case SCM_DEF_TEXTRANSFORMPARALLAX:
+    case SCM_DEF_INVTEXTRANSFORMPARALLAX:
+    case SCM_DEF_TEXTRANSFORMPARALLAX_T:
+    case SCM_DEF_INVTEXTRANSFORMPARALLAX_T:
+    case SCM_DEF_TEXTRANSFORMDECAL:
+    case SCM_DEF_INVTEXTRANSFORMDECAL:
+    case SCM_DEF_TEXTRANSFORMDECAL_T:
+    case SCM_DEF_INVTEXTRANSFORMDECAL_T:
+    case SCM_DEF_TEXTRANSFORMSHADER:
+    case SCM_DEF_INVTEXTRANSFORMSHADER:
+    case SCM_DEF_TEXTRANSFORMSHADER_T:
+    case SCM_DEF_INVTEXTRANSFORMSHADER_T:
+        return SetDefinedTexTransformConstant(kRCC, pkShaderProgram, pkEntry);
+    case SCM_DEF_MATERIAL_DIFFUSE:
+    case SCM_DEF_MATERIAL_AMBIENT:
+    case SCM_DEF_MATERIAL_SPECULAR:
+    case SCM_DEF_MATERIAL_EMISSIVE:
+    case SCM_DEF_MATERIAL_POWER:
+    case SCM_DEF_EYE_POS:
+    case SCM_DEF_EYE_DIR:
+    case SCM_DEF_CONSTS_TAYLOR_SIN:
+    case SCM_DEF_CONSTS_TAYLOR_COS:
+    case SCM_DEF_CONSTS_TIME:
+    case SCM_DEF_CONSTS_SINTIME:
+    case SCM_DEF_CONSTS_COSTIME:
+    case SCM_DEF_CONSTS_TANTIME:
+    case SCM_DEF_CONSTS_TIME_SINTIME_COSTIME_TANTIME:
+    case SCM_DEF_AMBIENTLIGHT:
+    case SCM_DEF_FOG_DENSITY:
+    case SCM_DEF_FOG_NEARFAR:
+        return SetDefinedMaterialSceneConstant(kRCC, pkShaderProgram, pkEntry);
+    default:
+        return SetDefinedConstantRare(kRCC, pkShaderProgram, pkEntry);
+    }
+}
+
+//--------------------------------------------------------------------------------------------------
+// Texture transform constants (SetDefinedConstantOther split, see there).
+NiShaderError NiD3DShaderConstantMap::SetDefinedTexTransformConstant(
+    const NiRenderCallContext& kRCC,
+    NiD3DShaderProgram* pkShaderProgram,
+    NiShaderConstantMapEntry* pkEntry)
+{
     NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
     const NiPropertyState* pkState = kRCC.m_pkState;
     const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
-
-    // Shared scratch buffers for every case below. In Debug, each block-local
-    // array gets its own stack slot checked by _RTC_CheckStackVars; sharing
-    // them keeps the frame small (only one case runs per call).
+    EE_UNUSED_ARG(pkMesh);
+    EE_UNUSED_ARG(pkState);
+    EE_UNUSED_ARG(pkEffects);
     D3DXALIGNEDMATRIX kTempMat;
-    float afTemp4[4];
 
     NiShaderError eResult = NISHADERERR_OK;
     unsigned int uiInternal = pkEntry->GetInternal();
     switch (uiInternal)
     {
-        // Transformations
-    case SCM_DEF_SKINBONE_MATRIX_3:
-        {
-            eResult = NISHADERERR_SETCONSTANTFAILED;
-
-            NiSkinningMeshModifier* pkSkin =
-                NiGetModifier(NiSkinningMeshModifier, pkMesh);
-
-            if (!pkSkin)
-                break;
-
-            // Get the per-partition bone matrix palette
-            NiDataStreamRef* pkBonePaletteStreamRef =
-                pkMesh->FindStreamRef(NiCommonSemantics::BONE_PALETTE());
-            EE_ASSERT(pkBonePaletteStreamRef != NULL);
-            if (!pkBonePaletteStreamRef)
-                break;
-
-            const NiDataStream::Region& kRegion =
-                pkBonePaletteStreamRef->GetRegionForSubmesh(kRCC.m_uiSubmesh);
-            NiUInt32 uiRegionIdx =
-                pkBonePaletteStreamRef->GetRegionIndexForSubmesh(
-                kRCC.m_uiSubmesh);
-
-            NiDataStream* pkBonePaletteStream =
-                pkBonePaletteStreamRef->GetDataStream();
-
-#if defined(NIDEBUG)
-            // The palette indicies are assumed to be 16 bit unsigned ints,
-            // packed in their own stream
-            const NiDataStreamElement& kElem =
-                pkBonePaletteStream->GetElementDescAt(0);
-            EE_ASSERT(kElem.GetFormat() == NiDataStreamElement::F_UINT16_1);
-            EE_ASSERT(pkBonePaletteStream->GetStride() == sizeof(NiUInt16));
-            EE_ASSERT(kElem.GetOffset() == 0);
-#endif
-            const NiUInt32 uiBoneCount = kRegion.GetRange();
-
-            // Get a pointer to the current region's bone palette
-            const NiUInt16* puiBonePalette =
-                (NiUInt16*)pkBonePaletteStream->LockRegion(uiRegionIdx,
-                NiDataStream::LOCK_READ);
-            EE_ASSERT(puiBonePalette);
-
-            // Set the shader constants
-            if (pkShaderProgram->SetShaderConstantArray(pkEntry,
-                pkSkin->GetBoneMatrices(), uiBoneCount, 3, puiBonePalette))
-            {
-                eResult = NISHADERERR_OK;
-            }
-
-            pkBonePaletteStream->Unlock(
-                NiDataStream::LOCK_READ);
-        }
-        break;
         // Texture transforms
     case SCM_DEF_TEXTRANSFORMBASE:
     case SCM_DEF_INVTEXTRANSFORMBASE:
@@ -2038,22 +2057,32 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 eResult = NISHADERERR_SETCONSTANTFAILED;
         }
         break;
-
-
-        // Lighting
-    case SCM_DEF_LIGHT_POS_WS:
-    case SCM_DEF_LIGHT_DIR_WS:
-    case SCM_DEF_LIGHT_POS_OS:
-    case SCM_DEF_LIGHT_DIR_OS:
-        {
-#ifdef NIDEBUG
-            char acString[256];
-            NiSprintf(acString, 256, "Constant \"%s\" is not supported.\n",
-                (const char*)pkEntry->GetKey());
-            NiOutputDebugString(acString);
-#endif
-        }
+    default:
         break;
+    }
+
+    return eResult;
+}
+
+//--------------------------------------------------------------------------------------------------
+// Material, eye, time, ambient and fog constants (SetDefinedConstantOther split).
+NiShaderError NiD3DShaderConstantMap::SetDefinedMaterialSceneConstant(
+    const NiRenderCallContext& kRCC,
+    NiD3DShaderProgram* pkShaderProgram,
+    NiShaderConstantMapEntry* pkEntry)
+{
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
+    const NiPropertyState* pkState = kRCC.m_pkState;
+    const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
+    EE_UNUSED_ARG(pkMesh);
+    EE_UNUSED_ARG(pkState);
+    EE_UNUSED_ARG(pkEffects);
+    float afTemp4[4];
+
+    NiShaderError eResult = NISHADERERR_OK;
+    unsigned int uiInternal = pkEntry->GetInternal();
+    switch (uiInternal)
+    {
         // Materials
     case SCM_DEF_MATERIAL_DIFFUSE:
         {
@@ -2331,6 +2360,105 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             {
                 eResult = NISHADERERR_SETCONSTANTFAILED;
             }
+        }
+        break;
+    default:
+        break;
+    }
+
+    return eResult;
+}
+
+//--------------------------------------------------------------------------------------------------
+// Rare cases (skinning, lights, fog color, bump, texture sizes, alpha test...).
+NiShaderError NiD3DShaderConstantMap::SetDefinedConstantRare(
+    const NiRenderCallContext& kRCC,
+    NiD3DShaderProgram* pkShaderProgram,
+    NiShaderConstantMapEntry* pkEntry)
+{
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
+    const NiPropertyState* pkState = kRCC.m_pkState;
+    const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
+    EE_UNUSED_ARG(pkEffects);
+
+    // Shared scratch buffers for every case below. In Debug, each block-local
+    // array gets its own stack slot checked by _RTC_CheckStackVars; sharing
+    // them keeps the frame small (only one case runs per call).
+    float afTemp4[4];
+
+    NiShaderError eResult = NISHADERERR_OK;
+    unsigned int uiInternal = pkEntry->GetInternal();
+    switch (uiInternal)
+    {
+        // Transformations
+    case SCM_DEF_SKINBONE_MATRIX_3:
+        {
+            eResult = NISHADERERR_SETCONSTANTFAILED;
+
+            NiSkinningMeshModifier* pkSkin =
+                NiGetModifier(NiSkinningMeshModifier, pkMesh);
+
+            if (!pkSkin)
+                break;
+
+            // Get the per-partition bone matrix palette
+            NiDataStreamRef* pkBonePaletteStreamRef =
+                pkMesh->FindStreamRef(NiCommonSemantics::BONE_PALETTE());
+            EE_ASSERT(pkBonePaletteStreamRef != NULL);
+            if (!pkBonePaletteStreamRef)
+                break;
+
+            const NiDataStream::Region& kRegion =
+                pkBonePaletteStreamRef->GetRegionForSubmesh(kRCC.m_uiSubmesh);
+            NiUInt32 uiRegionIdx =
+                pkBonePaletteStreamRef->GetRegionIndexForSubmesh(
+                kRCC.m_uiSubmesh);
+
+            NiDataStream* pkBonePaletteStream =
+                pkBonePaletteStreamRef->GetDataStream();
+
+#if defined(NIDEBUG)
+            // The palette indicies are assumed to be 16 bit unsigned ints,
+            // packed in their own stream
+            const NiDataStreamElement& kElem =
+                pkBonePaletteStream->GetElementDescAt(0);
+            EE_ASSERT(kElem.GetFormat() == NiDataStreamElement::F_UINT16_1);
+            EE_ASSERT(pkBonePaletteStream->GetStride() == sizeof(NiUInt16));
+            EE_ASSERT(kElem.GetOffset() == 0);
+#endif
+            const NiUInt32 uiBoneCount = kRegion.GetRange();
+
+            // Get a pointer to the current region's bone palette
+            const NiUInt16* puiBonePalette =
+                (NiUInt16*)pkBonePaletteStream->LockRegion(uiRegionIdx,
+                NiDataStream::LOCK_READ);
+            EE_ASSERT(puiBonePalette);
+
+            // Set the shader constants
+            if (pkShaderProgram->SetShaderConstantArray(pkEntry,
+                pkSkin->GetBoneMatrices(), uiBoneCount, 3, puiBonePalette))
+            {
+                eResult = NISHADERERR_OK;
+            }
+
+            pkBonePaletteStream->Unlock(
+                NiDataStream::LOCK_READ);
+        }
+        break;
+
+
+        // Lighting
+    case SCM_DEF_LIGHT_POS_WS:
+    case SCM_DEF_LIGHT_DIR_WS:
+    case SCM_DEF_LIGHT_POS_OS:
+    case SCM_DEF_LIGHT_DIR_OS:
+        {
+#ifdef NIDEBUG
+            char acString[256];
+            NiSprintf(acString, 256, "Constant \"%s\" is not supported.\n",
+                (const char*)pkEntry->GetKey());
+            NiOutputDebugString(acString);
+#endif
         }
         break;
     case SCM_DEF_FOG_COLOR:

@@ -29,7 +29,7 @@ inline void NiDitherProperty::SetDithering(bool bDither)
 //--------------------------------------------------------------------------------------------------
 inline bool NiDitherProperty::GetDithering() const
 {
-    return GetBit(DITHER_MASK);
+    return ((m_uFlags & DITHER_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

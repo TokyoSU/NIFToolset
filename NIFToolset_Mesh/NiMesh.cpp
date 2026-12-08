@@ -31,7 +31,6 @@
 #include <NiLog.h>
 #include <NiProperty.h>
 #include <NiTimeController.h>
-#include <atomic>
 #include <cstring>
 #include <mutex>
 
@@ -50,11 +49,14 @@ bool IsMaterialNeutralController(const NiTimeController* pkController)
         bool m_bNeutral;
     };
     static KnownRTTI s_akKnown[32];
-    static std::atomic<NiUInt32> s_uiKnownCount{0};
+    // volatile, not std::atomic: MSVC gives volatile acquire/release semantics on x86/x64
+    // (/volatile:ms, the default there), and it is a plain load in Debug, where every
+    // std::atomic load goes through non-inlined STL wrappers (_Check_load_memory_order).
+    static volatile NiUInt32 s_uiKnownCount = 0;
     static std::mutex s_kKnownMutex;
 
     const NiRTTI* pkRTTI = pkController->GetRTTI();
-    const NiUInt32 uiKnownCount = s_uiKnownCount.load(std::memory_order_acquire);
+    const NiUInt32 uiKnownCount = s_uiKnownCount;
     for (NiUInt32 ui = 0; ui < uiKnownCount; ++ui)
     {
         if (s_akKnown[ui].m_pkRTTI == pkRTTI)
@@ -66,14 +68,14 @@ bool IsMaterialNeutralController(const NiTimeController* pkController)
         std::strcmp(pcName, "NiAlphaController") == 0 ||
         std::strcmp(pcName, "NiTextureTransformController") == 0;
     // Update may run on several threads: entries are written under the lock and published by
-    // the release store, so readers only ever see complete entries. A duplicate is harmless.
+    // the volatile store (release), so readers only ever see complete entries. A duplicate is harmless.
     std::lock_guard<std::mutex> kGuard(s_kKnownMutex);
-    const NiUInt32 uiCount = s_uiKnownCount.load(std::memory_order_relaxed);
+    const NiUInt32 uiCount = s_uiKnownCount;
     if (uiCount < 32)
     {
         s_akKnown[uiCount].m_pkRTTI = pkRTTI;
         s_akKnown[uiCount].m_bNeutral = bNeutral;
-        s_uiKnownCount.store(uiCount + 1, std::memory_order_release);
+        s_uiKnownCount = uiCount + 1;
     }
     return bNeutral;
 }

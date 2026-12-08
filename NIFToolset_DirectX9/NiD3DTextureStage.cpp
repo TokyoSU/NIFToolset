@@ -190,10 +190,12 @@ void NiD3DTextureStage::SetTextureTransformFlags(unsigned int uiFlags,
 //--------------------------------------------------------------------------------------------------
 void NiD3DTextureStage::SetClampMode(NiTexturingProperty::ClampMode eClamp)
 {
+    // One lookup instead of two (each one is a call in Debug).
+    const auto& kD3DClamp = ms_pkD3DRenderer->GetD3DClampMode(eClamp);
     SetSamplerState((unsigned int)NiD3DRenderState::NISAMP_ADDRESSU,
-        ms_pkD3DRenderer->GetD3DClampMode(eClamp).m_eU);
+        kD3DClamp.m_eU);
     SetSamplerState((unsigned int)NiD3DRenderState::NISAMP_ADDRESSV,
-        ms_pkD3DRenderer->GetD3DClampMode(eClamp).m_eV);
+        kD3DClamp.m_eV);
 }
 
 //--------------------------------------------------------------------------------------------------
