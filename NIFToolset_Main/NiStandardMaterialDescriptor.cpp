@@ -506,25 +506,21 @@ bool NiStandardMaterialDescriptor::SetNBTDescriptor(
     }
 
     bNormals = pkMesh->ContainsData(kNormal);
+    bNBTs = false;
 
-    bool bTangents = false;
-    bool bBinormals = false;
     if (bNormals)
     {
-        for (unsigned int uiSemanticIndex = 0;
-            uiSemanticIndex < 8 && (!bTangents || !bBinormals);
-            uiSemanticIndex++)
-        {
-            if (pkMesh->ContainsData(kBinormal, uiSemanticIndex))
-                bBinormals = true;
+        const auto hasSemantic = [&](const NiFixedString& semantic) {
+            for (unsigned int index = 0; index < 8; ++index) {
+                if (pkMesh->ContainsData(semantic, index))
+                    return true;
+            }
+            return false;
+        };
 
-            if (pkMesh->ContainsData(kTangent, uiSemanticIndex))
-                bTangents = true;
-        }
+        bNBTs = hasSemantic(kBinormal) && hasSemantic(kTangent);
     }
-
-    bNBTs = bNormals && bBinormals && bTangents;
-
+    
     unsigned int uiNormalSlots = 0;
     if (bNBTs)
     {
@@ -979,41 +975,60 @@ bool NiStandardMaterialDescriptor::SetTextureMapUVsDescriptor(
     NiUInt32 uiMapMax, NiUInt32 uiNumInputTextureSets,
     NiUInt32 uiMaxUsedMap)
 {
-    EE_UNUSED_ARG(uiMaxUsedMap);
-    // First find out how many UV sets are used as-is
-    NiUInt32* puiSrcUVSetUsedDirectly = NiStackAlloc(NiUInt32, uiMapMax);
-    memset(puiSrcUVSetUsedDirectly, 0,
-        uiMapMax*sizeof(unsigned int));
+    if (uiMapMax <= 32) {
+        NiUInt32 usedUVSets = 0;
+        NiUInt32 uniqueUVCount = 0;
+        NiUInt32 activeMapCount = 0;
 
-    unsigned int uiTexTransforms = 0;
+        for (NiUInt32 slot = 0; slot < uiMapMax; ++slot) {
+            const NiTexturingProperty::Map* map = ppkActiveMaps[slot];
+            if (!map || uiNumInputTextureSets == 0)
+                continue;
+
+            const NiUInt32 uvIndex = map->GetTextureIndex();
+            EE_ASSERT(uvIndex < uiMapMax);
+            if (uvIndex >= uiMapMax)
+                return false;
+
+            const NiUInt32 bit = NiUInt32(1) << uvIndex;
+            if ((usedUVSets & bit) == 0)
+            {
+                usedUVSets |= bit;
+                ++uniqueUVCount;
+            }
+
+            const auto output = map->GetTextureTransform() ? NiStandardMaterial::TEX_OUT_TRANSFORM : NiStandardMaterial::TEX_OUT_PASSTHRU;
+            SetTextureUsage(activeMapCount, uvIndex, output);
+            ++activeMapCount;
+        }
+
+        EE_ASSERT(activeMapCount == uiMaxUsedMap);
+        SetINPUTUVCOUNT(uniqueUVCount);
+        return true;
+    }
 
     // Also find out how many UV sets are used, whether as-is or
     // transformed
     bool* pbSrcUVSetUsed = NiStackAlloc(bool, uiMapMax);
+    if (pbSrcUVSetUsed == nullptr) {
+        return false;
+    }
+
     memset(pbSrcUVSetUsed, 0, uiMapMax * sizeof(bool));
-    unsigned int uiTexCoordsUsed = 0;
+    NiUInt32 uiTexCoordsUsed = 0;
+    NiUInt32 uiWhichMap = 0;
 
-    unsigned int uiWhichMap = 0;
-
-    for (unsigned int ui = 0; ui < uiMapMax; ui++)
+    for (NiUInt32 ui = 0; ui < uiMapMax; ui++)
     {
         const NiTexturingProperty::Map* pkMap = ppkActiveMaps[ui];
         if (!pkMap || uiNumInputTextureSets == 0)
             continue;
 
-        NiStandardMaterial::TexGenOutput eTexOutput =
-            NiStandardMaterial::TEX_OUT_PASSTHRU;
-        unsigned int uiSrcIndex = pkMap->GetTextureIndex();
+        NiStandardMaterial::TexGenOutput eTexOutput = NiStandardMaterial::TEX_OUT_PASSTHRU;
+        NiUInt32 uiSrcIndex = pkMap->GetTextureIndex();
 
         if (pkMap->GetTextureTransform() != NULL)
-        {
             eTexOutput = NiStandardMaterial::TEX_OUT_TRANSFORM;
-            uiTexTransforms++;
-        }
-        else
-        {
-            puiSrcUVSetUsedDirectly[uiSrcIndex]++;
-        }
 
         if (!pbSrcUVSetUsed[uiSrcIndex])
         {
@@ -1026,11 +1041,10 @@ bool NiStandardMaterialDescriptor::SetTextureMapUVsDescriptor(
         SetTextureUsage(uiWhichMap, uiSrcIndex, eTexOutput);
         uiWhichMap++;
     }
-    EE_ASSERT(uiWhichMap == uiMaxUsedMap);
 
+    EE_ASSERT(uiWhichMap == uiMaxUsedMap);
     SetINPUTUVCOUNT(uiTexCoordsUsed);
 
-    NiStackFree(puiSrcUVSetUsedDirectly);
     NiStackFree(pbSrcUVSetUsed);
     return true;
 }

@@ -21,6 +21,16 @@
 #include <NiFilename.h>
 #include <NiImageConverter.h>
 #include <NiSourceCubeMap.h>
+#include <string_view>
+
+namespace
+{
+bool IsTerrainDiffuseCache(const char* filename)
+{
+    // TerrainCache::GetDiffuseArrayPath names the repeating diffuse resource.
+    return filename && std::string_view(filename).ends_with("_diffuse_array.dds");
+}
+}
 
 unsigned int NiDX9SourceTextureData::ms_uiSkipLevels = 0;
 
@@ -80,7 +90,7 @@ NiDX9SourceTextureData* NiDX9SourceTextureData::Create(
         if (pkSrcPixels && pkSrcPixels->GetNumFaces() > 1)
         {
             auto* atlas = NiDX9LoadPixelAtlas(pkRenderer->GetD3DDevice(), *pkSrcPixels,
-                ms_uiSkipLevels, pkThis->m_atlas);
+                ms_uiSkipLevels, IsTerrainDiffuseCache(pkTexture->GetPlatformSpecificFilename()), pkThis->m_atlas);
             if (!atlas || !pkThis->InitializeFromD3DTexture(atlas))
             {
                 if (atlas) atlas->Release();
@@ -822,7 +832,7 @@ void NiDX9SourceTextureData::Update()
         {
             NiDX9AtlasLayout layout;
             auto* atlas = NiDX9LoadPixelAtlas(m_pkRenderer->GetD3DDevice(), *pkSrcPixels,
-                ms_uiSkipLevels, layout);
+                ms_uiSkipLevels, m_atlas.wrapPadded, layout);
             if (atlas)
             {
                 auto* old = m_pkD3DTexture;
@@ -1099,7 +1109,7 @@ bool NiDX9SourceTextureData::LoadTextureFile(const char* pcFilename,
         memcmp(pucBuffer + 84, "DX10", 4) == 0)
     {
         auto* atlas = NiDX9LoadDDSAtlas(pkD3DDevice, {pucBuffer, uiBufferLength},
-            ms_uiSkipLevels, m_atlas);
+            ms_uiSkipLevels, IsTerrainDiffuseCache(pcFilename), m_atlas);
         NiFree(pucBuffer);
         if (!atlas) return false;
         if (InitializeFromD3DTexture(atlas))

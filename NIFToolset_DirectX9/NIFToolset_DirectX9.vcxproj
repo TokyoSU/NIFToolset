@@ -282,7 +282,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIRELEASE;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -312,6 +312,10 @@ xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
 xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
 xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
     </PostBuildEvent>
+    <Lib>
+      <AdditionalDependencies>
+      </AdditionalDependencies>
+    </Lib>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -349,12 +353,16 @@ xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
 xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
 xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
     </PostBuildEvent>
+    <Lib>
+      <AdditionalDependencies>
+      </AdditionalDependencies>
+    </Lib>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIRELEASE;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -384,6 +392,10 @@ xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
 xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"
 xcopy /y "$(TargetDir)$(ProjectName).pdb" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
     </PostBuildEvent>
+    <Lib>
+      <AdditionalDependencies>
+      </AdditionalDependencies>
+    </Lib>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -421,6 +433,10 @@ xcopy /y "$(ProjectDir)*.h" "$(SolutionDir)Install\Include"
 xcopy /y "$(ProjectDir)*.inl" "$(SolutionDir)Install\Include"
 xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)\$(Configuration)"</Command>
     </PostBuildEvent>
+    <Lib>
+      <AdditionalDependencies>
+      </AdditionalDependencies>
+    </Lib>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

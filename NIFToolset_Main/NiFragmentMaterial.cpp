@@ -423,9 +423,8 @@ bool NiFragmentMaterial::IsShaderCurrent(NiShader* pkShader,
     }
     else
     {
-        unsigned int uiBitArray[MAX_MATERIAL_DESCRIPTOR_DWORD_COUNT];
-        NiMaterialDescriptor kDesc(
-            MAX_MATERIAL_DESCRIPTOR_DWORD_COUNT, uiBitArray);
+        unsigned int uiBitArray[MAX_MATERIAL_DESCRIPTOR_DWORD_COUNT]{};
+        NiMaterialDescriptor kDesc(MAX_MATERIAL_DESCRIPTOR_DWORD_COUNT, uiBitArray);
 
         EE_VERIFY(GenerateDescriptor(pkGeometry, pkState, pkEffects, kDesc));
 

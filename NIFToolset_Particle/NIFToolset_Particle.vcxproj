@@ -509,7 +509,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIRELEASE;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -582,7 +582,7 @@ xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIDEBUG;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";NI_USE_PCH;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;NIRELEASE;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>

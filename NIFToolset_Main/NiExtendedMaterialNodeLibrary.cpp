@@ -217,8 +217,22 @@ ColorOut = float3(1,1,1);
     float2 tile = float2(fmod((float)i,d.x),floor(i/d.x));
     float2 ddxUV = dx*layer.xy, ddyUV = dy*layer.xy;
     float2 inset = min(0.5, max(d.zw, max(abs(ddxUV),abs(ddyUV)))*0.5);
-    float2 uv = (tile + clamp(frac(UV*layer.xy),inset,1-inset))/d.xy;
-    float3 col = tex2Dgrad(DiffuseTiles,uv,ddxUV/d.xy,ddyUV/d.xy).rgb;
+    float2 localUV = UV * layer.xy;
+    float2 sampleUV = clamp(frac(localUV), inset, 1-inset);
+    float2 gradientScale = 1.0 / d.xy;
+    if (info.w > 0.5)
+    {
+        // Sample the central period of a 2x2 copy. The half-period shift
+        // preserves the original texture phase, including for negative UVs.
+        sampleUV = (frac(localUV - 0.5) + 0.5) * 0.5;
+        gradientScale *= 0.5;
+    }
+    else if (d.x == 1 && d.y == 1)
+    {
+        sampleUV = localUV; // A standalone diffuse texture uses hardware wrap.
+    }
+    float3 col = tex2Dgrad(DiffuseTiles, (tile + sampleUV)/d.xy,
+        ddxUV * gradientScale, ddyUV * gradientScale).rgb;
     if (i == 0) { ColorOut = col; continue; }
     float2 atile = float2(fmod((float)i,a.x),floor(i/a.x));
     float alpha = 0;

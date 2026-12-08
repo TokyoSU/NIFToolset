@@ -27,21 +27,15 @@ void NiD3DXInclude::SetBasePath(const char* pcBasePath)
 }
 
 //--------------------------------------------------------------------------------------------------
-HRESULT NiD3DXInclude::Open(D3DXINCLUDE_TYPE, LPCSTR pFileName,
-    LPCVOID, LPCVOID *ppData, UINT *pBytes)
+HRESULT NiD3DXInclude::Open(D3DXINCLUDE_TYPE, LPCSTR pFileName, LPCVOID, LPCVOID *ppData, UINT *pBytes)
 {
     char acAbsolutePath[NI_MAX_PATH];
 
     EE_ASSERT(pFileName);
     if (NiPath::IsRelative(pFileName))
-    {
-        NiPath::ConvertToAbsolute(acAbsolutePath, NI_MAX_PATH, pFileName,
-            m_acBasePath);
-    }
+        NiPath::ConvertToAbsolute(acAbsolutePath, NI_MAX_PATH, pFileName, m_acBasePath);
     else
-    {
         NiStrcpy(acAbsolutePath, NI_MAX_PATH, pFileName);
-    }
     NiPath::RemoveDotDots(acAbsolutePath);
 
     UINT dwSize = 0;

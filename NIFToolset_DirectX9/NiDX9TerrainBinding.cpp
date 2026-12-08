@@ -24,6 +24,7 @@ NiSourceTexture *NiDX9TerrainBinding::GetParameters(NiDX9Renderer &renderer,
 {
     Parameters params{};
     unsigned int available = NiExtendedMaterial::MAX_TERRAIN_LAYERS;
+    bool wrapPadded = false;
     for (unsigned int slot = 0; slot < 2; ++slot)
     {
         auto *source = GetSource(context, material, slot);
@@ -33,6 +34,8 @@ NiSourceTexture *NiDX9TerrainBinding::GetParameters(NiDX9Renderer &renderer,
         if (!data || !data->GetWidth() || !data->GetHeight())
             return nullptr;
         const auto &layout = data->GetAtlasLayout();
+        if (slot == 0)
+            wrapPadded = layout.wrapPadded;
         available = std::min(available, layout.layers);
         params[1 + slot] = {float(layout.columns), float(layout.rows),
                             1.f / (layout.width ? layout.width : data->GetWidth()),
@@ -50,6 +53,7 @@ NiSourceTexture *NiDX9TerrainBinding::GetParameters(NiDX9Renderer &renderer,
     unsigned int count;
     if (auto *values = read("TerrainInfo", count))
         std::copy_n(values, std::min(4u, count), params[0].begin());
+    params[0][3] = wrapPadded ? 1.f : 0.f; // DX9 diffuse atlas layout
     const float *extra = read("TerrainLayerData", count);
     if (extra && params[0][0] <= 0)
         params[0][0] = float(count / 4);

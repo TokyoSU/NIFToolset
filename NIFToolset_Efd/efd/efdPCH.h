@@ -21,6 +21,8 @@
     In addition it should include various external headers such as OS or CRT headers.
 */
 
+#include <mimalloc.h>
+
 #ifdef EE_USE_PCH
 
 #if !defined(EE_EFD_CONFIG_DEBUG)

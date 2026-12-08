@@ -25,17 +25,10 @@ NiShader* NiMaterialInstance::GetCachedShader(
 {
     if (m_spCachedShader)
     {
-        if (m_eNeedsUpdate == DIRTY || (m_eNeedsUpdate == UNKNOWN &&
-            pkGeometry->GetMaterialNeedsUpdateDefault()))
-        {
+        if (m_eNeedsUpdate == DIRTY || (m_eNeedsUpdate == UNKNOWN && pkGeometry->GetMaterialNeedsUpdateDefault()))
             return NULL;
-        }
-
-        if (!m_spMaterial || m_spMaterial->IsShaderCurrent(m_spCachedShader,
-            pkGeometry, pkState, pkEffects, m_uiMaterialExtraData))
-        {
+        if (!m_spMaterial || m_spMaterial->IsShaderCurrent(m_spCachedShader, pkGeometry, pkState, pkEffects, m_uiMaterialExtraData))
             return m_spCachedShader;
-        }
     }
 
     // If the material instance is explicitly clean, trust the cached shader.
@@ -61,17 +54,12 @@ NiShader* NiMaterialInstance::GetCurrentShader(NiRenderObject* pkGeometry,
 
         // Check if shader is still current
         if (bGetNewShader && m_spCachedShader)
-        {
-            bGetNewShader = !m_spMaterial->IsShaderCurrent(m_spCachedShader,
-                pkGeometry, pkState, pkEffects, m_uiMaterialExtraData);
-        }
+            bGetNewShader = !m_spMaterial->IsShaderCurrent(m_spCachedShader, pkGeometry, pkState, pkEffects, m_uiMaterialExtraData);
 
         // Get a new shader
         if (bGetNewShader)
         {
-            NiShader* pkNewShader = m_spMaterial->GetCurrentShader(
-                pkGeometry, pkState, pkEffects, m_uiMaterialExtraData);
-
+            NiShader* pkNewShader = m_spMaterial->GetCurrentShader(pkGeometry, pkState, pkEffects, m_uiMaterialExtraData);
             if (pkNewShader)
             {
                 EE_ASSERT(m_spCachedShader != pkNewShader);
@@ -104,8 +92,7 @@ void NiMaterialInstance::UpdateSemanticAdapterTable(NiRenderObject* pkMesh)
     m_kAdapterTable = m_spCachedShader->GetSemanticAdapterTable();
 
     // Check to see if table will work with mesh
-    const NiUInt32 uiEntryCount =
-        m_kAdapterTable.GetNumAllocatedTableEntries();
+    const NiUInt32 uiEntryCount = m_kAdapterTable.GetNumAllocatedTableEntries();
     bool bMismatch = false;
 
     // Statistics from Gamebryo samples and demos suggests that the typical
@@ -122,6 +109,9 @@ void NiMaterialInstance::UpdateSemanticAdapterTable(NiRenderObject* pkMesh)
     // the entry for the first occurance of a semantic name will have the
     // sematic index to start at when searching for a new available semantic.
     NiInt16* aiMap = NiStackAlloc(NiInt16, uiEntryCount);
+    if (aiMap == NULL)
+        return;
+
     NiUInt32 uiAdapterEntryIndex = 0;
     for (; uiAdapterEntryIndex < uiEntryCount; uiAdapterEntryIndex++)
     {
@@ -173,16 +163,13 @@ void NiMaterialInstance::UpdateSemanticAdapterTable(NiRenderObject* pkMesh)
 
     // First check to see if the mesh has the appropriate number of each
     // semantic name
-    for (uiAdapterEntryIndex = 0; uiAdapterEntryIndex < uiEntryCount;
-        uiAdapterEntryIndex++)
+    for (uiAdapterEntryIndex = 0; uiAdapterEntryIndex < uiEntryCount; uiAdapterEntryIndex++)
     {
         NiInt16 iCount = aiMap[uiAdapterEntryIndex];
         if (iCount > 0)
         {
-            // Check if adapter table had more of a given semantic than the
-            // mesh
-            if ((NiUInt32)iCount > pkMesh->GetSemanticCount(
-                m_kAdapterTable.GetGenericSemanticName(uiAdapterEntryIndex)))
+            // Check if adapter table had more of a given semantic than the mesh
+            if ((NiUInt32)iCount > pkMesh->GetSemanticCount(m_kAdapterTable.GetGenericSemanticName(uiAdapterEntryIndex)))
             {
                 // Can't modify the adapter table to work with the shader
                 NiStackFree(aiMap);
@@ -192,8 +179,7 @@ void NiMaterialInstance::UpdateSemanticAdapterTable(NiRenderObject* pkMesh)
     }
 
     // Now allocate indexes to semantics.
-    for (uiAdapterEntryIndex = 0; uiAdapterEntryIndex < uiEntryCount;
-        uiAdapterEntryIndex++)
+    for (uiAdapterEntryIndex = 0; uiAdapterEntryIndex < uiEntryCount; uiAdapterEntryIndex++)
     {
         NiInt16 iCount = aiMap[uiAdapterEntryIndex];
         NiUInt32 uiNewIndex = 0;
@@ -210,8 +196,7 @@ void NiMaterialInstance::UpdateSemanticAdapterTable(NiRenderObject* pkMesh)
             uiNewIndex = aiMap[uiMapLocation];
         }
 
-        NiFixedString kGenericSemantic =
-            m_kAdapterTable.GetGenericSemanticName(uiAdapterEntryIndex);
+        NiFixedString kGenericSemantic = m_kAdapterTable.GetGenericSemanticName(uiAdapterEntryIndex);
 
         // We know that an additional semantic match will be found because
         // of the previous verification.
@@ -236,17 +221,10 @@ bool NiMaterialInstance::HasUsableCachedShaderAndVertexDecl(const NiRenderObject
 {
     if (!m_spCachedShader || !m_kVertexDeclarationCache)
         return false;
-
     if (m_eNeedsUpdate == DIRTY)
         return false;
-
-    if (m_eNeedsUpdate == UNKNOWN &&
-        pkGeometry &&
-        pkGeometry->GetMaterialNeedsUpdateDefault())
-    {
+    if (m_eNeedsUpdate == UNKNOWN && pkGeometry && pkGeometry->GetMaterialNeedsUpdateDefault())
         return false;
-    }
-
     return true;
 }
 
@@ -255,16 +233,9 @@ bool NiMaterialInstance::HasUsableCachedShader(const NiRenderObject* pkGeometry)
 {
     if (!m_spCachedShader)
         return false;
-
     if (m_eNeedsUpdate == DIRTY)
         return false;
-
-    if (m_eNeedsUpdate == UNKNOWN &&
-        pkGeometry &&
-        pkGeometry->GetMaterialNeedsUpdateDefault())
-    {
+    if (m_eNeedsUpdate == UNKNOWN && pkGeometry && pkGeometry->GetMaterialNeedsUpdateDefault())
         return false;
-    }
-
     return true;
 }

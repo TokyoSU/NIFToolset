@@ -1006,7 +1006,9 @@ const void* NiD3DShaderConstantMap::MapAttributeArrayValue(
             NiFloatsExtraData* pkFloatsED = (NiFloatsExtraData*)pkExtra;
             pkFloatsED->GetArray(uiExtraDataSize, pfValue);
 
+#if defined(NIDEBUG)
             EE_ASSERT(uiExtraDataSize*sizeof(float) >= uiSize);
+#endif
             return MapConstantArray(pkEntry, (const float*)pfValue);
         }
         else if (NiIsExactKindOf(NiIntegersExtraData, pkExtra))
@@ -1017,8 +1019,10 @@ const void* NiD3DShaderConstantMap::MapAttributeArrayValue(
             NiIntegersExtraData* pkIntsED = (NiIntegersExtraData*)pkExtra;
             pkIntsED->GetArray(uiExtraDataSize, piValue);
 
+#if defined(NIDEBUG)
             EE_ASSERT(uiExtraDataSize*sizeof(int) >= uiSize);
             EE_ASSERT(sizeof(float) == sizeof(int));
+#endif
             return MapConstantArray(pkEntry, (const float*)piValue);
         }
     }

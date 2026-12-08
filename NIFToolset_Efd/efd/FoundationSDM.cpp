@@ -12,6 +12,7 @@
 // http://www.emergent.net
 
 #include "efdPCH.h"
+#include <mimalloc-new-delete.h>
 
 #include <efd/FoundationSDM.h>
 #include <efd/MemManager.h>

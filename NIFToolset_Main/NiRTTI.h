@@ -642,10 +642,6 @@ protected:
             } while (pkTmp); \
             return false; \
         } \
-        bool IsKindOfFast(NiTypeMask mask) const \
-        { \
-            return (GetRTTI()->GetTypeMask() == mask); \
-        } \
         static classname* VerifyStaticCastDebug(const NiRTTI* pkRTTI, \
             const classname* pkObject) \
         { \

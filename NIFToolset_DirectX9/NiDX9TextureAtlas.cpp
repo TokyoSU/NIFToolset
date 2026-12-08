@@ -61,7 +61,7 @@ void DecodeBC4(const unsigned char *src, unsigned char *dst, unsigned int pitch,
 template <class GetMip>
 IDirect3DTexture9 *Upload(IDirect3DDevice9 *device, unsigned int width, unsigned int height,
                           unsigned int layers, unsigned int mips, unsigned int skip,
-                          AtlasFormat fmt, NiDX9AtlasLayout &layout, GetMip getMip)
+                          AtlasFormat fmt, bool wrapDiffuse, NiDX9AtlasLayout &layout, GetMip getMip)
 {
     if (!fmt.bytes || !width || !height || !layers || !mips || width > 16384 || height > 16384 ||
         layers > 2048 || mips > static_cast<unsigned int>(std::bit_width(std::max(width, height))))
@@ -74,12 +74,18 @@ IDirect3DTexture9 *Upload(IDirect3DDevice9 *device, unsigned int width, unsigned
     while (cols * cols < layers)
         cols *= 2;
     const unsigned int rows = std::bit_ceil((layers + cols - 1) / cols);
+    // A 2x2 periodic copy per diffuse slice gives half a tile of wrap
+    // padding on every side of the sampling window, even at the last BC mip.
+    const bool padded = wrapDiffuse && layers > 1 && !fmt.bc4;
+    const unsigned int copies = padded ? 2u : 1u;
+    const unsigned int atlasCols = cols * copies;
+    const unsigned int atlasRows = rows * copies;
     skip = std::min(skip, mips - 1);
-    while (skip + 1 < mips && (std::max(1u, width >> skip) * cols > caps.MaxTextureWidth ||
-                               std::max(1u, height >> skip) * rows > caps.MaxTextureHeight))
+    while (skip + 1 < mips && (std::max(1u, width >> skip) * atlasCols > caps.MaxTextureWidth ||
+                               std::max(1u, height >> skip) * atlasRows > caps.MaxTextureHeight))
         ++skip;
     const unsigned int w0 = std::max(1u, width >> skip), h0 = std::max(1u, height >> skip);
-    if (w0 * cols > caps.MaxTextureWidth || h0 * rows > caps.MaxTextureHeight)
+    if (w0 * atlasCols > caps.MaxTextureWidth || h0 * atlasRows > caps.MaxTextureHeight)
         return nullptr;
 
     // Each tile must occupy whole blocks at every uploaded level. Stop before
@@ -88,13 +94,13 @@ IDirect3DTexture9 *Upload(IDirect3DDevice9 *device, unsigned int width, unsigned
     for (unsigned int l = skip; l < mips; ++l)
     {
         unsigned int w = std::max(1u, width >> l), h = std::max(1u, height >> l);
-        if ((w0 * cols >> levels) != w * cols || (h0 * rows >> levels) != h * rows ||
+        if ((w0 * atlasCols >> levels) != w * atlasCols || (h0 * atlasRows >> levels) != h * atlasRows ||
             (!fmt.bc4 && fmt.block == 4 && ((w | h) & 3)))
             break;
         ++levels;
     }
     IDirect3DTexture9 *tex = nullptr;
-    if (!levels || FAILED(device->CreateTexture(w0 * cols, h0 * rows, levels, 0, fmt.native,
+    if (!levels || FAILED(device->CreateTexture(w0 * atlasCols, h0 * atlasRows, levels, 0, fmt.native,
                                                 D3DPOOL_MANAGED, &tex, nullptr)))
         return nullptr;
     for (unsigned int l = 0; l < levels; ++l)
@@ -128,10 +134,16 @@ IDirect3DTexture9 *Upload(IDirect3DDevice9 *device, unsigned int width, unsigned
             }
             else
             {
-                dst += size_t(slice / cols) * bh * lock.Pitch + (slice % cols) * pitch;
-                for (unsigned int y = 0; y < bh; ++y)
-                    std::memcpy(dst + size_t(y) * lock.Pitch, src.data() + size_t(y) * pitch,
-                                pitch);
+                dst += size_t(slice / cols) * copies * bh * lock.Pitch +
+                       size_t(slice % cols) * copies * pitch;
+                for (unsigned int row = 0; row < copies * bh; ++row)
+                {
+                    const auto* sourceRow = src.data() + size_t(row % bh) * pitch;
+                    auto* destRow = dst + size_t(row) * lock.Pitch;
+                    std::memcpy(destRow, sourceRow, pitch);
+                    if (padded)
+                        std::memcpy(destRow + pitch, sourceRow, pitch);
+                }
             }
         }
         tex->UnlockRect(l);
@@ -141,13 +153,13 @@ IDirect3DTexture9 *Upload(IDirect3DDevice9 *device, unsigned int width, unsigned
             return nullptr;
         }
     }
-    layout = {cols, rows, layers, w0, h0};
+    layout = {cols, rows, layers, w0, h0, padded};
     return tex;
 }
 } // namespace
 
 IDirect3DTexture9 *NiDX9LoadDDSAtlas(IDirect3DDevice9 *device, std::span<const unsigned char> data,
-                                     unsigned int skip, NiDX9AtlasLayout &layout)
+                                     unsigned int skip, bool wrapDiffuse, NiDX9AtlasLayout &layout)
 {
     unsigned int header[37];
     if (data.size() < sizeof(header))
@@ -172,7 +184,7 @@ IDirect3DTexture9 *NiDX9LoadDDSAtlas(IDirect3DDevice9 *device, std::span<const u
     data = data.subspan(sizeof(header));
     if (data.size() / layers < offsets[mips])
         return nullptr;
-    return Upload(device, width, height, layers, mips, skip, fmt, layout,
+    return Upload(device, width, height, layers, mips, skip, fmt, wrapDiffuse, layout,
                   [&](unsigned int s, unsigned int l) {
                       return data.subspan(s * offsets[mips] + offsets[l],
                                           offsets[l + 1] - offsets[l]);
@@ -180,7 +192,7 @@ IDirect3DTexture9 *NiDX9LoadDDSAtlas(IDirect3DDevice9 *device, std::span<const u
 }
 
 IDirect3DTexture9 *NiDX9LoadPixelAtlas(IDirect3DDevice9 *device, const NiPixelData &pixels,
-                                       unsigned int skip, NiDX9AtlasLayout &layout)
+                                       unsigned int skip, bool wrapDiffuse, NiDX9AtlasLayout &layout)
 {
     D3DFORMAT native = NiDX9PixelFormat::DetermineD3DFormat(pixels.GetPixelFormat());
     AtlasFormat fmt{native, 1, pixels.GetPixelStride()};
@@ -191,7 +203,7 @@ IDirect3DTexture9 *NiDX9LoadPixelAtlas(IDirect3DDevice9 *device, const NiPixelDa
     if (native == D3DFMT_UNKNOWN)
         return nullptr;
     return Upload(device, pixels.GetWidth(), pixels.GetHeight(), pixels.GetNumFaces(),
-                  pixels.GetNumMipmapLevels(), skip, fmt, layout,
+                  pixels.GetNumMipmapLevels(), skip, fmt, wrapDiffuse, layout,
                   [&](unsigned int s, unsigned int l) {
                       return std::span(pixels.GetPixels(l, s), pixels.GetSizeInBytes(l, s));
                   });

@@ -218,8 +218,8 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
                 spVertexDeclaration->m_kStreamsToSet.GetAt(0));
         }
 
-        // Set vertex declaration on device
-        pkD3DDevice9->SetVertexDeclaration(spVertexDeclaration->GetD3DDeclaration());
+        // Set vertex declaration on renderState
+        pkRenderState->SetDeclaration(spVertexDeclaration->GetD3DDeclaration());
 
         // Get active submesh count
         NiUInt32 uiSubmeshCount = 0;

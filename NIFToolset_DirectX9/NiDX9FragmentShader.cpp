@@ -14,6 +14,7 @@
 // Precompiled Header
 #include "NiD3DRendererPCH.h"
 #include "NiDX9TerrainBinding.h"
+#include "NiDX9SourceTextureData.h"
 #include <NiExtendedMaterial.h>
 
 #include "NiDX9FragmentShader.h"
@@ -470,7 +471,15 @@ void NiDX9FragmentShader::PrepareTextureStage(
             auto* source = slot == 2 ? binding->m_terrain->GetParameters(*m_pkD3DRenderer, kRCC, *extended) :
                 NiDX9TerrainBinding::GetSource(kRCC, *extended, slot);
             pkStage->SetTexture(source);
-            pkStage->SetClampMode(NiTexturingProperty::CLAMP_S_CLAMP_T);
+            bool standaloneDiffuse = false;
+            if (slot == 0 && source &&
+                (source->GetRendererData() || m_pkD3DRenderer->PrecacheTexture(source)))
+            {
+                const auto* data = static_cast<NiDX9SourceTextureData*>(source->GetRendererData());
+                standaloneDiffuse = data && data->GetAtlasLayout().layers == 1;
+            }
+            pkStage->SetClampMode(standaloneDiffuse ? NiTexturingProperty::WRAP_S_WRAP_T :
+                NiTexturingProperty::CLAMP_S_CLAMP_T);
             pkStage->SetFilterMode(slot == 2 ? NiTexturingProperty::FILTER_NEAREST : NiTexturingProperty::FILTER_TRILERP);
             pkStage->SetMaxAnisotropy(1);
             return;

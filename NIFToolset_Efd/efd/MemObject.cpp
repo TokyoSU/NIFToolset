@@ -13,9 +13,7 @@
 
 // Precompiled Header
 #include "efdPCH.h"
-
 #include <efd/MemObject.h>
-
 #include <efd/MemManager.h>
 
 #if defined(EE_MEMORY_ENABLE_EXCEPTIONS)
@@ -117,8 +115,8 @@ using namespace efd;
             stSizeInBytes = 1;
 
         kHint |= MemHint::COMPILER_PROVIDES_SIZE_ON_DEALLOCATE;
-        void* p = MemManager::Get().Allocate(stSizeInBytes,
-            EE_MEM_ALIGNMENT_DEFAULT, kHint, EE_MET_NEW);
+
+        void* p = MemManager::Get().Allocate(stSizeInBytes, EE_MEM_ALIGNMENT_DEFAULT, kHint, EE_MET_NEW);
 
 #if defined(EE_MEMORY_ENABLE_EXCEPTIONS)
         if (p == 0)
@@ -128,8 +126,7 @@ using namespace efd;
         return p;
     }
 
-    void* MemObject::operator new[](size_t stSizeInBytes,
-        MemHint kHint)
+    void* MemObject::operator new[](size_t stSizeInBytes, MemHint kHint)
     {
         EE_ASSERT(MemManager::IsInitialized());
 
@@ -143,8 +140,7 @@ using namespace efd;
         kHint |= MemHint::COMPILER_PROVIDES_SIZE_ON_DEALLOCATE;
 #endif
 
-        void* p =  MemManager::Get().Allocate(stSizeInBytes,
-            EE_MEM_ALIGNMENT_DEFAULT, kHint, EE_MET_NEW_ARRAY);
+        void* p = MemManager::Get().Allocate(stSizeInBytes, EE_MEM_ALIGNMENT_DEFAULT, kHint, EE_MET_NEW_ARRAY);
 
 #if defined(EE_MEMORY_ENABLE_EXCEPTIONS)
         if (p == 0)
@@ -161,8 +157,7 @@ void MemObject::operator delete(void* pvMem, size_t stElementSize)
     if (pvMem)
     {
         EE_ASSERT(MemManager::IsInitialized());
-        MemManager::Get().Deallocate(pvMem, EE_MET_DELETE,
-            stElementSize);
+        MemManager::Get().Deallocate(pvMem, EE_MET_DELETE, stElementSize);
     }
 }
 
@@ -186,7 +181,6 @@ void MemObject::operator delete[](void* pvMem, size_t)
     if (pvMem)
     {
         EE_ASSERT(MemManager::IsInitialized());
-
         MemManager::Get().Deallocate(pvMem, EE_MET_DELETE_ARRAY);
     }
 }

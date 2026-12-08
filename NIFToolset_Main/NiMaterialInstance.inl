@@ -123,10 +123,7 @@ inline bool NiMaterialInstance::ShaderEquals(
 inline void NiMaterialInstance::ClearCachedShader()
 {
     if (m_spCachedShader && m_kVertexDeclarationCache)
-    {
-        m_spCachedShader->ReleaseVertexDeclarationCache(
-            m_kVertexDeclarationCache);
-    }
+        m_spCachedShader->ReleaseVertexDeclarationCache(m_kVertexDeclarationCache);
     m_kVertexDeclarationCache = NULL;
     m_spCachedShader = NULL;
     m_spSCMExtraData = NULL;
