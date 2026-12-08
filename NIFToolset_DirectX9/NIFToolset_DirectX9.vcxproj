@@ -63,6 +63,7 @@
     <ClCompile Include="NiDX9PixelFormat.cpp" />
     <ClCompile Include="NiDX9RenderedCubeMapData.cpp" />
     <ClCompile Include="NiDX9RenderedTextureData.cpp" />
+    <ClCompile Include="NiDX9AutoInstance.cpp" />
     <ClCompile Include="NiDX9Renderer.cpp" />
     <ClCompile Include="NiDX9RendererMetrics.cpp" />
     <ClCompile Include="NiDX9RendererSDM.cpp" />

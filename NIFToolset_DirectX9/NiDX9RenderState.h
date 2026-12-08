@@ -173,6 +173,7 @@ public:
     inline void ClearDeclaration(NiD3DVertexDeclaration hDeclaration);
 
     // Texture Stage and Sampler State management
+    void DisableUnusedTextureStages(unsigned first, unsigned blendStages, unsigned samplers);
     void InitTextureStageState();
     void SaveTextureStageState();
     void RestoreTextureStageState();
@@ -347,6 +348,13 @@ protected:
 
     void ReadRenderStateCaps();
 
+    // Stages at or above this exclusive limit already have the disabled values.
+    unsigned m_textureStageLimit = NI_MAX_TEXTURE_STAGES;
+    inline void TouchTextureStage(unsigned stage)
+    {
+        if (stage >= m_textureStageLimit)
+            m_textureStageLimit = stage + 1;
+    }
     unsigned int m_uiFlags;
 
     enum VertexBlendModes

@@ -267,6 +267,21 @@ public:
     };
 
     virtual ~NiDX9Renderer();
+    void RenderVisibleSequence(NiVisibleArray& kVisible,
+        NiShader* pkBucketShader) override;
+    void SetAutomaticInstancing(bool bEnabled)
+    {
+        m_bAutoInstancingEnabled = bEnabled;
+    }
+    // Cumulative counters, useful for taking per-frame deltas in the debugger.
+    NiUInt64 GetAutomaticInstanceBatches() const
+    {
+        return m_uiAutoInstanceBatches;
+    }
+    NiUInt64 GetAutomaticInstancesDrawn() const
+    {
+        return m_uiAutoInstancesDrawn;
+    }
 
     // Renderer creation
     static NiDX9Renderer* Create(unsigned int uiWidth, unsigned int uiHeight,
@@ -880,6 +895,12 @@ protected:
         unsigned int uiClearMode);
     virtual bool Do_EndUsingRenderTargetGroup();
 
+    struct AutoInstanceCache;
+    AutoInstanceCache* m_pkAutoInstanceCache = NULL;
+    bool m_bAutoInstancingEnabled = true;
+    NiUInt64 m_uiAutoInstanceBatches = 0;
+    NiUInt64 m_uiAutoInstancesDrawn = 0;
+    void ClearAutoInstances();
     virtual void Do_RenderMesh(NiMesh* pkMesh);
 
     // Conversion routines

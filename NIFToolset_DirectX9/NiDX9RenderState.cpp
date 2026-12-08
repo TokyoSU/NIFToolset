@@ -218,6 +218,7 @@ NiDX9RenderState::ms_akInitialSamplerStateSettings[] =
 //--------------------------------------------------------------------------------------------------
 void NiDX9RenderState::SetD3DDevice(D3DDevicePtr pkD3DDevice)
 {
+    m_textureStageLimit = NI_MAX_TEXTURE_STAGES;
     if (m_pkD3DDevice)
         NiD3DRenderer::ReleaseDevice(m_pkD3DDevice);
     m_pkD3DDevice = pkD3DDevice;
@@ -748,8 +749,30 @@ void NiDX9RenderState::RestoreShaderState()
 }
 
 //--------------------------------------------------------------------------------------------------
+void NiDX9RenderState::DisableUnusedTextureStages(unsigned first, unsigned blendStages,
+    unsigned samplers)
+{
+    const unsigned limit = m_textureStageLimit;
+    if (first >= limit)
+        return;
+
+    unsigned stage = first;
+    while (stage < blendStages && stage < limit)
+    {
+        SetTexture(stage, 0);
+        SetTextureStageState(stage, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        SetTextureStageState(stage, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+        SetTextureStageState(stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+        ++stage;
+    }
+    while (stage < samplers && stage < limit)
+        SetTexture(stage++, 0);
+    m_textureStageLimit = first;
+}
+
 void NiDX9RenderState::InitTextureStageState()
 {
+    m_textureStageLimit = NI_MAX_TEXTURE_STAGES;
     for (unsigned int i = 0; i < NiD3DPass::ms_uiMaxTextureBlendStages; i++)
     {
         unsigned int uiIndex = 0;

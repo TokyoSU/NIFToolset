@@ -795,7 +795,8 @@ bool NiStandardMaterial::SetupPackingRequirements(NiShader* pkShader,
 
     // If transform instancing is used create another stream to store the
     // per instance parameters.
-    if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED)
+    if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED ||
+        pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
     {
         uiStreamCount++;
     }
@@ -816,9 +817,10 @@ bool NiStandardMaterial::SetupPackingRequirements(NiShader* pkShader,
     // If transform instancing is used, the the instance transforms will
     // consume the first three texture coordinates, so offset all other
     // texture coordinates by three.
-    if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED)
+    if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED ||
+        pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
     {
-        uiUVOffset = 3;
+        uiUVOffset = pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV ? 5 : 3;
         if (uiUVOffset + uiInputUVCount > 8)
         {
             EE_FAIL("Invalid shader declaration. Too many TexCoords.");
@@ -841,7 +843,8 @@ bool NiStandardMaterial::SetupPackingRequirements(NiShader* pkShader,
             NiShaderDeclaration::SHADERPARAM_NI_BLENDINDICES,
             NiShaderDeclaration::SPTYPE_UBYTE4);
     }
-    else if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED)
+    else if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED ||
+        pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
     {
         spShaderDecl->SetEntry(0,
             NiShaderDeclaration::SHADERPARAM_NI_TRANSFORM0,
@@ -857,6 +860,13 @@ bool NiStandardMaterial::SetupPackingRequirements(NiShader* pkShader,
             NiShaderDeclaration::SHADERPARAM_NI_TRANSFORM2,
             NiShaderDeclaration::SPTYPE_FLOAT4,
             uiStreamCount - 1);
+        if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
+        {
+            spShaderDecl->SetEntry(3, NiShaderDeclaration::SHADERPARAM_NI_TEXCOORD3,
+                NiShaderDeclaration::SPTYPE_FLOAT4, 1);
+            spShaderDecl->SetEntry(4, NiShaderDeclaration::SHADERPARAM_NI_TEXCOORD4,
+                NiShaderDeclaration::SPTYPE_FLOAT4, 1);
+        }
     }
 
 
@@ -906,6 +916,17 @@ bool NiStandardMaterial::SetupPackingRequirements(NiShader* pkShader,
 
     // Fix up the texture coordinate entries
     NiSemanticAdapterTable& kTable = pkShader->GetSemanticAdapterTable();
+
+    if (pkRealMaterialDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
+    {
+        for (unsigned int uiEntry = 0; uiEntry < kTable.GetNumFilledTableEntries(); ++uiEntry)
+        {
+            const NiUInt8 ucIndex = kTable.GetGenericSemanticIndex(uiEntry);
+            if (kTable.GetGenericSemanticName(uiEntry) == NiCommonSemantics::TEXCOORD() &&
+                (ucIndex == 3 || ucIndex == 4))
+                kTable.SetGenericSemantic(uiEntry, NiCommonSemantics::INSTANCETRANSFORMS(), ucIndex);
+        }
+    }
 
     // Create list of all UV sets that the shader will use
     unsigned int uiTextureCount =
@@ -3027,7 +3048,8 @@ bool NiStandardMaterial::GenerateVertexShadeTree(Context& kContext,
 #ifdef _XENON
     // If mesh instancing is used we need to manually perform a vfetch on all
     // vertex input data members and populate the input structure.
-    if (pkVertexDesc->GetTRANSFORM() == TRANSFORM_INSTANCED)
+    if (pkVertexDesc->GetTRANSFORM() == TRANSFORM_INSTANCED ||
+        pkVertexDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV)
     {
         kContext.m_spConfigurator->SetProgramDataInputType(
             NiMaterialConfigurator::INPUT_XENON_INDEX);
@@ -4113,7 +4135,8 @@ bool NiStandardMaterial::HandlePositionFragment(Context& kContext,
         pkWorldMatrix =
             pkProjFrag->GetOutputResourceByVariableName("SkinBoneTransform");
     }
-    else if (eTransType == TRANSFORM_INSTANCED)
+    else if (eTransType == TRANSFORM_INSTANCED ||
+        eTransType == TRANSFORM_INSTANCED_UV)
     {
         NiMaterialNode* pkInstTransFrag = GetAttachableNodeFromLibrary(
             "ConstructInstanceTransform");
@@ -4141,6 +4164,12 @@ bool NiStandardMaterial::HandlePositionFragment(Context& kContext,
         kContext.m_spInputs->AddOutputResource("float4", "TexCoord", "World",
             "Position3", 1);
 #endif
+
+        if (eTransType == TRANSFORM_INSTANCED_UV)
+        {
+            kContext.m_spInputs->AddOutputResource("float4", "TexCoord", "World", "InstanceU", 1);
+            kContext.m_spInputs->AddOutputResource("float4", "TexCoord", "World", "InstanceV", 1);
+        }
 
         // Bind projection
         kContext.m_spConfigurator->AddBinding("Position1",
@@ -5201,6 +5230,18 @@ bool NiStandardMaterial::HandleTextureUVSets(Context& kContext,
             uiNextUVIndex++;
         }
 
+        if (pkVertexDesc->GetTRANSFORM() == TRANSFORM_INSTANCED_UV &&
+            eTexOutput == TEX_OUT_TRANSFORM)
+        {
+            NiMaterialNode* pkNode = GetAttachableNodeFromLibrary("InstanceTextureUV");
+            kContext.m_spConfigurator->AddNode(pkNode);
+            kContext.m_spConfigurator->AddBinding(apkInputUVs[uiUVSet],
+                pkNode->GetInputResourceByVariableName("TexCoord"));
+            kContext.m_spConfigurator->AddBinding("InstanceU", kContext.m_spInputs, "U", pkNode);
+            kContext.m_spConfigurator->AddBinding("InstanceV", kContext.m_spInputs, "V", pkNode);
+            apkOutputUVResources[uiUVOut] = pkNode->GetOutputResourceByVariableName("TexCoordOut");
+            continue;
+        }
         if (!HandleTextureUVSetGen(kContext, apkInputUVs[uiUVSet],
             apkOutputUVResources[uiUVOut], GenerateUVSetName(ui), uiUVOut,
             eTexOutput))

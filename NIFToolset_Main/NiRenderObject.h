@@ -232,6 +232,10 @@ public:
     //@}
 
     /// Returns true if the specified semantic exists
+    virtual bool HasInstanceBaseUV() const
+    {
+        return false;
+    }
     virtual bool ContainsData(const NiFixedString& kSemantic,
         NiUInt32 uiSemanticIndex = 0) const = 0;
 

@@ -387,7 +387,10 @@ inline void NiDX9RenderState::SetTextureStageState(unsigned int uiStage,
     D3DTEXTURESTAGESTATETYPE eState, unsigned int uiValue, bool bSave)
 {
     if (m_akTextureStageStateSettings[uiStage][eState].GetValue() != uiValue)
+    {
+        TouchTextureStage(uiStage);
         m_pkD3DDevice->SetTextureStageState(uiStage, eState, uiValue);
+    }
 
     m_akTextureStageStateSettings[uiStage][eState].SetValue(uiValue,
         bSave);
@@ -399,6 +402,7 @@ inline void NiDX9RenderState::SetTextureStageState(unsigned int uiStage,
 {
     if (m_akTextureStageStateSettings[uiStage][eState].GetValue() != uiValue)
     {
+        TouchTextureStage(uiStage);
         m_pkD3DDevice->SetTextureStageState(uiStage, eState, uiValue);
         m_akTextureStageStateSettings[uiStage][eState].SetValue(uiValue,
             false);
@@ -496,6 +500,7 @@ inline void NiDX9RenderState::RestoreSamplerState(unsigned int uiStage,
 //--------------------------------------------------------------------------------------------------
 inline void NiDX9RenderState::InitTextures()
 {
+    m_textureStageLimit = NI_MAX_TEXTURE_STAGES;
     for (unsigned int ui = 0; ui < NI_MAX_TEXTURE_STAGES; ui++)
         m_apkTextureStageTextures[ui] = 0;
 }
@@ -507,6 +512,7 @@ inline void NiDX9RenderState::SetTexture(unsigned int uiStage,
     EE_ASSERT(uiStage < NI_MAX_TEXTURE_STAGES);
     if (m_apkTextureStageTextures[uiStage] != pkTexture)
     {
+        TouchTextureStage(uiStage);
         m_apkTextureStageTextures[uiStage] = pkTexture;
         m_pkD3DDevice->SetTexture(uiStage, pkTexture);
         NIMETRICS_DX9RENDERER_AGGREGATEVALUE(TEXTURE_CHANGES, 1);

@@ -269,7 +269,7 @@ void NiShaderSortProcessor::PreRenderProcessList(
                 }
 
                 EE_PROFILER_ZONE(Renderer, 0, pkMaterial->GetName());
-                pkShader->RenderMeshes(&m_kTempVisibleArray);
+                pkRenderer->RenderVisibleSequence(m_kTempVisibleArray, pkShader);
             }
         }
     }
@@ -301,13 +301,7 @@ void NiShaderSortProcessor::PreRenderProcessList(
         MARKER_PUSH("Transparent");
         // Immediately render transparent objects now that they've been sorted.  Note that the array
         // is organized such that the "back-most" object appears at the end of the array.
-        const unsigned int uiTransparentCount = kOutput.GetCount();
-        for (unsigned int ui = uiTransparentCount; ui > 0; ui--)
-        {
-            NiAVObject* pkAVObj = &kOutput.GetAt(ui - 1);
-            EE_ASSERT(NiIsKindOf(NiRenderObject, pkAVObj));
-            reinterpret_cast<NiRenderObject*>(pkAVObj)->RenderImmediate(pkRenderer);
-        }
+        pkRenderer->RenderVisibleSequence(kOutput, NULL);
         MARKER_POP();
     }
 

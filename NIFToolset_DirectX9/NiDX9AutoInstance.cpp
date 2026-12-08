@@ -1,0 +1,574 @@
+// Precompiled Header
+#include "NiD3DRendererPCH.h"
+
+#include "NiDX9Renderer.h"
+#include "NiDX9DataStream.h"
+#include "NiDX9FragmentShader.h"
+#include "NiDX9MeshMaterialBinding.h"
+#include <NiCommonSemantics.h>
+#include <NiDynamicEffectState.h>
+#include <NiInstancingUtilities.h>
+#include <NiLight.h>
+#include <NiMesh.h>
+#include <NiPropertyState.h>
+#include <NiRenderObjectMaterialOption.h>
+#include <NiSCMExtraData.h>
+#include <NiStandardMaterial.h>
+#include <NiTexturingProperty.h>
+#include <NiTextureTransform.h>
+#include <NiVisibleArray.h>
+
+namespace
+{
+constexpr NiUInt32 MAX_INSTANCES = 128;
+
+//------------------------------------------------------------------------------------------------
+class NiDX9InstanceMesh final : public NiMesh
+{
+public:
+    explicit NiDX9InstanceMesh(bool bInstanceUV) :
+        m_bInstanceUV(bInstanceUV)
+    {
+    }
+    bool HasInstanceBaseUV() const override
+    {
+        return m_bInstanceUV;
+    }
+    bool RequiresMaterialOption(const NiFixedString& kOption) const override
+    {
+        return kOption == NiRenderObjectMaterialOption::TRANSFORM_INSTANCED();
+    }
+private:
+    bool m_bInstanceUV;
+};
+
+//------------------------------------------------------------------------------------------------
+const NiTexturingProperty::Map* GetBaseMap(NiMesh& kMesh)
+{
+    const NiTexturingProperty* pkTexturing = kMesh.GetPropertyState()->GetTexturing();
+    return pkTexturing ? pkTexturing->GetBaseMap() : NULL;
+}
+
+//------------------------------------------------------------------------------------------------
+bool HasInstanceUV(NiMesh& kMesh)
+{
+    const NiTexturingProperty::Map* pkBaseMap = GetBaseMap(kMesh);
+    return pkBaseMap && pkBaseMap->GetTextureTransform();
+}
+
+//------------------------------------------------------------------------------------------------
+NiMesh* GetInstanceCandidate(NiRenderObject& kObject)
+{
+    if (kObject.GetRTTI() != &NiMesh::ms_RTTI)
+        return NULL;
+    NiMesh& kMesh = static_cast<NiMesh&>(kObject);
+    const NiMaterial* pkMaterial = kMesh.GetActiveMaterial();
+    if (!pkMaterial || pkMaterial->GetRTTI() != &NiStandardMaterial::ms_RTTI ||
+        !kMesh.GetPropertyState() || kMesh.GetSubmeshCount() != 1 ||
+        kMesh.GetInstanced() || kMesh.GetModifierCount() || kMesh.GetControllers() ||
+        kMesh.GetInputDataIsFromStreamOut() || kMesh.GetWorldTransform().m_fScale <= 0 ||
+        !kMesh.FindStreamRef(NiCommonSemantics::INDEX()))
+        return NULL;
+    NiDX9FragmentShader* pkOriginalShader = NiDynamicCast(NiDX9FragmentShader,
+        kMesh.GetActiveMaterialInstance()->GetCachedShader());
+    if (!pkOriginalShader || pkOriginalShader->GetRenderPassCount() != 1 ||
+        kMesh.GetCurrentMaterialOutputStreamRefCount())
+        return NULL;
+    NiDynamicEffectState* pkEffects = kMesh.GetEffectState();
+    if (pkEffects)
+    {
+        if (pkEffects->GetProjLightHeadPos() || pkEffects->GetProjShadowHeadPos() ||
+            pkEffects->GetEnvironmentMap() || pkEffects->GetFogMap())
+            return NULL;
+        NiDynEffectStateIter kLightPos = pkEffects->GetLightHeadPos();
+        while (kLightPos)
+            if (pkEffects->GetNextLight(kLightPos)->GetShadowGenerator())
+                return NULL;
+    }
+    const NiTexturingProperty* pkTexturing = kMesh.GetPropertyState()->GetTexturing();
+    if (pkTexturing)
+    {
+        if (pkTexturing->GetRTTI() != &NiTexturingProperty::ms_RTTI || pkTexturing->GetShaderMapCount())
+            return NULL;
+        const NiTPrimitiveArray<NiTexturingProperty::Map*>& kMaps = pkTexturing->GetMaps();
+        for (NiUInt32 uiIndex = 1; uiIndex < kMaps.GetSize(); ++uiIndex)
+            if (kMaps.GetAt(uiIndex))
+                return NULL;
+        const NiTexturingProperty::Map* pkBaseMap = pkTexturing->GetBaseMap();
+        if (pkBaseMap && (!pkBaseMap->GetTexture() || pkBaseMap->GetTextureIndex() >= 8))
+            return NULL;
+    }
+    for (NiUInt32 uiIndex = 0; uiIndex < kMesh.GetStreamRefCount(); ++uiIndex)
+    {
+        NiDataStreamRef* pkStreamRef = kMesh.GetStreamRefAt(uiIndex);
+        NiDataStream* pkStream = pkStreamRef ? pkStreamRef->GetDataStream() : NULL;
+        if (!pkStream || pkStream->GetRTTI() != &NiDX9DataStream::ms_RTTI ||
+            pkStreamRef->IsPerInstance() || !pkStreamRef->GetSubmeshRemapCount() ||
+            pkStreamRef->GetRegionIndexForSubmesh(0) >= pkStream->GetRegionCount() ||
+            (pkStream->GetUsage() != NiDataStream::USAGE_VERTEX &&
+             pkStream->GetUsage() != NiDataStream::USAGE_VERTEX_INDEX))
+            return NULL;
+    }
+    return &kMesh;
+}
+
+// Compare stream layout, regions and contents before sharing an indexed draw.
+//------------------------------------------------------------------------------------------------
+bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
+{
+    if (kFirst.GetPrimitiveType() != kSecond.GetPrimitiveType())
+        return false;
+    for (NiUInt32 uiIndex = 0; uiIndex < uiCount; ++uiIndex)
+    {
+        NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(uiIndex);
+        NiDataStreamRef* pkSecondRef = kSecond.GetStreamRefAt(uiIndex);
+        NiDX9DataStream* pkFirstStream = static_cast<NiDX9DataStream*>(pkFirstRef->GetDataStream());
+        NiDX9DataStream* pkSecondStream = static_cast<NiDX9DataStream*>(pkSecondRef->GetDataStream());
+        if (pkFirstRef->GetElementDescCount() != pkSecondRef->GetElementDescCount() ||
+            pkFirstRef->GetRegionForSubmesh(0).GetStartIndex() !=
+                pkSecondRef->GetRegionForSubmesh(0).GetStartIndex() ||
+            pkFirstRef->GetRegionForSubmesh(0).GetRange() !=
+                pkSecondRef->GetRegionForSubmesh(0).GetRange())
+            return false;
+        if (pkFirstStream != pkSecondStream)
+        {
+            if (pkFirstStream->GetSize() != pkSecondStream->GetSize() ||
+                pkFirstStream->GetStride() != pkSecondStream->GetStride() ||
+                pkFirstStream->GetUsage() != pkSecondStream->GetUsage() ||
+                pkFirstStream->GetGPUConstantSingleEntry() !=
+                    pkSecondStream->GetGPUConstantSingleEntry())
+                return false;
+            const void* pvIdentity = pkFirstStream->GetStaticGeometryIdentity();
+            if (!pvIdentity || pvIdentity != pkSecondStream->GetStaticGeometryIdentity())
+                return false;
+        }
+        for (NiUInt32 uiElement = 0; uiElement < pkFirstRef->GetElementDescCount(); ++uiElement)
+            if (pkFirstRef->GetSemanticNameAt(uiElement) != pkSecondRef->GetSemanticNameAt(uiElement) ||
+                pkFirstRef->GetSemanticIndexAt(uiElement) !=
+                    pkSecondRef->GetSemanticIndexAt(uiElement) ||
+                pkFirstRef->GetElementDescAt(uiElement).GetFormat() !=
+                    pkSecondRef->GetElementDescAt(uiElement).GetFormat() ||
+                pkFirstRef->GetElementDescAt(uiElement).GetOffset() !=
+                    pkSecondRef->GetElementDescAt(uiElement).GetOffset())
+                return false;
+    }
+    return true;
+}
+
+// The proxy builds its own shader constant binding cache.
+//------------------------------------------------------------------------------------------------
+bool IsSourceExtra(NiExtraData* pkExtraData)
+{
+    return pkExtraData && pkExtraData->GetRTTI() != &NiSCMExtraData::ms_RTTI;
+}
+
+//------------------------------------------------------------------------------------------------
+bool HasMatchingExtraData(NiMesh& kFirst, NiMesh& kSecond)
+{
+    NiUInt32 uiFirstExtraCount = 0;
+    NiUInt32 uiSecondExtraCount = 0;
+    for (NiUInt32 uiIndex = 0; uiIndex < kFirst.GetExtraDataSize(); ++uiIndex)
+    {
+        NiExtraData* pkExtraData = kFirst.GetExtraDataAt(uiIndex);
+        if (!IsSourceExtra(pkExtraData))
+            continue;
+        ++uiFirstExtraCount;
+        NiExtraData* pkOtherExtraData = kSecond.GetExtraData(pkExtraData->GetName());
+        if (pkOtherExtraData != pkExtraData && (!pkOtherExtraData || pkOtherExtraData->GetRTTI() !=
+            pkExtraData->GetRTTI() ||
+            !pkExtraData->IsEqual(pkOtherExtraData)))
+            return false;
+    }
+    for (NiUInt32 uiIndex = 0; uiIndex < kSecond.GetExtraDataSize(); ++uiIndex)
+        if (IsSourceExtra(kSecond.GetExtraDataAt(uiIndex)))
+            ++uiSecondExtraCount;
+    return uiFirstExtraCount == uiSecondExtraCount;
+}
+
+//------------------------------------------------------------------------------------------------
+bool HasMatchingRenderState(NiMesh& kFirst, NiMesh& kSecond)
+{
+    if (kFirst.GetActiveMaterial() != kSecond.GetActiveMaterial() ||
+        kFirst.GetActiveMaterialInstance()->GetMaterialExtraData() !=
+        kSecond.GetActiveMaterialInstance()->GetMaterialExtraData() ||
+        (kFirst.GetEffectState() != kSecond.GetEffectState() &&
+        (!kFirst.GetEffectState() || !kFirst.GetEffectState()->Equal(kSecond.GetEffectState()))) ||
+        !HasMatchingExtraData(kFirst, kSecond))
+        return false;
+    NiPropertyState* pkFirstState = kFirst.GetPropertyState();
+    NiPropertyState* pkSecondState = kSecond.GetPropertyState();
+    if (pkFirstState == pkSecondState)
+        return true;
+    NiProperty* apkFirstProperties[NiProperty::MAX_TYPES];
+    NiProperty* apkSecondProperties[NiProperty::MAX_TYPES];
+    pkFirstState->GetProperties(apkFirstProperties);
+    pkSecondState->GetProperties(apkSecondProperties);
+    for (NiUInt32 uiIndex = 0; uiIndex < NiProperty::MAX_TYPES; ++uiIndex)
+    {
+        if (apkFirstProperties[uiIndex] == apkSecondProperties[uiIndex])
+            continue;
+        if (!apkFirstProperties[uiIndex] || !apkSecondProperties[uiIndex] ||
+            apkFirstProperties[uiIndex]->GetRTTI() != apkSecondProperties[uiIndex]->GetRTTI())
+            return false;
+        if (uiIndex == NiProperty::TEXTURING)
+        {
+            NiTexturingProperty* pkFirstTexturing = pkFirstState->GetTexturing();
+            NiTexturingProperty* pkSecondTexturing = pkSecondState->GetTexturing();
+            const NiTexturingProperty::Map* pkFirstMap = GetBaseMap(kFirst);
+            const NiTexturingProperty::Map* pkSecondMap = GetBaseMap(kSecond);
+            if (pkFirstTexturing->GetApplyMode() != pkSecondTexturing->GetApplyMode() ||
+                bool(pkFirstMap) != bool(pkSecondMap))
+                return false;
+            if (pkFirstMap && (pkFirstMap->GetTexture() != pkSecondMap->GetTexture() ||
+                pkFirstMap->GetClampMode() != pkSecondMap->GetClampMode() ||
+                pkFirstMap->GetFilterMode() != pkSecondMap->GetFilterMode() ||
+                pkFirstMap->GetMaxAnisotropy() != pkSecondMap->GetMaxAnisotropy() ||
+                pkFirstMap->GetTextureIndex() != pkSecondMap->GetTextureIndex() ||
+                bool(pkFirstMap->GetTextureTransform()) != bool(pkSecondMap->GetTextureTransform())))
+                return false;
+        }
+        else if (!apkFirstProperties[uiIndex]->IsEqual(apkSecondProperties[uiIndex]))
+            return false;
+    }
+    return true;
+}
+
+//------------------------------------------------------------------------------------------------
+NiMeshPtr CreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV)
+{
+    NiMeshPtr spMesh = NiNew NiDX9InstanceMesh(bInstanceUV);
+    spMesh->SetSubmeshCount(1);
+    spMesh->SetPrimitiveType(kSourceMesh.GetPrimitiveType());
+    spMesh->SetModelBound(kSourceMesh.GetModelBound());
+    for (NiUInt32 uiIndex = 0; uiIndex < kSourceMesh.GetExtraDataSize(); ++uiIndex)
+    {
+        NiExtraData* pkExtraData = kSourceMesh.GetExtraDataAt(uiIndex);
+        if (IsSourceExtra(pkExtraData) && !spMesh->AddExtraData(pkExtraData))
+            return NULL;
+    }
+    for (NiUInt32 uiIndex = 0; uiIndex < kSourceMesh.GetStreamRefCount(); ++uiIndex)
+    {
+        NiDataStreamRef* pkOriginalRef = kSourceMesh.GetStreamRefAt(uiIndex);
+        NiDataStreamRef* pkStreamRef = spMesh->AddStreamRef(pkOriginalRef);
+        pkStreamRef->BindRegionToSubmesh(0, pkOriginalRef->GetRegionIndexForSubmesh(0));
+    }
+    const NiUInt32 uiRowCount = bInstanceUV ? 5 : 3;
+    NiDataStreamElementSet kElements;
+    for (NiUInt32 uiIndex = 0; uiIndex < uiRowCount; ++uiIndex)
+        kElements.AddElement(NiDataStreamElement::F_FLOAT32_4);
+    NiDataStreamPtr spInstanceStream = NiDataStream::CreateDataStream(kElements, MAX_INSTANCES,
+        NiDataStream::ACCESS_GPU_READ | NiDataStream::ACCESS_CPU_WRITE_MUTABLE,
+        NiDataStream::USAGE_VERTEX);
+    if (!spInstanceStream)
+        return NULL;
+    spInstanceStream->AddRegion(NiDataStream::Region(0, 0));
+    NiDataStreamRef* pkStreamRef = spMesh->AddStreamRef();
+    pkStreamRef->SetDataStream(spInstanceStream);
+    pkStreamRef->SetPerInstance(true);
+    for (NiUInt32 uiIndex = 0; uiIndex < uiRowCount; ++uiIndex)
+        pkStreamRef->BindSemanticToElementDescAt(uiIndex, NiCommonSemantics::INSTANCETRANSFORMS(),
+            uiIndex);
+    pkStreamRef->BindRegionToSubmesh(0, 0u);
+    spMesh->SetInstanced(true);
+    spMesh->SetBaseInstanceStream(pkStreamRef);
+    spMesh->SetVisibleInstanceStream(pkStreamRef);
+    spMesh->UpdateCachedPrimitiveCount();
+    const NiMaterialInstance* pkMaterialInstance = kSourceMesh.GetActiveMaterialInstance();
+    if (!spMesh->ApplyAndSetActiveMaterial(pkMaterialInstance->GetMaterial(),
+        pkMaterialInstance->GetMaterialExtraData()))
+        return NULL;
+    return spMesh;
+}
+}
+
+//------------------------------------------------------------------------------------------------
+struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
+{
+    struct CacheEntry
+    {
+        NiMeshPtr m_spMesh;
+        NiUInt32 m_uiLastFrame = 0;
+        bool m_bInstanceUV = false;
+    };
+    CacheEntry m_akEntries[64];
+    NiVisibleArray m_kPending;
+    NiVisibleArray m_kDraw;
+    NiUInt32 m_uiLastSweep = 0;
+    bool m_bActive = false;
+
+    // Each hint is a slot index plus one. It never owns or dereferences a source mesh.
+    NiUInt8 m_aucProxyHints[4096] = {};
+
+    NiMesh* MatchProxy(CacheEntry& kEntry, NiMesh& kSourceMesh, bool bInstanceUV,
+        const NiMaterial* pkMaterial, NiUInt32 uiMaterialExtra, NiUInt32 uiStreams,
+        NiUInt32 uiFrame)
+    {
+        NiMesh* pkProxy = kEntry.m_spMesh;
+        if (!pkProxy || kEntry.m_bInstanceUV != bInstanceUV ||
+            pkProxy->GetActiveMaterial() != pkMaterial ||
+            pkProxy->GetActiveMaterialInstance()->GetMaterialExtraData() != uiMaterialExtra ||
+            pkProxy->GetStreamRefCount() != uiStreams + 1 ||
+            !HasMatchingGeometry(*pkProxy, kSourceMesh, uiStreams) ||
+            !HasMatchingExtraData(*pkProxy, kSourceMesh))
+        {
+            return NULL;
+        }
+        kEntry.m_uiLastFrame = uiFrame;
+        return pkProxy;
+    }
+
+    NiMesh* FindOrCreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV, NiUInt32 uiFrame)
+    {
+        const size_t stAddress = reinterpret_cast<size_t>(&kSourceMesh);
+        NiUInt8& ucHint = m_aucProxyHints[((stAddress >> 4) ^ (stAddress >> 16)) & 4095];
+        const NiMaterial* pkMaterial = kSourceMesh.GetActiveMaterial();
+        const NiUInt32 uiExtra = kSourceMesh.GetActiveMaterialInstance()->GetMaterialExtraData();
+        const NiUInt32 uiStreams = kSourceMesh.GetStreamRefCount();
+        if (ucHint)
+        {
+            NiMesh* pkProxy = MatchProxy(m_akEntries[ucHint - 1], kSourceMesh,
+                bInstanceUV, pkMaterial, uiExtra, uiStreams, uiFrame);
+            if (pkProxy)
+                return pkProxy;
+        }
+
+        NiUInt32 uiVictim = 0;
+        for (NiUInt32 ui = 0; ui < 64; ++ui)
+        {
+            CacheEntry& kEntry = m_akEntries[ui];
+            if (!kEntry.m_spMesh)
+            {
+                uiVictim = ui;
+                continue;
+            }
+            if (ui + 1 != ucHint)
+            {
+                NiMesh* pkProxy = MatchProxy(kEntry, kSourceMesh, bInstanceUV,
+                    pkMaterial, uiExtra, uiStreams, uiFrame);
+                if (pkProxy)
+                {
+                    ucHint = static_cast<NiUInt8>(ui + 1);
+                    return pkProxy;
+                }
+            }
+            if (m_akEntries[uiVictim].m_spMesh &&
+                uiFrame - kEntry.m_uiLastFrame > uiFrame - m_akEntries[uiVictim].m_uiLastFrame)
+            {
+                uiVictim = ui;
+            }
+        }
+        CacheEntry& kVictim = m_akEntries[uiVictim];
+        kVictim.m_spMesh = CreateInstanceMesh(kSourceMesh, bInstanceUV);
+        kVictim.m_bInstanceUV = bInstanceUV;
+        kVictim.m_uiLastFrame = uiFrame;
+        ucHint = kVictim.m_spMesh ? static_cast<NiUInt8>(uiVictim + 1) : 0;
+        return kVictim.m_spMesh;
+    }
+
+    struct RenderSequence
+    {
+        NiDX9Renderer& m_kRenderer;
+        AutoInstanceCache& m_kCache;
+        NiVisibleArray& m_kVisible;
+        NiShader* m_pkBucketShader;
+        NiUInt32 m_uiObjectCount;
+        NiUInt32 m_uiFrame;
+
+        void Render()
+        {
+            NiUInt32 uiPendingBegin = 0;
+            for (NiUInt32 uiIndex = 0; uiIndex + 1 < m_uiObjectCount; )
+            {
+                const NiUInt32 uiRunLength = GetRunLength(uiIndex);
+                if (uiRunLength < 2)
+                {
+                    ++uiIndex;
+                    continue;
+                }
+                if (uiPendingBegin != uiIndex)
+                {
+                    // Callbacks on earlier ordinary draws may modify the next run.
+                    RenderOrdinaryRange(uiPendingBegin, uiIndex);
+                    uiPendingBegin = uiIndex;
+                    continue;
+                }
+                const bool bSubmitted = SubmitRun(uiIndex, uiRunLength);
+                uiIndex += uiRunLength;
+                if (bSubmitted)
+                    uiPendingBegin = uiIndex;
+            }
+            RenderOrdinaryRange(uiPendingBegin, m_uiObjectCount);
+        }
+
+        NiRenderObject& GetObject(NiUInt32 uiIndex)
+        {
+            return m_kVisible.GetAt(m_pkBucketShader ? uiIndex : m_uiObjectCount - 1 - uiIndex);
+        }
+
+        void RenderOrdinaryRange(NiUInt32 uiBegin, NiUInt32 uiEnd)
+        {
+            if (uiBegin == uiEnd)
+                return;
+            if (!m_pkBucketShader)
+            {
+                for (NiUInt32 uiIndex = uiBegin; uiIndex < uiEnd; ++uiIndex)
+                    GetObject(uiIndex).RenderImmediate(&m_kRenderer);
+            }
+            else if (uiBegin == 0 && uiEnd == m_uiObjectCount)
+                m_pkBucketShader->RenderMeshes(&m_kVisible);
+            else
+            {
+                m_kCache.m_kPending.RemoveAll();
+                for (NiUInt32 uiIndex = uiBegin; uiIndex < uiEnd; ++uiIndex)
+                    m_kCache.m_kPending.Add(GetObject(uiIndex));
+                m_pkBucketShader->RenderMeshes(&m_kCache.m_kPending);
+                m_kCache.m_kPending.RemoveAll();
+            }
+        }
+
+        NiUInt32 GetRunLength(NiUInt32 uiIndex)
+        {
+            NiMesh* pkFirstMesh = GetInstanceCandidate(GetObject(uiIndex));
+            NiUInt32 uiRunLength = 1;
+            while (pkFirstMesh && uiRunLength < MAX_INSTANCES && uiRunLength < m_uiObjectCount - uiIndex)
+            {
+                NiMesh* pkNextMesh = GetInstanceCandidate(GetObject(uiIndex + uiRunLength));
+                if (!pkNextMesh || pkNextMesh->GetStreamRefCount() !=
+                    pkFirstMesh->GetStreamRefCount() ||
+                    !HasMatchingRenderState(*pkFirstMesh, *pkNextMesh) ||
+                        !HasMatchingGeometry(*pkFirstMesh, *pkNextMesh,
+                        pkFirstMesh->GetStreamRefCount()))
+                    break;
+                ++uiRunLength;
+            }
+            return uiRunLength;
+        }
+
+        bool SubmitRun(NiUInt32 uiIndex, NiUInt32 uiRunLength)
+        {
+            NiMesh* pkFirstMesh = static_cast<NiMesh*>(&GetObject(uiIndex));
+            const bool bInstanceUV = HasInstanceUV(*pkFirstMesh);
+            NiMesh* pkProxy = m_kCache.FindOrCreateInstanceMesh(*pkFirstMesh, bInstanceUV, m_uiFrame);
+            if (!pkProxy)
+            {
+                return false;
+            }
+            pkProxy->SetPropertyState(pkFirstMesh->GetPropertyState());
+            pkProxy->SetEffectState(pkFirstMesh->GetEffectState());
+            pkProxy->SetMaterialNeedsUpdate(true);
+            NiDX9MeshMaterialBindingPtr spBinding;
+            NiDX9FragmentShader* pkShader = NiDynamicCast(NiDX9FragmentShader,
+                m_kRenderer.GetShaderAndVertexDecl_NoErrorShader(pkProxy, spBinding));
+            if (!pkShader || pkShader->GetRenderPassCount() != 1 || !spBinding ||
+                !spBinding->GetD3DDeclaration() || !spBinding->m_pkIndexStreamRef)
+            {
+                return false;
+            }
+            // A replacement shader can bind successfully while ignoring the instance stream.
+            const NiTPrimitiveArray<NiUInt16>& kStreams = spBinding->m_kStreamsToSet;
+            bool bHasInstanceStream = false;
+            const bool bValidStreamZero = kStreams.GetSize() &&
+                !pkProxy->GetStreamRefAt(kStreams.GetAt(0))->IsPerInstance();
+            for (NiUInt32 uiElement = 0; uiElement < kStreams.GetSize(); ++uiElement)
+                if (pkProxy->GetStreamRefAt(kStreams.GetAt(uiElement))->IsPerInstance())
+                    bHasInstanceStream = true;
+            const NiSemanticAdapterTable& kSemantics = pkShader->GetSemanticAdapterTable();
+            NiUInt32 uiInstanceRows = 0;
+            for (NiUInt32 uiElement =
+                0; uiElement < kSemantics.GetNumAllocatedTableEntries(); ++uiElement)
+            {
+                if (kSemantics.GetGenericSemanticName(uiElement) ==
+                    NiCommonSemantics::INSTANCETRANSFORMS())
+                {
+                    const NiUInt32 uiRow = kSemantics.GetGenericSemanticIndex(uiElement);
+                    if (uiRow < 5)
+                        uiInstanceRows |= 1u << uiRow;
+                }
+            }
+            if (!bValidStreamZero || !bHasInstanceStream || uiInstanceRows != (bInstanceUV ? 31u : 7u))
+            {
+                return false;
+            }
+            NiDataStreamRef* pkStreamRef = pkProxy->GetVisibleInstanceStream();
+            NiDataStream* pkStream = pkStreamRef->GetDataStream();
+            NiPoint4* pkDest = static_cast<NiPoint4*>(pkStream->Lock(NiDataStream::LOCK_WRITE));
+            if (!pkDest)
+            {
+                return false;
+            }
+            NiBound kWorldBound = pkFirstMesh->GetWorldBound();
+            for (NiUInt32 uiElement = 0; uiElement < uiRunLength; ++uiElement)
+            {
+                NiMesh& kMesh = static_cast<NiMesh&>(GetObject(uiIndex + uiElement));
+                NiInstancingUtilities::PackTransform(kMesh.GetWorldTransform(), pkDest);
+                pkDest += 3;
+                if (bInstanceUV)
+                {
+                    const NiMatrix3* pkMatrix = GetBaseMap(kMesh)->GetTextureTransform()->GetMatrix();
+                    for (NiUInt32 uiRow = 0; uiRow < 2; ++uiRow)
+                        *pkDest++ = NiPoint4(pkMatrix->GetEntry(uiRow, 0), pkMatrix->GetEntry(uiRow, 1),
+                            pkMatrix->GetEntry(uiRow, 2), 0);
+                }
+                if (uiElement)
+                    kWorldBound.Merge(&kMesh.GetWorldBound());
+            }
+            pkStream->Unlock(NiDataStream::LOCK_WRITE);
+            pkStreamRef->GetRegionForSubmesh(0).SetRange(uiRunLength);
+            pkProxy->SetWorldBound(kWorldBound);
+            m_kCache.m_kDraw.Add(*pkProxy);
+            pkShader->RenderMeshes(&m_kCache.m_kDraw);
+            m_kCache.m_kDraw.RemoveAll();
+            ++m_kRenderer.m_uiAutoInstanceBatches;
+            m_kRenderer.m_uiAutoInstancesDrawn += uiRunLength;
+            return true;
+        }
+
+    };
+};
+
+//------------------------------------------------------------------------------------------------
+void NiDX9Renderer::ClearAutoInstances()
+{
+    NiDelete m_pkAutoInstanceCache;
+    m_pkAutoInstanceCache = NULL;
+}
+
+//------------------------------------------------------------------------------------------------
+void NiDX9Renderer::RenderVisibleSequence(NiVisibleArray& kVisible, NiShader* pkBucketShader)
+{
+    const NiUInt32 uiObjectCount = kVisible.GetCount();
+    if (!m_bAutoInstancingEnabled || m_bDeviceLost || uiObjectCount < 2 ||
+        (m_pkAutoInstanceCache && m_pkAutoInstanceCache->m_bActive) ||
+        !(GetFlags() & CAPS_HARDWAREINSTANCING))
+    {
+        NiRenderer::RenderVisibleSequence(kVisible, pkBucketShader);
+        return;
+    }
+    if (!m_pkAutoInstanceCache)
+        m_pkAutoInstanceCache = NiNew AutoInstanceCache();
+    AutoInstanceCache& kCache = *m_pkAutoInstanceCache;
+    struct ActiveSequence
+    {
+        bool& m_bActive;
+        explicit ActiveSequence(bool& bActive) :
+            m_bActive(bActive)
+        {
+            m_bActive = true;
+        }
+        ~ActiveSequence()
+        {
+            m_bActive = false;
+        }
+    } kActiveSequence(kCache.m_bActive);
+    const NiUInt32 uiFrame = GetFrameID();
+    if (uiFrame - kCache.m_uiLastSweep >= 120)
+    {
+        for (AutoInstanceCache::CacheEntry& kEntry : kCache.m_akEntries)
+            if (uiFrame - kEntry.m_uiLastFrame >= 120)
+                kEntry.m_spMesh = NULL;
+        kCache.m_uiLastSweep = uiFrame;
+    }
+    AutoInstanceCache::RenderSequence kSequence = { *this, kCache, kVisible, pkBucketShader,
+        uiObjectCount, uiFrame };
+    kSequence.Render();
+}

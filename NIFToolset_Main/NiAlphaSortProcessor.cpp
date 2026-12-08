@@ -81,13 +81,7 @@ void NiAlphaSortProcessor::PreRenderProcessList(const NiVisibleArray* pkInput,
 
     // Immediately render transparent objects now that they've been sorted.  Note that the array
     // is organized such that the "back-most" object appears at the end of the array.
-    const unsigned int uiGeometryCount = kOutput.GetCount();
-    for (unsigned int ui = uiGeometryCount; ui > 0; ui--)
-    {
-        NiAVObject* pkAVObj = &kOutput.GetAt(ui - 1);
-        EE_ASSERT(NiIsKindOf(NiRenderObject, pkAVObj));
-        reinterpret_cast<NiRenderObject*>(pkAVObj)->RenderImmediate(pkRenderer);
-    }
+    pkRenderer->RenderVisibleSequence(kOutput, NULL);
 
     // Ensure array is clear for next render view.
     kOutput.RemoveAll();

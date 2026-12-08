@@ -474,7 +474,8 @@ bool NiStandardMaterialDescriptor::SetTransformDescriptor(
     else if (pkMesh->RequiresMaterialOption(
         NiRenderObjectMaterialOption::TRANSFORM_INSTANCED()))
     {
-        SetTRANSFORM(NiStandardMaterial::TRANSFORM_INSTANCED);
+        SetTRANSFORM(pkMesh->HasInstanceBaseUV()
+            ? NiStandardMaterial::TRANSFORM_INSTANCED_UV : NiStandardMaterial::TRANSFORM_INSTANCED);
     }
     else
     {

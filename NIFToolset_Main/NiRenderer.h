@@ -424,6 +424,9 @@ public:
 
     // Primitive rendering. This function should never be called directly by
     // an application. It should only be called from RenderImmediate.
+    // A shader bucket is traversed forwards. Sorted alpha is traversed backwards.
+    virtual void RenderVisibleSequence(NiVisibleArray& kVisible,
+        NiShader* pkBucketShader);
     inline void RenderMesh(NiRenderObject* pkMesh);
 
     bool MapWindowPointToBufferPoint(unsigned int uiX, unsigned int uiY,

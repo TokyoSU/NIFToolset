@@ -88,6 +88,10 @@ public:
     inline void SetConvertBlendIndicesToD3DColor(bool bConvert);
 
     // Query shader for presence of shader programs
+    unsigned int GetRenderPassCount() const
+    {
+        return m_uiPassCount;
+    }
     virtual bool GetVSPresentAllPasses() const;
     virtual bool GetVSPresentAnyPass() const;
     virtual bool GetPSPresentAllPasses() const;

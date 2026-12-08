@@ -47,7 +47,8 @@ public:
         // palette of transforms using per-vertex indices.
         TRANSFORM_SKINNED,
         // This value is reserved and should not be used.
-        TRANSFORM_RESERVED,
+        TRANSFORM_INSTANCED_UV,
+        TRANSFORM_RESERVED = TRANSFORM_INSTANCED_UV,
         // Instanced vertex transformations.
         TRANSFORM_INSTANCED,
         // Maximum transform enum

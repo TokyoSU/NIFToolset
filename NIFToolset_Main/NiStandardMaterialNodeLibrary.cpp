@@ -1282,6 +1282,33 @@ EE_NOINLINE static void CreateFragment14(NiMaterialNodeLibrary* pkLib)
     pkLib->AddNode(pkFrag);
 }
 //--------------------------------------------------------------------------------------------------
+static void CreateInstanceTextureUV(NiMaterialNodeLibrary* pkLibrary)
+{
+    NiMaterialFragmentNode* pkNode = NiNew NiMaterialFragmentNode();
+    pkNode->SetType("Vertex");
+    pkNode->SetName("InstanceTextureUV");
+    const char* apcNames[] = { "TexCoord", "U", "V", "TexCoordOut" };
+    for (unsigned int uiResource = 0; uiResource < 4; ++uiResource)
+    {
+        NiMaterialResource* pkResource = NiNew NiMaterialResource();
+        pkResource->SetType(uiResource == 1 || uiResource == 2 ? "float4" : "float2");
+        pkResource->SetSemantic("TexCoord");
+        pkResource->SetVariable(apcNames[uiResource]);
+        if (uiResource == 3)
+            pkNode->AddOutputResource(pkResource);
+        else
+            pkNode->AddInputResource(pkResource);
+    }
+    NiCodeBlock* pkCode = NiNew NiCodeBlock();
+    pkCode->SetLanguage("hlsl/Cg");
+    pkCode->SetPlatform("DX9");
+    pkCode->SetTarget("vs_1_1");
+    pkCode->SetText("TexCoordOut = float2(dot(float3(TexCoord,1), U.xyz), "
+        "dot(float3(TexCoord,1), V.xyz));");
+    pkNode->AddCodeBlock(pkCode);
+    pkLibrary->AddNode(pkNode);
+}
+
 EE_NOINLINE static void CreateFragment15(NiMaterialNodeLibrary* pkLib)
 {
     NiMaterialFragmentNode* pkFrag = NiNew NiMaterialFragmentNode();
@@ -6964,6 +6991,7 @@ NiMaterialNodeLibrary*
     CreateFragment12(pkLib);
     CreateFragment13(pkLib);
     CreateFragment14(pkLib);
+    CreateInstanceTextureUV(pkLib);
     CreateFragment15(pkLib);
     CreateFragment16(pkLib);
     CreateFragment17(pkLib);

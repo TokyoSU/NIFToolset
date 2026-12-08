@@ -517,6 +517,7 @@ NiDX9Renderer::NiDX9Renderer() :
 //------------------------------------------------------------------------------------------------
 NiDX9Renderer::~NiDX9Renderer()
 {
+    ClearAutoInstances();
 //CODEBLOCK(1) - DO NOT DELETE THIS LINE
 
     if (m_ulDeviceThreadID != NiGetCurrentThreadId())
@@ -1163,6 +1164,7 @@ void NiDX9Renderer::SetDefaultProgramCache(
 //------------------------------------------------------------------------------------------------
 bool NiDX9Renderer::Recreate()
 {
+    ClearAutoInstances();
     NIASSERT_D3D9_DEVICE_THREAD;
 
     // Wait for all floodgate tasks to complete. This is needed since there may

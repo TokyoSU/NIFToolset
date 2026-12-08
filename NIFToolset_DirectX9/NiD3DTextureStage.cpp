@@ -298,23 +298,8 @@ void NiD3DTextureStage::DisableStage()
 //--------------------------------------------------------------------------------------------------
 void NiD3DTextureStage::DisableStage(unsigned int uiStage)
 {
-    while (uiStage < NiD3DPass::ms_uiMaxTextureBlendStages)
-    {
-        ms_pkD3DRenderState->SetTexture(uiStage, 0);
-        ms_pkD3DRenderState->SetTextureStageState(uiStage, D3DTSS_COLOROP,
-            D3DTOP_DISABLE);
-        ms_pkD3DRenderState->SetTextureStageState(uiStage, D3DTSS_ALPHAOP,
-            D3DTOP_DISABLE);
-        ms_pkD3DRenderState->SetTextureStageState(uiStage,
-            D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-        uiStage++;
-    }
-
-    while (uiStage < NiD3DPass::ms_uiMaxSamplers)
-    {
-        ms_pkD3DRenderState->SetTexture(uiStage, 0);
-        uiStage++;
-    }
+    ms_pkD3DRenderState->DisableUnusedTextureStages(uiStage,
+        NiD3DPass::ms_uiMaxTextureBlendStages, NiD3DPass::ms_uiMaxSamplers);
 }
 
 //--------------------------------------------------------------------------------------------------

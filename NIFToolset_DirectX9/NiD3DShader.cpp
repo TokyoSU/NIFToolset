@@ -536,8 +536,11 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
 
         NiUInt32 uiRegionOffset = kRegion.GetStartIndex() * uiStride;
 
-        const UINT frequency = instanced && pkStreamRef->IsPerInstance() ?
-            D3DSTREAMSOURCE_INSTANCEDATA | 1u : instanceFrequency;
+        UINT frequency = 1;
+        if (instanced && uiVertexStreamsSet == 0)
+            frequency = instanceFrequency;
+        else if (instanced && pkStreamRef->IsPerInstance())
+            frequency = D3DSTREAMSOURCE_INSTANCEDATA | 1u;
         HRESULT hr = m_pkD3DDevice->SetStreamSourceFreq(uiVertexStreamsSet, frequency);
         EE_ASSERT(SUCCEEDED(hr));
 

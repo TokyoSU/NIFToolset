@@ -15,6 +15,7 @@
 #include "NiMainPCH.h"
 
 #include "NiRenderer.h"
+#include "NiVisibleArray.h"
 #include "NiAccumulator.h"
 #include "NiNode.h"
 #include "NiCamera.h"
@@ -86,6 +87,16 @@ NiRenderer::~NiRenderer()
 }
 
 //------------------------------------------------------------------------------------------------
+void NiRenderer::RenderVisibleSequence(NiVisibleArray& kVisible,
+        NiShader* pkBucketShader)
+{
+    if (pkBucketShader)
+        pkBucketShader->RenderMeshes(&kVisible);
+    else
+        for (NiUInt32 uiIndex = kVisible.GetCount(); uiIndex > 0; --uiIndex)
+            kVisible.GetAt(uiIndex - 1).RenderImmediate(this);
+}
+
 void NiRenderer::RemoveEffect(NiDynamicEffect* pkEffect)
 {
     if (ms_pkRenderer)

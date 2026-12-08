@@ -15,6 +15,10 @@
 #include "NiD3DRendererPCH.h"
 
 #include "NiDX9DataStream.h"
+#include <mutex>
+#include <unordered_map>
+#include <string_view>
+#include <cstring>
 
 #include "NiDX9Error.h"
 #include "NiDX9Renderer.h"
@@ -132,6 +136,7 @@ NiDX9DataStream::~NiDX9DataStream()
 //--------------------------------------------------------------------------------------------------
 void NiDX9DataStream::Resize(NiUInt32 uiSize)
 {
+    m_spGeometryIdentity.reset();
     Deallocate();
 
     m_uiSize = uiSize;
@@ -672,6 +677,53 @@ LPDIRECT3DINDEXBUFFER9 NiDX9DataStream::GetIndexBuffer() const
 }
 
 //--------------------------------------------------------------------------------------------------
+// Only small immutable streams retain a canonical copy. Weak entries let the
+// last owner release it as soon as the corresponding geometry is unloaded.
+const void* NiDX9DataStream::GetStaticGeometryIdentity()
+{
+    if (m_spGeometryIdentity && m_uiIdentityRevision == GetRevisionID())
+        return m_spGeometryIdentity.get();
+    m_spGeometryIdentity.reset();
+    m_uiIdentityRevision = GetRevisionID();
+    if (!m_pucLocalBufferCopy || !m_uiSize || m_uiSize > 65536 ||
+        !(GetAccessMask() & ACCESS_CPU_WRITE_STATIC) ||
+        (GetAccessMask() & (ACCESS_CPU_WRITE_MUTABLE | ACCESS_CPU_WRITE_VOLATILE)))
+        return NULL;
+    using Bytes = std::vector<NiUInt8>;
+    using Pool = std::unordered_multimap<size_t, std::weak_ptr<const Bytes>>;
+    static Pool kPool;
+    static std::mutex kMutex;
+    static unsigned int uiInsertions = 0;
+    const size_t stHash = std::hash<std::string_view>{}(std::string_view(
+        reinterpret_cast<const char*>(m_pucLocalBufferCopy), m_uiSize));
+    std::lock_guard<std::mutex> kGuard(kMutex);
+    auto kRange = kPool.equal_range(stHash);
+    for (Pool::iterator kIter = kRange.first; kIter != kRange.second; ++kIter)
+    {
+        std::shared_ptr<const Bytes> spBytes = kIter->second.lock();
+        if (spBytes && spBytes->size() == m_uiSize &&
+            std::memcmp(spBytes->data(), m_pucLocalBufferCopy, m_uiSize) == 0)
+        {
+            m_spGeometryIdentity = spBytes;
+            return spBytes.get();
+        }
+    }
+    if (++uiInsertions % 256 == 0)
+    {
+        for (Pool::iterator kIter = kPool.begin(); kIter != kPool.end(); )
+        {
+            if (kIter->second.expired())
+                kIter = kPool.erase(kIter);
+            else
+                ++kIter;
+        }
+    }
+    m_spGeometryIdentity = std::make_shared<Bytes>(m_pucLocalBufferCopy,
+        m_pucLocalBufferCopy + m_uiSize);
+    kPool.emplace(stHash, m_spGeometryIdentity);
+    return m_spGeometryIdentity.get();
+}
+
 void NiDX9DataStream::UpdateD3DBuffers(bool bReleaseSystemMemory)
 {
     // Only want to update GPU-readable buffers
@@ -702,6 +754,7 @@ void NiDX9DataStream::UpdateD3DBuffers(bool bReleaseSystemMemory)
         (GetAccessMask() & NiDataStream::ACCESS_CPU_READ) == 0 &&
         (GetAccessMask() & NiDataStream::ACCESS_CPU_WRITE_STATIC) != 0)
     {
+        GetStaticGeometryIdentity();
         if (m_pucLocalBufferCopy)
             NiFree(m_pucLocalBufferCopy);
         m_pucLocalBufferCopy = NULL;
@@ -871,6 +924,8 @@ void NiDX9DataStream::DX9Unlock()
 void* NiDX9DataStream::MapBuffer(NiUInt8 uiLockType,
     NiUInt32, NiUInt32)
 {
+    if (uiLockType & (LOCK_WRITE | LOCK_TOOL_WRITE))
+        m_spGeometryIdentity.reset();
     // If allocate failed, the code below will fall through safely
     // but return NULL pointer values
 
@@ -947,6 +1002,7 @@ void* NiDX9DataStream::MapBuffer(NiUInt8 uiLockType,
 //--------------------------------------------------------------------------------------------------
 void NiDX9DataStream::SetAccessMask(NiUInt8 uiAccessMask)
 {
+    m_spGeometryIdentity.reset();
     m_uiAccessMask = uiAccessMask;
 }
 

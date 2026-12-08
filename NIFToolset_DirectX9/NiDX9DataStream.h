@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include <memory>
+#include <vector>
 #include <NiDataStream.h>
 #include <NiDataStreamLockPolicy.h>
 
@@ -80,6 +82,8 @@ public:
     // Resizes the data stream
     void Resize(NiUInt32 uiSize) override;
 
+    // Exact, interned bytes for small immutable geometry. Null means unavailable.
+    const void* GetStaticGeometryIdentity();
     void SetAccessMask(NiUInt8 uiAccessMask);
 
     void* MapBuffer(NiUInt8 uiLockType, NiUInt32 uiReadLockCount,
@@ -127,6 +131,8 @@ protected:
     D3DPOOL DetermineD3DPool();
 
     NiDX9BufferInfo* m_pkDX9BufferInfo;
+    NiUInt32 m_uiIdentityRevision = 0;
+    std::shared_ptr<const std::vector<NiUInt8>> m_spGeometryIdentity;
     NiUInt8* m_pucLocalBufferCopy;
 
     NiUInt32 m_uiDX9UsageFlags;
