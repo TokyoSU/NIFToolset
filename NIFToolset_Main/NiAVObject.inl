@@ -34,7 +34,7 @@ inline const NiNode* NiAVObject::GetParent() const
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetAppCulled() const
 {
-    return GetBit(APP_CULLED_MASK);
+    return ((m_uFlags & APP_CULLED_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -46,7 +46,7 @@ inline void NiAVObject::SetAppCulled(bool bAppCulled)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetSelectiveUpdate() const
 {
-    return GetBit(SELECTIVE_UPDATE_MASK);
+    return ((m_uFlags & SELECTIVE_UPDATE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -58,7 +58,7 @@ inline void NiAVObject::SetSelectiveUpdate(bool bUpdate)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetSelectiveUpdateTransforms() const
 {
-    return GetBit(SELECTIVE_XFORMS_MASK);
+    return ((m_uFlags & SELECTIVE_XFORMS_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -70,7 +70,7 @@ inline void NiAVObject::SetSelectiveUpdateTransforms(bool bUpdate)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetSelectiveUpdatePropertyControllers() const
 {
-    return GetBit(SELECTIVE_PROP_CONTROLLER_MASK);
+    return ((m_uFlags & SELECTIVE_PROP_CONTROLLER_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -82,7 +82,7 @@ inline void NiAVObject::SetSelectiveUpdatePropertyControllers(bool bUpdate)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetSelectiveUpdateRigid() const
 {
-    return GetBit(SELECTIVE_RIGID_MASK);
+    return ((m_uFlags & SELECTIVE_RIGID_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -94,7 +94,7 @@ inline void NiAVObject::SetSelectiveUpdateRigid(bool bRigid)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetSelectiveUpdateTransformsOverride() const
 {
-    return GetBit(SELECTIVE_XFORMS_OVERRIDE_MASK);
+    return ((m_uFlags & SELECTIVE_XFORMS_OVERRIDE_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -358,7 +358,7 @@ inline void NiAVObject::SetDisplayObject(bool bDisplay)
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::GetDisplayObject() const
 {
-    return GetBit(DISPLAY_OBJECT_MASK);
+    return ((m_uFlags & DISPLAY_OBJECT_MASK) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -389,19 +389,19 @@ inline void NiAVObject::SetSortObject(bool bSort)
 inline bool NiAVObject::GetSortObject() const
 {
     // Invert the meaning of the flag
-    return !GetBit(DISABLE_SORTING);
+    return !((m_uFlags & DISABLE_SORTING) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::IsNode()
 {
-    return GetBit(IS_NODE);
+    return ((m_uFlags & IS_NODE) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------
 inline bool NiAVObject::IsLeaf()
 {
-    return !GetBit(IS_NODE);
+    return !((m_uFlags & IS_NODE) != 0);
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -104,7 +104,12 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
 
     bool bReturn = false;
 
-    if (pkEntry->IsMatrix3() || pkEntry->IsMatrix4())
+    // Read the attribute type once: each IsXXX() call goes through
+    // GetAttributeType() and the static table (3 calls per test in Debug).
+    const NiShaderAttributeDesc::AttributeType eType =
+        pkEntry->GetAttributeType();
+
+    if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_MATRIX3) || (eType == NiShaderAttributeDesc::ATTRIB_TYPE_MATRIX4))
     {
 #if defined(NIDEBUG)
         D3DXHANDLE pkVariable = m_pkConstantTable->GetConstantByName(NULL,
@@ -140,7 +145,7 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
         }
         else
         {
-            if (pkEntry->IsMatrix3() || pkEntry->GetRegisterCount() == 3)
+            if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_MATRIX3) || pkEntry->GetRegisterCount() == 3)
                 uiRegSizeOfMatrix = 3;
 
             uiNumMatrices = pkEntry->GetRegisterCount() / uiRegSizeOfMatrix;
@@ -170,10 +175,10 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
             }
         }
     }
-    else if (pkEntry->IsPoint2() ||
-        pkEntry->IsPoint3() ||
-        pkEntry->IsPoint4() ||
-        pkEntry->IsColor())
+    else if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_POINT2) ||
+        (eType == NiShaderAttributeDesc::ATTRIB_TYPE_POINT3) ||
+        (eType == NiShaderAttributeDesc::ATTRIB_TYPE_POINT4) ||
+        (eType == NiShaderAttributeDesc::ATTRIB_TYPE_COLOR))
     {
 #if defined(NIDEBUG)
         D3DXHANDLE pkVariable = m_pkConstantTable->GetConstantByName(NULL,
@@ -196,7 +201,7 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
             bReturn = true;
         }
     }
-    else if (pkEntry->IsFloat())
+    else if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_FLOAT))
     {
 #if defined(NIDEBUG)
         D3DXHANDLE pkVariable = m_pkConstantTable->GetConstantByName(NULL,
@@ -217,7 +222,7 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
             bReturn = true;
         }
     }
-    else if (pkEntry->IsUnsignedInt())
+    else if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_UNSIGNEDINT))
     {
 #if defined(NIDEBUG)
         D3DXHANDLE pkVariable = m_pkConstantTable->GetConstantByName(NULL,
@@ -247,7 +252,7 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
                 pkEntry->GetRegisterCount());
         }
     }
-    else if (pkEntry->IsBool())
+    else if ((eType == NiShaderAttributeDesc::ATTRIB_TYPE_BOOL))
     {
 #if defined(NIDEBUG)
         D3DXHANDLE pkVariable = m_pkConstantTable->GetConstantByName(NULL,
@@ -279,7 +284,7 @@ bool NiD3DHLSLPixelShader::SetShaderConstant(
     }
     else
     {
-        EE_ASSERT(pkEntry->IsString() || pkEntry->IsTexture());
+        EE_ASSERT((eType == NiShaderAttributeDesc::ATTRIB_TYPE_STRING) || (eType == NiShaderAttributeDesc::ATTRIB_TYPE_TEXTURE));
     }
 
     return bReturn;

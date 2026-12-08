@@ -128,7 +128,9 @@ void NiD3DShader::Do_RenderMeshes(NiVisibleArray* pkVisibleArray)
         uiRenderObjectIndex < uiRenderObjectCount;
         uiRenderObjectIndex++)
     {
-        NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, &pkVisibleArray->GetAt(uiRenderObjectIndex));
+        // Plain cast: every object rendered by a D3D shader is an NiMesh, and
+        // NiVerifyStaticCast walks the RTTI chain in Debug on every draw.
+        NiMesh* pkMesh = (NiMesh*)(&pkVisibleArray->GetAt(uiRenderObjectIndex));
 
         // Enable the PHASE_PER_LIGHTSTATE phase if the dynamic effect
         // state has changed and the previous states have been
@@ -482,7 +484,7 @@ unsigned int NiD3DShader::SetupShaderPrograms(const NiRenderCallContext& kRCC)
 //------------------------------------------------------------------------------------------------
 unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
 {
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = (NiMesh*)(kRCC.m_pkMesh);
     unsigned int uiRet = 0;
 
     EE_ASSERT(NiRenderer::GetRenderer());
@@ -498,8 +500,8 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
 
     if (pkIndexStreamRef)
     {
-        NiDX9DataStream* pkIndexStream = NiVerifyStaticCast(NiDX9DataStream,
-            pkIndexStreamRef->GetDataStream());
+        NiDX9DataStream* pkIndexStream =
+            (NiDX9DataStream*)(pkIndexStreamRef->GetDataStream());
 
         pkIndexStream->UpdateD3DBuffers();
         m_pkD3DDevice->SetIndices(pkIndexStream->GetIndexBuffer());
@@ -515,6 +517,7 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
         NiInstancingUtilities::GetVisibleInstanceCount(pkMesh) : 1;
     unsigned int uiStreamCount = kStreamsToSet.GetSize();
     unsigned int uiVertexStreamsSet = 0;
+    const NiUInt32 uiSubmesh = kRCC.m_uiSubmesh;
     for (unsigned int uiStream = 0;
         uiStream < uiStreamCount;
         uiStream++)
@@ -524,14 +527,14 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
             pkMesh->GetStreamRefAt(uiStreamRefIndex);
 
         NiDX9DataStream* pkStream =
-            NiVerifyStaticCast(NiDX9DataStream, pkStreamRef->GetDataStream());
+            (NiDX9DataStream*)(pkStreamRef->GetDataStream());
 
         pkStream->UpdateD3DBuffers();
 
         // Get the appropriate slot and the offset to that slot
 
         NiDataStream::Region& kRegion =
-            pkStreamRef->GetRegionForSubmesh(kRCC.m_uiSubmesh);
+            pkStreamRef->GetRegionForSubmesh(uiSubmesh);
 
         NiUInt32 uiStride = pkStream->GetStride();
         if (pkStream->GetGPUConstantSingleEntry())
@@ -574,7 +577,7 @@ unsigned int NiD3DShader::PreRenderSubmesh(const NiRenderCallContext& kRCC)
 //------------------------------------------------------------------------------------------------
 unsigned int NiD3DShader::PostRenderSubmesh(const NiRenderCallContext& kRCC)
 {
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = (NiMesh*)(kRCC.m_pkMesh);
     unsigned int uiRet = 0;
 
     if (pkMesh->GetInstanced())

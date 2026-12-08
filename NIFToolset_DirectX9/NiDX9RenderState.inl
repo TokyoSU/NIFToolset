@@ -349,25 +349,31 @@ inline void NiDX9RenderState::ClearDeclaration(
 inline void NiDX9RenderState::SetRenderState(D3DRENDERSTATETYPE eState,
     unsigned int uiValue, bool bSave)
 {
-    if (m_akRenderStateSettings[eState].GetValue() != uiValue)
+    NiRenderStateSetting& kSetting = m_akRenderStateSettings[eState];
+    if (kSetting.m_uiCurrValue != uiValue)
     {
         m_pkD3DDevice->SetRenderState(eState, uiValue);
         NIMETRICS_DX9RENDERER_AGGREGATEVALUE(RENDER_STATE_CHANGES, 1);
     }
-    m_akRenderStateSettings[eState].SetValue(uiValue, bSave);
-    MarkRenderStateDirty(eState);
+    if (bSave)
+        kSetting.m_uiPrevValue = kSetting.m_uiCurrValue;
+    kSetting.m_uiCurrValue = uiValue;
+    m_auiDirtyRenderStates[(unsigned int)eState >> 5] |=
+        1u << ((unsigned int)eState & 31);
 }
 
 //--------------------------------------------------------------------------------------------------
 inline void NiDX9RenderState::SetRenderState(D3DRENDERSTATETYPE eState,
     unsigned int uiValue)
 {
-    if (m_akRenderStateSettings[eState].GetValue() != uiValue)
+    NiRenderStateSetting& kSetting = m_akRenderStateSettings[eState];
+    if (kSetting.m_uiCurrValue != uiValue)
     {
         m_pkD3DDevice->SetRenderState(eState, uiValue);
         NIMETRICS_DX9RENDERER_AGGREGATEVALUE(RENDER_STATE_CHANGES, 1);
-        m_akRenderStateSettings[eState].SetValue(uiValue, false);
-        MarkRenderStateDirty(eState);
+        kSetting.m_uiCurrValue = uiValue;
+        m_auiDirtyRenderStates[(unsigned int)eState >> 5] |=
+            1u << ((unsigned int)eState & 31);
     }
 }
 
@@ -402,12 +408,13 @@ inline void NiDX9RenderState::SetTextureStageState(unsigned int uiStage,
 inline void NiDX9RenderState::SetTextureStageState(unsigned int uiStage,
     D3DTEXTURESTAGESTATETYPE eState, unsigned int uiValue)
 {
-    if (m_akTextureStageStateSettings[uiStage][eState].GetValue() != uiValue)
+    NiRenderStateSetting& kSetting =
+        m_akTextureStageStateSettings[uiStage][eState];
+    if (kSetting.m_uiCurrValue != uiValue)
     {
         TouchTextureStage(uiStage);
         m_pkD3DDevice->SetTextureStageState(uiStage, eState, uiValue);
-        m_akTextureStageStateSettings[uiStage][eState].SetValue(uiValue,
-            false);
+        kSetting.m_uiCurrValue = uiValue;
     }
 }
 
@@ -477,10 +484,11 @@ inline void NiDX9RenderState::SetSamplerState(unsigned int uiStage,
 inline void NiDX9RenderState::SetSamplerState(unsigned int uiStage,
     D3DSAMPLERSTATETYPE eState, unsigned int uiValue)
 {
-    if (m_akSamplerStateSettings[uiStage][eState].GetValue() != uiValue)
+    NiRenderStateSetting& kSetting = m_akSamplerStateSettings[uiStage][eState];
+    if (kSetting.m_uiCurrValue != uiValue)
     {
         m_pkD3DDevice->SetSamplerState(uiStage, eState, uiValue);
-        m_akSamplerStateSettings[uiStage][eState].SetValue(uiValue, false);
+        kSetting.m_uiCurrValue = uiValue;
     }
 }
 

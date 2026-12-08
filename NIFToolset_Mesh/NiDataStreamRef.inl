@@ -62,7 +62,8 @@ inline NiUInt32 NiDataStreamRef::GetTotalCount() const
 inline NiUInt32 NiDataStreamRef::GetCount(NiUInt32 uiSubmeshIdx) const
 {
     EE_ASSERT(m_spDataStream);
-    return m_spDataStream->GetCount(RemapSubmeshToRegion(uiSubmeshIdx));
+    EE_ASSERT(m_uiSubmeshToRegionIndexMapCount > uiSubmeshIdx);
+    return m_spDataStream->GetCount(m_puiSubmeshToRegionIndexMap[uiSubmeshIdx]);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -83,18 +84,20 @@ inline NiDataStream::Usage NiDataStreamRef::GetUsage() const
 inline NiDataStream::Region& NiDataStreamRef::GetRegionForSubmesh(
     NiUInt32 uiSubmeshIdx)
 {
-    NiUInt32 uiRegionIdx = RemapSubmeshToRegion(uiSubmeshIdx);
+    // Same as RemapSubmeshToRegion(), written in place (one call less in Debug).
+    EE_ASSERT(m_uiSubmeshToRegionIndexMapCount > uiSubmeshIdx);
     EE_ASSERT(m_spDataStream);
-    return m_spDataStream->GetRegion(uiRegionIdx);
+    return m_spDataStream->GetRegion(m_puiSubmeshToRegionIndexMap[uiSubmeshIdx]);
 }
 
 //--------------------------------------------------------------------------------------------------
 inline const NiDataStream::Region& NiDataStreamRef::GetRegionForSubmesh(
     NiUInt32 uiSubmeshIdx) const
 {
-    NiUInt32 uiRegionIdx = RemapSubmeshToRegion(uiSubmeshIdx);
+    // Same as RemapSubmeshToRegion(), written in place (one call less in Debug).
+    EE_ASSERT(m_uiSubmeshToRegionIndexMapCount > uiSubmeshIdx);
     EE_ASSERT(m_spDataStream);
-    return m_spDataStream->GetRegion(uiRegionIdx);
+    return m_spDataStream->GetRegion(m_puiSubmeshToRegionIndexMap[uiSubmeshIdx]);
 }
 
 //--------------------------------------------------------------------------------------------------

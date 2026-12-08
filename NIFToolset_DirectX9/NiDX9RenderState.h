@@ -413,6 +413,9 @@ protected:
         unsigned int GetPrevValue() const;
 
     private:
+        // The setters below read/write the fields directly: in Debug,
+        // GetValue()/SetValue() are real calls on every state change test.
+        friend class NiDX9RenderState;
         unsigned int m_uiCurrValue;
         unsigned int m_uiPrevValue;
     };

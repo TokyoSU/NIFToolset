@@ -552,7 +552,7 @@ NiShaderError NiD3DShaderConstantMap::SetShaderConstants(
     m_pkLastShaderProgram = pkShaderProgram;
 
     // Functions called from here will assume that pkMesh is not NULL.
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
 
     // The implementation just cycles through the list, updating the
     // constants.
@@ -1538,9 +1538,15 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     NiD3DShaderProgram* pkShaderProgram,
     NiShaderConstantMapEntry* pkEntry)
 {
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
     const NiPropertyState* pkState = kRCC.m_pkState;
     const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
+
+    // Shared scratch buffers for every case below. In Debug, each block-local
+    // array gets its own stack slot checked by _RTC_CheckStackVars; sharing
+    // them keeps the frame small (only one case runs per call).
+    D3DXALIGNEDMATRIX kTempMat;
+    float afTemp4[4];
 
     NiShaderError eResult = NISHADERERR_OK;
     unsigned int uiInternal = pkEntry->GetInternal();
@@ -1640,7 +1646,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1684,7 +1689,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1728,7 +1732,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1772,7 +1775,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1816,7 +1818,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1860,7 +1861,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1904,7 +1904,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1948,7 +1947,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -1992,7 +1990,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -2036,7 +2033,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
                 }
             }
 
-            D3DXALIGNEDMATRIX kTempMat;
             SetupTextureTransformMatrix(kTempMat, pkMatrix, bInv, bTrans);
             if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
                 eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -2064,7 +2060,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             NiMaterialProperty* pkMaterial = pkState->GetMaterial();
             if (pkMaterial)
             {
-                float kColor[4];
+                float (&kColor)[4] = afTemp4;
 
                 kColor[0] = pkMaterial->GetDiffuseColor().r;
                 kColor[1] = pkMaterial->GetDiffuseColor().g;
@@ -2083,7 +2079,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             NiMaterialProperty* pkMaterial = pkState->GetMaterial();
             if (pkMaterial)
             {
-                float kColor[4];
+                float (&kColor)[4] = afTemp4;
 
                 kColor[0] = pkMaterial->GetAmbientColor().r;
                 kColor[1] = pkMaterial->GetAmbientColor().g;
@@ -2102,7 +2098,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             NiMaterialProperty* pkMaterial = pkState->GetMaterial();
             if (pkMaterial)
             {
-                float kColor[4];
+                float (&kColor)[4] = afTemp4;
 
                 kColor[0] = pkMaterial->GetSpecularColor().r;
                 kColor[1] = pkMaterial->GetSpecularColor().g;
@@ -2121,7 +2117,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             NiMaterialProperty* pkMaterial = pkState->GetMaterial();
             if (pkMaterial)
             {
-                float kColor[4];
+                float (&kColor)[4] = afTemp4;
 
                 kColor[0] = pkMaterial->GetEmittance().r;
                 kColor[1] = pkMaterial->GetEmittance().g;
@@ -2140,7 +2136,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             NiMaterialProperty* pkMaterial = pkState->GetMaterial();
             if (pkMaterial)
             {
-                float kColor[4];
+                float (&kColor)[4] = afTemp4;
 
                 kColor[0] = pkMaterial->GetShineness();
                 kColor[1] = pkMaterial->GetShineness();
@@ -2158,7 +2154,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     case SCM_DEF_EYE_POS:
         {
             D3DMATRIX kViewMat = m_pkD3DRenderer->GetInvView();
-            float kPos[4];
+            float (&kPos)[4] = afTemp4;
             kPos[0] = kViewMat._41;
             kPos[1] = kViewMat._42;
             kPos[2] = kViewMat._43;
@@ -2173,7 +2169,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     case SCM_DEF_EYE_DIR:
         {
             D3DMATRIX kViewMat = m_pkD3DRenderer->GetInvView();
-            float kDir[4];
+            float (&kDir)[4] = afTemp4;
             kDir[0] = kViewMat._31;
             kDir[1] = kViewMat._32;
             kDir[2] = kViewMat._33;
@@ -2210,7 +2206,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             }
 
             float fTime = pkFloatED->GetValue();
-            float afData[4];
+            float (&afData)[4] = afTemp4;
 
             switch (uiInternal)
             {
@@ -2268,7 +2264,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
         break;
     case SCM_DEF_AMBIENTLIGHT:
         {
-            float kAmbient[4];
+            float (&kAmbient)[4] = afTemp4;
             kAmbient[0] = kAmbient[1] = kAmbient[2] = 0.0f;
             kAmbient[3] = 1.0f;
             if (pkEffects)
@@ -2303,7 +2299,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             m_pkD3DRenderState->GetCameraNearAndFar(fNear, fFar);
             float fDensity = 1.0f / (pkFog->GetDepth() * (fFar - fNear));
 
-            float kDensity[4];
+            float (&kDensity)[4] = afTemp4;
             kDensity[0] = kDensity[1] = kDensity[2] = kDensity[3] = fDensity;
             if (!pkShaderProgram->SetShaderConstant(pkEntry, kDensity))
             {
@@ -2326,7 +2322,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
             float fFogFar = fFar +
                 m_pkD3DRenderState->GetMaxFogFactor() * fWorldDepth;
 
-            float kNearFar[4];
+            float (&kNearFar)[4] = afTemp4;
             kNearFar[0] = fFogNear;
             kNearFar[1] = fFogFar;
             kNearFar[2] = 0.0f;
@@ -2370,7 +2366,7 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     case SCM_DEF_BUMP_MATRIX:
          {
             NiTexturingProperty* pkTexProp = pkState->GetTexturing();
-            float afMatrix[4];
+            float (&afMatrix)[4] = afTemp4;
             afMatrix[0] = 1.0f;
             afMatrix[1] = 1.0f;
             afMatrix[2] = 1.0f;
@@ -2627,7 +2623,7 @@ NiShaderError NiD3DShaderConstantMap::SetAttributeConstant(
     bool bGlobal,
     NiSCMExtraData* pkSCMExtraData)
 {
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
 
     // Grab the attribute from the geometry and set it
     const void* pvValue = NULL;
@@ -3369,7 +3365,7 @@ bool NiD3DShaderConstantMap::GetDynamicEffectDataOther(
     EE_ASSERT(kRCC.m_pkWorld);
     const NiBound& kWorldBound = *kRCC.m_pkWorldBound;
     EE_ASSERT(kRCC.m_pkWorldBound);
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
     const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
     const NiPropertyState* pkState = kRCC.m_pkState;
 
@@ -3974,7 +3970,7 @@ NiShaderError NiD3DShaderConstantMap::SetObjectConstant(
     NiDynamicEffect* pkDynEffect)
 {
     NiShaderError eResult = NISHADERERR_OK;
-    NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    ((NiMesh*)(kRCC.m_pkMesh));
 
     // Get the register count for the mapping type.
     ObjectMappings eMapping = (ObjectMappings)((pkEntry->GetInternal() &
@@ -4025,7 +4021,7 @@ unsigned int NiD3DShaderConstantMap::SetupDefinedConstantValue(
 
     const NiPropertyState* pkState = kRCC.m_pkState;
 
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
 
     unsigned int uiInternal = pkEntry->GetInternal();
     switch (uiInternal)
@@ -5065,7 +5061,7 @@ unsigned int NiD3DShaderConstantMap::SetupAttributeConstantValue(
     unsigned int uiOperatorNum,
     NiShaderConstantMapEntry* pkEntry)
 {
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    NiMesh* pkMesh = ((NiMesh*)(kRCC.m_pkMesh));
 
     // Grab the attribue from the geometry and set it
     NiExtraData* pkExtra =
