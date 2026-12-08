@@ -52,6 +52,9 @@ public:
     inline void SetMaterialNeedsUpdate(bool bNeedsUpdate);
     // True when the next GetCurrentShader call would re-evaluate the material.
     inline bool IsMaterialUpdatePending(bool bGeometryDefault) const;
+    // Auto-instancing: true once per explicit DIRTY (SetMaterialNeedsUpdate(true)), so a
+    // proxy mesh can be invalidated without re-evaluating this instance's own shader.
+    inline bool ConsumeDirtyForProxy() const;
 
     inline const NiSemanticAdapterTable& GetSemanticAdapterTable() const;
     inline NiSemanticAdapterTable& GetSemanticAdapterTable();
@@ -98,6 +101,8 @@ protected:
     };
 
     MaterialUpdateFlag m_eNeedsUpdate;
+    // Set by ConsumeDirtyForProxy; cleared each time the instance becomes DIRTY again.
+    mutable bool m_bDirtyConsumedByProxy;
 };
 
 #include "NiMaterialInstance.inl"

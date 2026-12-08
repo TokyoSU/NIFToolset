@@ -463,6 +463,14 @@ protected:
 
     // Tracking render states
     NiRenderStateSetting m_akRenderStateSettings[NI_MAX_RENDER_STATES];
+    // One bit per render state whose current value may differ from its saved value.
+    // RestoreRenderState() only visits these instead of all 256 states per draw.
+    // Invariant: a clear bit implies current == previous.
+    NiUInt32 m_auiDirtyRenderStates[NI_MAX_RENDER_STATES / 32] = {};
+    inline void MarkRenderStateDirty(D3DRENDERSTATETYPE eState)
+    {
+        m_auiDirtyRenderStates[(unsigned int)eState >> 5] |= 1u << ((unsigned int)eState & 31);
+    }
 
     // Texture stage and sampler states
     NiRenderStateSetting m_akTextureStageStateSettings[

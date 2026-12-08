@@ -13,6 +13,7 @@
 
 // Precompiled Header
 #include "NiD3DRendererPCH.h"
+#include <intrin.h>
 
 #include "NiDX9RenderState.h"
 #include "NiDX9Renderer.h"
@@ -702,14 +703,33 @@ void NiDX9RenderState::SaveRenderState()
     {
         m_akRenderStateSettings[i].SaveValue();
     }
+    // current == previous everywhere now.
+    memset(m_auiDirtyRenderStates, 0, sizeof(m_auiDirtyRenderStates));
 }
 
 //--------------------------------------------------------------------------------------------------
 void NiDX9RenderState::RestoreRenderState()
 {
-    for (unsigned int i = 0; i < NI_MAX_RENDER_STATES; i++)
+    // Only states touched since the last save/restore can differ from their saved value.
+    // Restoring sets current = previous, so every bit can be cleared afterwards.
+    for (unsigned int uiWord = 0; uiWord < NI_MAX_RENDER_STATES / 32; uiWord++)
     {
-        RestoreRenderState((D3DRENDERSTATETYPE)i);
+        NiUInt32 uiBits = m_auiDirtyRenderStates[uiWord];
+        m_auiDirtyRenderStates[uiWord] = 0;
+        while (uiBits)
+        {
+            unsigned long ulBit;
+            _BitScanForward(&ulBit, uiBits);
+            uiBits &= uiBits - 1;
+            const D3DRENDERSTATETYPE eState = (D3DRENDERSTATETYPE)((uiWord << 5) | ulBit);
+            const NiUInt32 uiPrev = m_akRenderStateSettings[eState].GetPrevValue();
+            if (m_akRenderStateSettings[eState].GetValue() != uiPrev)
+            {
+                m_pkD3DDevice->SetRenderState(eState, uiPrev);
+                NIMETRICS_DX9RENDERER_AGGREGATEVALUE(RENDER_STATE_CHANGES, 1);
+                m_akRenderStateSettings[eState].SetValue(uiPrev, false);
+            }
+        }
     }
 }
 

@@ -101,6 +101,18 @@ public:
         ObjectMappings eMapping,
         NiDynamicEffect* pkDynEffect,
         const NiRenderCallContext& kRCC);
+    // Split helpers for GetDynamicEffectData (see .cpp).
+    static bool GetLightEffectData(
+        float* pfData,
+        ObjectMappings eMapping,
+        NiDynamicEffect* pkDynEffect,
+        const NiRenderCallContext& kRCC);
+    static bool GetDynamicEffectDataOther(
+        void* pvData,
+        unsigned int uiDataSize,
+        ObjectMappings eMapping,
+        NiDynamicEffect* pkDynEffect,
+        const NiRenderCallContext& kRCC);
     // *** end Emergent internal use only ***
 
 protected:
@@ -114,6 +126,11 @@ protected:
         const NiRenderCallContext& kRCC,
         NiD3DShaderProgram* pkShaderProgram,
         NiShaderConstantMapEntry* pkEntry);
+    // Hot-path helpers for SetDefinedConstant (see .cpp).
+    NiD3DError SetTransformConstant(NiD3DShaderProgram* pkShaderProgram,
+        NiShaderConstantMapEntry* pkEntry, unsigned int uiInternal);
+    NiD3DError SetDefinedConstantOther(const NiRenderCallContext& kRCC,
+        NiD3DShaderProgram* pkShaderProgram, NiShaderConstantMapEntry* pkEntry);
     virtual NiD3DError SetConstantConstant(
         const NiRenderCallContext& kRCC,
         NiD3DShaderProgram* pkShaderProgram,

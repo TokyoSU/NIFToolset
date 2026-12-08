@@ -1413,7 +1413,127 @@ NiShaderError NiD3DShaderConstantMap::SetupPredefinedEntry(
 }
 
 //--------------------------------------------------------------------------------------------------
+// SetDefinedConstant is split so the hot path keeps a small stack frame. The original
+// function declared ~30 matrices/arrays across its cases; in Debug (/RTC1) the whole
+// frame is filled on every call, for every constant of every mesh.
+//--------------------------------------------------------------------------------------------------
 NiShaderError NiD3DShaderConstantMap::SetDefinedConstant(
+    const NiRenderCallContext& kRCC,
+    NiD3DShaderProgram* pkShaderProgram,
+    NiShaderConstantMapEntry* pkEntry)
+{
+    const unsigned int uiInternal = pkEntry->GetInternal();
+    switch (uiInternal)
+    {
+    case SCM_DEF_PROJ:
+    case SCM_DEF_INVPROJ:
+    case SCM_DEF_PROJ_T:
+    case SCM_DEF_INVPROJ_T:
+    case SCM_DEF_VIEW:
+    case SCM_DEF_INVVIEW:
+    case SCM_DEF_VIEW_T:
+    case SCM_DEF_INVVIEW_T:
+    case SCM_DEF_WORLD:
+    case SCM_DEF_INVWORLD:
+    case SCM_DEF_WORLD_T:
+    case SCM_DEF_INVWORLD_T:
+    case SCM_DEF_WORLDVIEW:
+    case SCM_DEF_INVWORLDVIEW:
+    case SCM_DEF_WORLDVIEW_T:
+    case SCM_DEF_INVWORLDVIEW_T:
+    case SCM_DEF_VIEWPROJ:
+    case SCM_DEF_INVVIEWPROJ:
+    case SCM_DEF_VIEWPROJ_T:
+    case SCM_DEF_INVVIEWPROJ_T:
+    case SCM_DEF_WORLDVIEWPROJ:
+    case SCM_DEF_INVWORLDVIEWPROJ:
+    case SCM_DEF_WORLDVIEWPROJ_T:
+    case SCM_DEF_INVWORLDVIEWPROJ_T:
+        return SetTransformConstant(pkShaderProgram, pkEntry, uiInternal);
+    default:
+        return SetDefinedConstantOther(kRCC, pkShaderProgram, pkEntry);
+    }
+}
+
+// World/view/projection matrices: read the renderer's matrices by reference (no copies)
+// and multiply in place.
+//--------------------------------------------------------------------------------------------------
+NiShaderError NiD3DShaderConstantMap::SetTransformConstant(
+    NiD3DShaderProgram* pkShaderProgram,
+    NiShaderConstantMapEntry* pkEntry,
+    unsigned int uiInternal)
+{
+    D3DXALIGNEDMATRIX kTempMat;
+    bool bInv;
+    bool bTrans;
+    switch (uiInternal)
+    {
+    case SCM_DEF_PROJ:
+    case SCM_DEF_INVPROJ:
+    case SCM_DEF_PROJ_T:
+    case SCM_DEF_INVPROJ_T:
+        kTempMat = m_pkD3DRenderer->GetD3DProj();
+        bInv = (uiInternal == SCM_DEF_INVPROJ || uiInternal == SCM_DEF_INVPROJ_T);
+        bTrans = (uiInternal == SCM_DEF_PROJ_T || uiInternal == SCM_DEF_INVPROJ_T);
+        break;
+    case SCM_DEF_VIEW:
+    case SCM_DEF_INVVIEW:
+    case SCM_DEF_VIEW_T:
+    case SCM_DEF_INVVIEW_T:
+        kTempMat = m_pkD3DRenderer->GetD3DView();
+        bInv = (uiInternal == SCM_DEF_INVVIEW || uiInternal == SCM_DEF_INVVIEW_T);
+        bTrans = (uiInternal == SCM_DEF_VIEW_T || uiInternal == SCM_DEF_INVVIEW_T);
+        break;
+    case SCM_DEF_WORLD:
+    case SCM_DEF_INVWORLD:
+    case SCM_DEF_WORLD_T:
+    case SCM_DEF_INVWORLD_T:
+        kTempMat = *m_pkD3DRenderer->GetD3DWorld();
+        bInv = (uiInternal == SCM_DEF_INVWORLD || uiInternal == SCM_DEF_INVWORLD_T);
+        bTrans = (uiInternal == SCM_DEF_WORLD_T || uiInternal == SCM_DEF_INVWORLD_T);
+        break;
+    case SCM_DEF_WORLDVIEW:
+    case SCM_DEF_INVWORLDVIEW:
+    case SCM_DEF_WORLDVIEW_T:
+    case SCM_DEF_INVWORLDVIEW_T:
+        D3DXMatrixMultiply(&kTempMat, m_pkD3DRenderer->GetD3DWorld(),
+            static_cast<const D3DXMATRIX*>(&m_pkD3DRenderer->GetD3DView()));
+        bInv = (uiInternal == SCM_DEF_INVWORLDVIEW || uiInternal == SCM_DEF_INVWORLDVIEW_T);
+        bTrans = (uiInternal == SCM_DEF_WORLDVIEW_T || uiInternal == SCM_DEF_INVWORLDVIEW_T);
+        break;
+    case SCM_DEF_VIEWPROJ:
+    case SCM_DEF_INVVIEWPROJ:
+    case SCM_DEF_VIEWPROJ_T:
+    case SCM_DEF_INVVIEWPROJ_T:
+        D3DXMatrixMultiply(&kTempMat,
+            static_cast<const D3DXMATRIX*>(&m_pkD3DRenderer->GetD3DView()),
+            static_cast<const D3DXMATRIX*>(&m_pkD3DRenderer->GetD3DProj()));
+        bInv = (uiInternal == SCM_DEF_INVVIEWPROJ || uiInternal == SCM_DEF_INVVIEWPROJ_T);
+        bTrans = (uiInternal == SCM_DEF_VIEWPROJ_T || uiInternal == SCM_DEF_INVVIEWPROJ_T);
+        break;
+    default: // WORLDVIEWPROJ family
+        D3DXMatrixMultiply(&kTempMat, m_pkD3DRenderer->GetD3DWorld(),
+            static_cast<const D3DXMATRIX*>(&m_pkD3DRenderer->GetD3DView()));
+        D3DXMatrixMultiply(&kTempMat, &kTempMat,
+            static_cast<const D3DXMATRIX*>(&m_pkD3DRenderer->GetD3DProj()));
+        bInv = (uiInternal == SCM_DEF_INVWORLDVIEWPROJ ||
+            uiInternal == SCM_DEF_INVWORLDVIEWPROJ_T);
+        bTrans = (uiInternal == SCM_DEF_WORLDVIEWPROJ_T ||
+            uiInternal == SCM_DEF_INVWORLDVIEWPROJ_T);
+        break;
+    }
+
+    if (bInv)
+        D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
+    if (bTrans)
+        D3DXMatrixTranspose(&kTempMat, &kTempMat);
+
+    return pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat) ?
+        NISHADERERR_OK : NISHADERERR_SETCONSTANTFAILED;
+}
+
+//--------------------------------------------------------------------------------------------------
+NiShaderError NiD3DShaderConstantMap::SetDefinedConstantOther(
     const NiRenderCallContext& kRCC,
     NiD3DShaderProgram* pkShaderProgram,
     NiShaderConstantMapEntry* pkEntry)
@@ -1427,193 +1547,6 @@ NiShaderError NiD3DShaderConstantMap::SetDefinedConstant(
     switch (uiInternal)
     {
         // Transformations
-    case SCM_DEF_PROJ:
-    case SCM_DEF_INVPROJ:
-    case SCM_DEF_PROJ_T:
-    case SCM_DEF_INVPROJ_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVPROJ) ||
-                (uiInternal == SCM_DEF_INVPROJ_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_PROJ_T) ||
-                (uiInternal == SCM_DEF_INVPROJ_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kTempMat = m_pkD3DRenderer->GetD3DProj();
-
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
-    case SCM_DEF_VIEW:
-    case SCM_DEF_INVVIEW:
-    case SCM_DEF_VIEW_T:
-    case SCM_DEF_INVVIEW_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVVIEW) ||
-                (uiInternal == SCM_DEF_INVVIEW_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_VIEW_T) ||
-                (uiInternal == SCM_DEF_INVVIEW_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kTempMat = m_pkD3DRenderer->GetD3DView();
-
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
-    case SCM_DEF_WORLD:
-    case SCM_DEF_INVWORLD:
-    case SCM_DEF_WORLD_T:
-    case SCM_DEF_INVWORLD_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVWORLD) ||
-                (uiInternal == SCM_DEF_INVWORLD_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_WORLD_T) ||
-                (uiInternal == SCM_DEF_INVWORLD_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kTempMat = *(m_pkD3DRenderer->GetD3DWorld());
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
-    case SCM_DEF_WORLDVIEW:
-    case SCM_DEF_INVWORLDVIEW:
-    case SCM_DEF_WORLDVIEW_T:
-    case SCM_DEF_INVWORLDVIEW_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVWORLDVIEW) ||
-                (uiInternal == SCM_DEF_INVWORLDVIEW_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_WORLDVIEW_T) ||
-                (uiInternal == SCM_DEF_INVWORLDVIEW_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kD3DWorld = *(m_pkD3DRenderer->GetD3DWorld());
-            D3DXALIGNEDMATRIX kD3DView = m_pkD3DRenderer->GetD3DView();
-            D3DXALIGNEDMATRIX kTempMat = kD3DWorld * kD3DView;
-
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
-    case SCM_DEF_VIEWPROJ:
-    case SCM_DEF_INVVIEWPROJ:
-    case SCM_DEF_VIEWPROJ_T:
-    case SCM_DEF_INVVIEWPROJ_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVVIEWPROJ) ||
-                (uiInternal == SCM_DEF_INVVIEWPROJ_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_VIEWPROJ_T) ||
-                (uiInternal == SCM_DEF_INVVIEWPROJ_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kD3DView = m_pkD3DRenderer->GetD3DView();
-            D3DXALIGNEDMATRIX kD3DProj = m_pkD3DRenderer->GetD3DProj();
-            D3DXALIGNEDMATRIX kTempMat = kD3DView * kD3DProj;
-
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
-    case SCM_DEF_WORLDVIEWPROJ:
-    case SCM_DEF_INVWORLDVIEWPROJ:
-    case SCM_DEF_WORLDVIEWPROJ_T:
-    case SCM_DEF_INVWORLDVIEWPROJ_T:
-        {
-            bool bInv = false;
-            bool bTrans = false;
-
-            if ((uiInternal == SCM_DEF_INVWORLDVIEWPROJ) ||
-                (uiInternal == SCM_DEF_INVWORLDVIEWPROJ_T))
-            {
-                bInv = true;
-            }
-            if ((uiInternal == SCM_DEF_WORLDVIEWPROJ_T) ||
-                (uiInternal == SCM_DEF_INVWORLDVIEWPROJ_T))
-            {
-                bTrans = true;
-            }
-
-            D3DXALIGNEDMATRIX kD3DWorld = *(m_pkD3DRenderer->GetD3DWorld());
-            D3DXALIGNEDMATRIX kD3DView = m_pkD3DRenderer->GetD3DView();
-            D3DXALIGNEDMATRIX kD3DProj = m_pkD3DRenderer->GetD3DProj();
-            D3DXALIGNEDMATRIX kD3DWorldView = kD3DWorld * kD3DView;
-            D3DXALIGNEDMATRIX kTempMat = kD3DWorldView * kD3DProj;
-
-            if (bInv)
-                D3DXMatrixInverse(&kTempMat, 0, &kTempMat);
-            if (bTrans)
-                D3DXMatrixTranspose(&kTempMat, &kTempMat);
-
-            if (!pkShaderProgram->SetShaderConstant(pkEntry, &kTempMat))
-                eResult = NISHADERERR_SETCONSTANTFAILED;
-        }
-        break;
     case SCM_DEF_SKINBONE_MATRIX_3:
         {
             eResult = NISHADERERR_SETCONSTANTFAILED;
@@ -3071,6 +3004,9 @@ NiShaderError NiD3DShaderConstantMap::SetupObjectEntry(
 }
 
 //--------------------------------------------------------------------------------------------------
+// Hot path: per-light constants (colors, position, direction, attenuation) are by far the most
+// common object mappings. They live in their own small function so the Debug /RTC1 stack init
+// does not pay for the matrices/transforms of the projector and shadow cases.
 bool NiD3DShaderConstantMap::GetDynamicEffectData(
     void* pvData,
     unsigned int uiDataSize,
@@ -3087,21 +3023,32 @@ bool NiD3DShaderConstantMap::GetDynamicEffectData(
     EE_ASSERT(uiDataSize >= 4 * uiRegCount * sizeof(float));
 #endif
 
-    float* pfData = (float*) pvData;
+    switch (eMapping)
+    {
+    case NiShaderConstantMap::SCM_OBJ_DIMMER:
+    case NiShaderConstantMap::SCM_OBJ_UNDIMMEDAMBIENT:
+    case NiShaderConstantMap::SCM_OBJ_UNDIMMEDDIFFUSE:
+    case NiShaderConstantMap::SCM_OBJ_UNDIMMEDSPECULAR:
+    case NiShaderConstantMap::SCM_OBJ_AMBIENT:
+    case NiShaderConstantMap::SCM_OBJ_DIFFUSE:
+    case NiShaderConstantMap::SCM_OBJ_SPECULAR:
+    case NiShaderConstantMap::SCM_OBJ_WORLDPOSITION:
+    case NiShaderConstantMap::SCM_OBJ_WORLDDIRECTION:
+    case NiShaderConstantMap::SCM_OBJ_SPOTATTENUATION:
+    case NiShaderConstantMap::SCM_OBJ_ATTENUATION:
+        return GetLightEffectData((float*) pvData, eMapping, pkDynEffect, kRCC);
+    default:
+        return GetDynamicEffectDataOther(pvData, uiDataSize, eMapping, pkDynEffect, kRCC);
+    }
+}
 
-    const NiTransform& kWorld = *kRCC.m_pkWorld;
-    EE_ASSERT(kRCC.m_pkWorld);
-    const NiBound& kWorldBound = *kRCC.m_pkWorldBound;
-    EE_ASSERT(kRCC.m_pkWorldBound);
-    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
-    const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
-    const NiPropertyState* pkState = kRCC.m_pkState;
-
-    D3DMATRIX kIdentMatrix;
-    memset(&kIdentMatrix, 0, sizeof(kIdentMatrix));
-    kIdentMatrix._11 = kIdentMatrix._22 = kIdentMatrix._33 = kIdentMatrix._44
-        = 1.0f;
-
+//--------------------------------------------------------------------------------------------------
+bool NiD3DShaderConstantMap::GetLightEffectData(
+    float* pfData,
+    ObjectMappings eMapping,
+    NiDynamicEffect* pkDynEffect,
+    const NiRenderCallContext& kRCC)
+{
     switch (eMapping)
     {
     case NiShaderConstantMap::SCM_OBJ_DIMMER:
@@ -3281,6 +3228,160 @@ bool NiD3DShaderConstantMap::GetDynamicEffectData(
             pfData[3] = 1.0f;
             return false;
         }
+    case NiShaderConstantMap::SCM_OBJ_WORLDDIRECTION:
+        if (pkDynEffect)
+        {
+            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
+
+            NiPoint3 kDirection;
+            if (pkDynEffect->GetEffectType() == NiDynamicEffect::POINT_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWPOINT_LIGHT)
+            {
+                // Get the normalized vector from the light to the
+                // center of the bounding volume of the rendered object
+                // in world space.
+                kDirection = kRCC.m_pkWorldBound->GetCenter() -
+                    pkDynEffect->GetWorldTranslate();
+                kDirection.Unitize();
+            }
+            else if (pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::DIR_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWDIR_LIGHT)
+            {
+                kDirection = ((NiDirectionalLight*)
+                    pkDynEffect)->GetWorldDirection();
+            }
+            else
+            {
+                EE_ASSERT(NiIsExactKindOf(NiSpotLight, pkDynEffect));
+                kDirection = ((NiSpotLight*)
+                    pkDynEffect)->GetWorldDirection();
+            }
+
+            pfData[0] = kDirection.x;
+            pfData[1] = kDirection.y;
+            pfData[2] = kDirection.z;
+            pfData[3] = 1.0f;
+            return true;
+        }
+        else
+        {
+            pfData[0] = 1.0f;
+            pfData[1] = 0.0f;
+            pfData[2] = 0.0f;
+            pfData[3] = 1.0f;
+            return false;
+        }
+    case NiShaderConstantMap::SCM_OBJ_SPOTATTENUATION:
+        if (pkDynEffect)
+        {
+            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
+
+            if (pkDynEffect->GetEffectType() == NiDynamicEffect::SPOT_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWSPOT_LIGHT)
+            {
+                pfData[0] =
+                    ((NiSpotLight*)pkDynEffect)->GetInnerSpotAngleCos();
+                pfData[1] = ((NiSpotLight*)pkDynEffect)->GetSpotAngleCos();
+                pfData[2] = ((NiSpotLight*)pkDynEffect)->GetSpotExponent();
+                pfData[3] = 0.0f;
+            }
+            else
+            {
+                pfData[0] = -1.0f;
+                pfData[1] = 0.0f;
+                pfData[2] = 0.0f;
+                pfData[3] = 0.0f;
+            }
+            return true;
+        }
+        else
+        {
+            pfData[0] = -1.0f;
+            pfData[1] = 0.0f;
+            pfData[2] = 0.0f;
+            pfData[3] = 0.0f;
+            return false;
+        }
+    case NiShaderConstantMap::SCM_OBJ_ATTENUATION:
+        if (pkDynEffect)
+        {
+            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
+
+            if (pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::POINT_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWPOINT_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::DIR_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWDIR_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SPOT_LIGHT ||
+                pkDynEffect->GetEffectType() ==
+                NiDynamicEffect::SHADOWSPOT_LIGHT)
+            {
+                pfData[0] = 1.0f;
+                pfData[1] = ((NiLight*)pkDynEffect)->GetFalloff();
+                pfData[2] = 1.0f;
+                pfData[3] = ((NiLight*)pkDynEffect)->GetRange();
+                return true;
+            }
+            else
+            {
+                pfData[0] = 1.0f;
+                pfData[1] = 1.0f;
+                pfData[2] = 1.0f;
+                pfData[3] = 0.0f;
+                return false;
+            }
+        }
+        else
+        {
+            pfData[0] = 1.0f;
+            pfData[1] = 1.0f;
+            pfData[2] = 1.0f;
+            pfData[3] = 0.0f;
+            return false;
+        }
+    default:
+        break;
+    }
+
+    EE_FAIL("GetLightEffectData: mapping not handled");
+    return false;
+}
+
+//--------------------------------------------------------------------------------------------------
+bool NiD3DShaderConstantMap::GetDynamicEffectDataOther(
+    void* pvData,
+    unsigned int uiDataSize,
+    ObjectMappings eMapping,
+    NiDynamicEffect* pkDynEffect,
+    const NiRenderCallContext& kRCC)
+{
+    float* pfData = (float*) pvData;
+
+    const NiTransform& kWorld = *kRCC.m_pkWorld;
+    EE_ASSERT(kRCC.m_pkWorld);
+    const NiBound& kWorldBound = *kRCC.m_pkWorldBound;
+    EE_ASSERT(kRCC.m_pkWorldBound);
+    NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, kRCC.m_pkMesh);
+    const NiDynamicEffectState* pkEffects = kRCC.m_pkEffects;
+    const NiPropertyState* pkState = kRCC.m_pkState;
+
+    // Built once instead of memset + 4 stores on every call.
+    static const D3DMATRIX kIdentMatrix = {{{
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f }}};
+
+    switch (eMapping)
+    {
     case NiShaderConstantMap::SCM_OBJ_MODELPOSITION:
         if (pkDynEffect)
         {
@@ -3310,52 +3411,6 @@ bool NiD3DShaderConstantMap::GetDynamicEffectData(
         else
         {
             pfData[0] = 0.0f;
-            pfData[1] = 0.0f;
-            pfData[2] = 0.0f;
-            pfData[3] = 1.0f;
-            return false;
-        }
-    case NiShaderConstantMap::SCM_OBJ_WORLDDIRECTION:
-        if (pkDynEffect)
-        {
-            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
-
-            NiPoint3 kDirection;
-            if (pkDynEffect->GetEffectType() == NiDynamicEffect::POINT_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWPOINT_LIGHT)
-            {
-                // Get the normalized vector from the light to the
-                // center of the bounding volume of the rendered object
-                // in world space.
-                kDirection = kWorldBound.GetCenter() -
-                    pkDynEffect->GetWorldTranslate();
-                kDirection.Unitize();
-            }
-            else if (pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::DIR_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWDIR_LIGHT)
-            {
-                kDirection = ((NiDirectionalLight*)
-                    pkDynEffect)->GetWorldDirection();
-            }
-            else
-            {
-                EE_ASSERT(NiIsExactKindOf(NiSpotLight, pkDynEffect));
-                kDirection = ((NiSpotLight*)
-                    pkDynEffect)->GetWorldDirection();
-            }
-
-            pfData[0] = kDirection.x;
-            pfData[1] = kDirection.y;
-            pfData[2] = kDirection.z;
-            pfData[3] = 1.0f;
-            return true;
-        }
-        else
-        {
-            pfData[0] = 1.0f;
             pfData[1] = 0.0f;
             pfData[2] = 0.0f;
             pfData[3] = 1.0f;
@@ -3471,79 +3526,6 @@ bool NiD3DShaderConstantMap::GetDynamicEffectData(
         else
         {
             FillDataArray(pfData, kIdentMatrix);
-            return false;
-        }
-    case NiShaderConstantMap::SCM_OBJ_SPOTATTENUATION:
-        if (pkDynEffect)
-        {
-            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
-
-            if (pkDynEffect->GetEffectType() == NiDynamicEffect::SPOT_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWSPOT_LIGHT)
-            {
-                pfData[0] =
-                    ((NiSpotLight*)pkDynEffect)->GetInnerSpotAngleCos();
-                pfData[1] = ((NiSpotLight*)pkDynEffect)->GetSpotAngleCos();
-                pfData[2] = ((NiSpotLight*)pkDynEffect)->GetSpotExponent();
-                pfData[3] = 0.0f;
-            }
-            else
-            {
-                pfData[0] = -1.0f;
-                pfData[1] = 0.0f;
-                pfData[2] = 0.0f;
-                pfData[3] = 0.0f;
-            }
-            return true;
-        }
-        else
-        {
-            pfData[0] = -1.0f;
-            pfData[1] = 0.0f;
-            pfData[2] = 0.0f;
-            pfData[3] = 0.0f;
-            return false;
-        }
-    case NiShaderConstantMap::SCM_OBJ_ATTENUATION:
-        if (pkDynEffect)
-        {
-            EE_ASSERT(NiIsKindOf(NiLight, pkDynEffect));
-
-            if (pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::POINT_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWPOINT_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::DIR_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWDIR_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SPOT_LIGHT ||
-                pkDynEffect->GetEffectType() ==
-                NiDynamicEffect::SHADOWSPOT_LIGHT)
-            {
-                pfData[0] = 1.0f;
-                pfData[1] = ((NiLight*)pkDynEffect)->GetFalloff();
-                pfData[2] = 1.0f;
-                pfData[3] = ((NiLight*)pkDynEffect)->GetRange();
-                return true;
-            }
-            else
-            {
-                pfData[0] = 1.0f;
-                pfData[1] = 1.0f;
-                pfData[2] = 1.0f;
-                pfData[3] = 0.0f;
-                return false;
-            }
-        }
-        else
-        {
-            pfData[0] = 1.0f;
-            pfData[1] = 1.0f;
-            pfData[2] = 1.0f;
-            pfData[3] = 0.0f;
             return false;
         }
     case NiShaderConstantMap::SCM_OBJ_WORLDPROJECTIONMATRIX:

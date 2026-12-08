@@ -1,7 +1,8 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <!-- Shader-only edits must reach MSBuild even when the static library is current. -->
-    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <!-- Shader edits reach Visual Studio's fast up-to-date check through the tlogs written by
+         _WriteBgfxShaderTlogs, so DisableFastUpToDateCheck is not needed. -->
+    <BgfxShaderOutputDir>$(SolutionDir)Install\Bin\Shaders\bgfx</BgfxShaderOutputDir>
     <BgfxShaderDir>$(MSBuildProjectDirectory)\Shaders</BgfxShaderDir>
     <BgfxShaderIncludeDir Condition="'$(BgfxShaderIncludeDir)' == '' and Exists('$(BgfxShaderDir)\bgfx_shader.sh')">$(BgfxShaderDir)</BgfxShaderIncludeDir>
     <BgfxShaderIncludeDir Condition="'$(BgfxShaderIncludeDir)' == ''">$(_ZVcpkgCurrentInstalledDir)include\bgfx</BgfxShaderIncludeDir>
@@ -33,10 +34,10 @@
 
   <Target Name="CompileBgfxShaders" AfterTargets="Build"
           Inputs="%(BgfxShader.FullPath);@(BgfxShaderDependency)"
-          Outputs="$(SolutionDir)Install\Bin\Shaders\bgfx\dx11\%(BgfxShader.BinaryName).bin;$(SolutionDir)Install\Bin\Shaders\bgfx\glsl\%(BgfxShader.BinaryName).bin;$(SolutionDir)Install\Bin\Shaders\bgfx\spirv\%(BgfxShader.BinaryName).bin">
+          Outputs="$(BgfxShaderOutputDir)\dx11\%(BgfxShader.BinaryName).bin;$(BgfxShaderOutputDir)\glsl\%(BgfxShader.BinaryName).bin;$(BgfxShaderOutputDir)\spirv\%(BgfxShader.BinaryName).bin">
     <Error Condition="!Exists('$(BgfxShaderIncludeDir)\bgfx_shader.sh')" Text="Set BgfxShaderIncludeDir to the folder containing bgfx_shader.sh." />
     <PropertyGroup>
-      <ShaderOutput>$(SolutionDir)Install\Bin\Shaders\bgfx</ShaderOutput>
+      <ShaderOutput>$(BgfxShaderOutputDir)</ShaderOutput>
       <ShaderArgs>-f &quot;%(BgfxShader.FullPath)&quot; --type %(BgfxShader.Stage) --varyingdef &quot;$(BgfxShaderDir)\varying.def.sc&quot; -i &quot;$(BgfxShaderIncludeDir)&quot; %(BgfxShader.Flags)</ShaderArgs>
     </PropertyGroup>
     <MakeDir Directories="$(ShaderOutput)\dx11;$(ShaderOutput)\glsl;$(ShaderOutput)\spirv" />
@@ -46,5 +47,17 @@
     <Move SourceFiles="$(ShaderOutput)\glsl\%(BgfxShader.BinaryName).tmp" DestinationFiles="$(ShaderOutput)\glsl\%(BgfxShader.BinaryName).bin" />
     <Exec Command="&quot;$(BgfxShaderDir)\shaderc.exe&quot; $(ShaderArgs) --platform linux -p spirv -o &quot;$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).tmp&quot;" />
     <Move SourceFiles="$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).tmp" DestinationFiles="$(ShaderOutput)\spirv\%(BgfxShader.BinaryName).bin" />
+  </Target>
+  <!-- The C++ fast up-to-date check in Visual Studio only reads *.read.*.tlog / *.write.*.tlog from
+       $(TLogLocation). One block per shader source: "^source", then its inputs (read) or its .bin
+       outputs (write). A shader/include edit or a missing .bin marks the project out of date;
+       otherwise Visual Studio skips the project without starting MSBuild. -->
+  <Target Name="_WriteBgfxShaderTlogs" AfterTargets="CompileBgfxShaders" Condition="'$(TLogLocation)' != ''">
+    <ItemGroup>
+      <_BgfxTlogReadLine Include="^%(BgfxShader.FullPath);%(BgfxShader.FullPath);@(BgfxShaderDependency->'%(FullPath)')" />
+      <_BgfxTlogWriteLine Include="^%(BgfxShader.FullPath);@(BgfxShader->'$(BgfxShaderOutputDir)\dx11\%(BinaryName).bin');@(BgfxShader->'$(BgfxShaderOutputDir)\glsl\%(BinaryName).bin');@(BgfxShader->'$(BgfxShaderOutputDir)\spirv\%(BinaryName).bin')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(TLogLocation)BgfxShader.read.1.tlog" Lines="@(_BgfxTlogReadLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(TLogLocation)BgfxShader.write.1.tlog" Lines="@(_BgfxTlogWriteLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 </Project>

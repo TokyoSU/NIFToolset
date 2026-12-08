@@ -29,6 +29,42 @@
 #include <NiSystem.h>
 #include <NiTNodeTraversal.h>
 #include <NiLog.h>
+#include <NiProperty.h>
+#include <NiTimeController.h>
+#include <cstring>
+
+namespace
+{
+// Property controllers that only animate values NiStandardMaterial's descriptor ignores
+// (colors, alpha value, UV transform matrix). Any other controller (flip / texture swap,
+// unknown or game-specific types) still invalidates the material every update.
+bool IsMaterialNeutralController(const NiTimeController* pkController)
+{
+    const char* pcName = pkController->GetRTTI()->GetName();
+    return std::strcmp(pcName, "NiMaterialColorController") == 0 ||
+        std::strcmp(pcName, "NiAlphaController") == 0 ||
+        std::strcmp(pcName, "NiTextureTransformController") == 0;
+}
+
+bool PropertyControllersAffectMaterial(NiAVObject& kObject)
+{
+    NiPropertyList& kProperties = kObject.GetPropertyList();
+    NiTListIterator kPos = kProperties.GetHeadPos();
+    while (kPos)
+    {
+        const NiProperty* pkProperty = kProperties.GetNext(kPos);
+        if (!pkProperty)
+            continue;
+        for (const NiTimeController* pkController = pkProperty->GetControllers();
+            pkController; pkController = pkController->GetNext())
+        {
+            if (!IsMaterialNeutralController(pkController))
+                return true;
+        }
+    }
+    return false;
+}
+}
 
 static NiMeshSDM NiMeshSDMObject;
 
@@ -150,7 +186,10 @@ void NiMesh::UpdateSelectedDownwardPass(NiUpdateProcess& kUpdate)
     // shader/material caches still refresh when a property controller ticks.
     if (GetSelectiveUpdatePropertyControllers())
     {
-        SetMaterialNeedsUpdate(true);
+        // Only controllers that can change the shader choice force a material
+        // re-validation (GenerateDescriptor + IsShaderCurrent every frame otherwise).
+        if (PropertyControllersAffectMaterial(*this))
+            SetMaterialNeedsUpdate(true);
         InvalidateRenderBucketCache();
     }
 
@@ -183,7 +222,10 @@ void NiMesh::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
     // shader/material caches still refresh when a property controller ticks.
     if (GetSelectiveUpdatePropertyControllers())
     {
-        SetMaterialNeedsUpdate(true);
+        // Only controllers that can change the shader choice force a material
+        // re-validation (GenerateDescriptor + IsShaderCurrent every frame otherwise).
+        if (PropertyControllersAffectMaterial(*this))
+            SetMaterialNeedsUpdate(true);
         InvalidateRenderBucketCache();
     }
 

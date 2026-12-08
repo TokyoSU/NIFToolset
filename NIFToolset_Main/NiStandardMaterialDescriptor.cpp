@@ -490,38 +490,19 @@ bool NiStandardMaterialDescriptor::SetNBTDescriptor(
     const NiRenderObject* pkMesh, bool bHardwareSkinned, bool& bNormals,
     bool& bNBTs)
 {
-    NiFixedString kNormal;
-    NiFixedString kBinormal;
-    NiFixedString kTangent;
-    if (bHardwareSkinned)
-    {
-        kNormal = NiCommonSemantics::NORMAL_BP();
-        kBinormal = NiCommonSemantics::BINORMAL_BP();
-        kTangent = NiCommonSemantics::TANGENT_BP();
-    }
-    else
-    {
-        kNormal = NiCommonSemantics::NORMAL();
-        kBinormal = NiCommonSemantics::BINORMAL();
-        kTangent = NiCommonSemantics::TANGENT();
-    }
+    // Called on every material re-validation (IsShaderCurrent), i.e. every frame for meshes
+    // with property controllers. Avoid NiFixedString temporaries (refcount + dtor each) and
+    // the old 8 x ContainsData() scans per semantic: one GetSemanticCount() pass covers
+    // every semantic index.
+    const bool bBP = bHardwareSkinned;
+    bNormals = pkMesh->ContainsData(bBP ? NiCommonSemantics::NORMAL_BP() :
+        NiCommonSemantics::NORMAL());
+    bNBTs = bNormals &&
+        pkMesh->GetSemanticCount(bBP ? NiCommonSemantics::BINORMAL_BP() :
+            NiCommonSemantics::BINORMAL()) != 0 &&
+        pkMesh->GetSemanticCount(bBP ? NiCommonSemantics::TANGENT_BP() :
+            NiCommonSemantics::TANGENT()) != 0;
 
-    bNormals = pkMesh->ContainsData(kNormal);
-    bNBTs = false;
-
-    if (bNormals)
-    {
-        const auto hasSemantic = [&](const NiFixedString& semantic) {
-            for (unsigned int index = 0; index < 8; ++index) {
-                if (pkMesh->ContainsData(semantic, index))
-                    return true;
-            }
-            return false;
-        };
-
-        bNBTs = hasSemantic(kBinormal) && hasSemantic(kTangent);
-    }
-    
     unsigned int uiNormalSlots = 0;
     if (bNBTs)
     {

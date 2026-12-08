@@ -355,6 +355,7 @@ inline void NiDX9RenderState::SetRenderState(D3DRENDERSTATETYPE eState,
         NIMETRICS_DX9RENDERER_AGGREGATEVALUE(RENDER_STATE_CHANGES, 1);
     }
     m_akRenderStateSettings[eState].SetValue(uiValue, bSave);
+    MarkRenderStateDirty(eState);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -366,6 +367,7 @@ inline void NiDX9RenderState::SetRenderState(D3DRENDERSTATETYPE eState,
         m_pkD3DDevice->SetRenderState(eState, uiValue);
         NIMETRICS_DX9RENDERER_AGGREGATEVALUE(RENDER_STATE_CHANGES, 1);
         m_akRenderStateSettings[eState].SetValue(uiValue, false);
+        MarkRenderStateDirty(eState);
     }
 }
 

@@ -17,7 +17,8 @@ inline NiMaterialInstance::NiMaterialInstance() :
         (unsigned int) NiMaterialInstance::DEFAULT_EXTRA_DATA),
     m_kVertexDeclarationCache(NULL),
     m_kAdapterTable(0),
-    m_eNeedsUpdate(DIRTY)
+    m_eNeedsUpdate(DIRTY),
+    m_bDirtyConsumedByProxy(false)
 {
     /* */
 }
@@ -30,7 +31,8 @@ inline NiMaterialInstance::NiMaterialInstance(
     m_uiMaterialExtraData(kMatInst.m_uiMaterialExtraData),
     m_kVertexDeclarationCache(kMatInst.m_kVertexDeclarationCache),
     m_kAdapterTable(0),
-    m_eNeedsUpdate(DIRTY)
+    m_eNeedsUpdate(DIRTY),
+    m_bDirtyConsumedByProxy(false)
 {
     m_kAdapterTable = kMatInst.m_kAdapterTable;
     EE_ASSERT((m_kVertexDeclarationCache == NULL) ==
@@ -49,7 +51,8 @@ inline NiMaterialInstance::NiMaterialInstance(NiMaterial* pkMaterial) :
         (unsigned int) NiMaterialInstance::DEFAULT_EXTRA_DATA),
     m_kVertexDeclarationCache(NULL),
     m_kAdapterTable(0),
-    m_eNeedsUpdate(DIRTY)
+    m_eNeedsUpdate(DIRTY),
+    m_bDirtyConsumedByProxy(false)
 {
     /* */
 }
@@ -61,7 +64,8 @@ inline NiMaterialInstance::NiMaterialInstance(NiMaterial* pkMaterial,
     m_uiMaterialExtraData(uiMaterialExtraData),
     m_kVertexDeclarationCache(NULL),
     m_kAdapterTable(0),
-    m_eNeedsUpdate(DIRTY)
+    m_eNeedsUpdate(DIRTY),
+    m_bDirtyConsumedByProxy(false)
 {
     /* */
 }
@@ -82,6 +86,7 @@ inline NiMaterialInstance& NiMaterialInstance::operator=(
     m_kVertexDeclarationCache = kMatInst.m_kVertexDeclarationCache;
     m_kAdapterTable = kMatInst.m_kAdapterTable;
     m_eNeedsUpdate = kMatInst.m_eNeedsUpdate;
+    m_bDirtyConsumedByProxy = false;
 
     EE_ASSERT((m_kVertexDeclarationCache == NULL) ==
         (m_spCachedShader == NULL));
@@ -142,18 +147,29 @@ inline void NiMaterialInstance::Reinitialize()
     ClearCachedShader();
     m_spMaterial = NULL;
     m_eNeedsUpdate = DIRTY;
+    m_bDirtyConsumedByProxy = false;
 }
 
 //--------------------------------------------------------------------------------------------------
 inline void NiMaterialInstance::SetMaterialNeedsUpdate(bool bNeedsUpdate)
 {
     m_eNeedsUpdate = (bNeedsUpdate ? DIRTY : CLEAN);
+    m_bDirtyConsumedByProxy = false;
 }
 
 //--------------------------------------------------------------------------------------------------
 inline bool NiMaterialInstance::IsMaterialUpdatePending(bool bGeometryDefault) const
 {
     return m_eNeedsUpdate == DIRTY || (m_eNeedsUpdate == UNKNOWN && bGeometryDefault);
+}
+
+//--------------------------------------------------------------------------------------------------
+inline bool NiMaterialInstance::ConsumeDirtyForProxy() const
+{
+    if (m_eNeedsUpdate != DIRTY || m_bDirtyConsumedByProxy)
+        return false;
+    m_bDirtyConsumedByProxy = true;
+    return true;
 }
 
 //--------------------------------------------------------------------------------------------------

@@ -553,16 +553,17 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             // pointer equality cannot be an address reuse.
             bool bMaterialDirty = pkProxy->GetPropertyState() != pkFirstMesh->GetPropertyState() ||
                 pkProxy->GetEffectState() != pkFirstMesh->GetEffectState();
+            // The source's own shader is NOT re-evaluated here: only the proxy is drawn, so
+            // evaluating both meant two GenerateDescriptor/IsShaderCurrent per run. An explicit
+            // DIRTY is forwarded to the proxy once (ConsumeDirtyForProxy); the source stays DIRTY
+            // and re-evaluates itself only if it is ever drawn on its own.
             const NiMaterialInstance* pkSourceInstance = pkFirstMesh->GetActiveMaterialInstance();
-            if (pkSourceInstance->IsMaterialUpdatePending(
-                pkFirstMesh->GetMaterialNeedsUpdateDefault()))
+            if (pkSourceInstance->ConsumeDirtyForProxy() ||
+                (!pkSourceInstance->IsMaterialUpdatePending(false) &&
+                pkSourceInstance->IsMaterialUpdatePending(
+                pkFirstMesh->GetMaterialNeedsUpdateDefault())))
             {
                 bMaterialDirty = true;
-                // Explicitly DIRTY (not just "default" update): resolve the source as an ordinary
-                // draw would, so the flag does not stay set forever while the source is only drawn
-                // through the proxy.
-                if (pkSourceInstance->IsMaterialUpdatePending(false))
-                    pkFirstMesh->GetShaderFromMaterial();
             }
             if (bMaterialDirty)
             {
