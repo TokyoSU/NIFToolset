@@ -16,7 +16,12 @@
 #include <NiStandardMaterial.h>
 #include <NiTexturingProperty.h>
 #include <NiTextureTransform.h>
+#include <NiTimeController.h>
 #include <NiVisibleArray.h>
+
+#include <cstring>
+#include <unordered_map>
+#include <vector>
 
 namespace
 {
@@ -154,40 +159,6 @@ bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
     return true;
 }
 
-// Pointer-only rejection used before the full candidate/state/geometry checks.
-//------------------------------------------------------------------------------------------------
-inline bool QuickReject(NiMesh& kFirst, NiRenderObject& kNext)
-{
-    if (kNext.GetRTTI() != &NiMesh::ms_RTTI)
-        return true;
-    NiMesh& kNextMesh = static_cast<NiMesh&>(kNext);
-    if (kNextMesh.GetActiveMaterial() != kFirst.GetActiveMaterial() ||
-        kNextMesh.GetStreamRefCount() != kFirst.GetStreamRefCount() ||
-        kNextMesh.GetPrimitiveType() != kFirst.GetPrimitiveType())
-        return true;
-
-    // Neighbours of one shader bucket share the material, so the usual difference is the
-    // geometry: compare the first stream (pointer, then cached identity) before the full
-    // candidate checks. Same rule as HasMatchingGeometry, so nothing it accepts is lost.
-    if (!kFirst.GetStreamRefCount())
-        return false;
-    NiDataStreamRef* pkFirstRef = kFirst.GetStreamRefAt(0);
-    NiDataStreamRef* pkNextRef = kNextMesh.GetStreamRefAt(0);
-    if (pkFirstRef == pkNextRef)
-        return false;
-    NiDataStream* pkFirstStream = pkFirstRef ? pkFirstRef->GetDataStream() : NULL;
-    NiDataStream* pkNextStream = pkNextRef ? pkNextRef->GetDataStream() : NULL;
-    if (pkFirstStream == pkNextStream)
-        return false;
-    if (!pkFirstStream || !pkNextStream ||
-        pkFirstStream->GetRTTI() != &NiDX9DataStream::ms_RTTI ||
-        pkNextStream->GetRTTI() != &NiDX9DataStream::ms_RTTI)
-        return true;
-    const void* pvIdentity =
-        static_cast<NiDX9DataStream*>(pkFirstStream)->GetStaticGeometryIdentity();
-    return !pvIdentity ||
-        pvIdentity != static_cast<NiDX9DataStream*>(pkNextStream)->GetStaticGeometryIdentity();
-}
 
 // The proxy builds its own shader constant binding cache.
 //------------------------------------------------------------------------------------------------
@@ -219,13 +190,12 @@ bool HasMatchingExtraData(NiMesh& kFirst, NiMesh& kSecond)
     return uiFirstExtraCount == uiSecondExtraCount;
 }
 
+
+// Property, effect and extra data equality. The material is compared separately (key fields).
 //------------------------------------------------------------------------------------------------
-bool HasMatchingRenderState(NiMesh& kFirst, NiMesh& kSecond)
+bool HasMatchingStates(NiMesh& kFirst, NiMesh& kSecond)
 {
-    if (kFirst.GetActiveMaterial() != kSecond.GetActiveMaterial() ||
-        kFirst.GetActiveMaterialInstance()->GetMaterialExtraData() !=
-        kSecond.GetActiveMaterialInstance()->GetMaterialExtraData() ||
-        (kFirst.GetEffectState() != kSecond.GetEffectState() &&
+    if ((kFirst.GetEffectState() != kSecond.GetEffectState() &&
         (!kFirst.GetEffectState() || !kFirst.GetEffectState()->Equal(kSecond.GetEffectState()))) ||
         !HasMatchingExtraData(kFirst, kSecond))
         return false;
@@ -233,6 +203,8 @@ bool HasMatchingRenderState(NiMesh& kFirst, NiMesh& kSecond)
     NiPropertyState* pkSecondState = kSecond.GetPropertyState();
     if (pkFirstState == pkSecondState)
         return true;
+    if (!pkFirstState || !pkSecondState)
+        return false;
     NiProperty* apkFirstProperties[NiProperty::MAX_TYPES];
     NiProperty* apkSecondProperties[NiProperty::MAX_TYPES];
     pkFirstState->GetProperties(apkFirstProperties);
@@ -313,101 +285,351 @@ NiMeshPtr CreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV)
         return NULL;
     return spMesh;
 }
+
+//------------------------------------------------------------------------------------------------
+// Instancing keys
+//
+// A key stands for "everything that must be equal to share one instanced draw": geometry
+// (stream identity, regions, semantics), material + extra data, property contents, effect
+// state and extra data. It is built once per mesh (at its first draw, or when one of its inputs
+// changes) and interned, so equivalent meshes from different NIF loads share one key. Each frame,
+// a run is then a sequence of neighbours whose cached key slot is the same number.
+//------------------------------------------------------------------------------------------------
+
+// Serials are never reused, also across ClearAutoInstances, so a mesh cache that names a freed
+// or recycled slot never matches it again.
+NiUInt32 g_uiNextKeySerial = 0;
+
+NiUInt32 NewKeySerial()
+{
+    if (++g_uiNextKeySerial == 0)
+        ++g_uiNextKeySerial;
+    return g_uiNextKeySerial;
+}
+
+//------------------------------------------------------------------------------------------------
+inline void MixHash(NiUInt64& uiHash, NiUInt64 uiValue)
+{
+    uiHash ^= uiValue + 0x9e3779b97f4a7c15ull + (uiHash << 6) + (uiHash >> 2);
+}
+
+//------------------------------------------------------------------------------------------------
+// Value used to compare one stream between two meshes: the interned geometry identity when the
+// stream has one, otherwise the stream itself (only the very same stream then matches).
+inline const void* GetStreamMatchValue(NiDataStream* pkStream)
+{
+    const void* pvIdentity = static_cast<NiDX9DataStream*>(pkStream)->GetStaticGeometryIdentity();
+    return pvIdentity ? pvIdentity : pkStream;
+}
+
+//------------------------------------------------------------------------------------------------
+// Fingerprint of the mesh's own geometry inputs: which refs, which streams, and the revision of
+// static streams (bumped by every write). While it is unchanged, the geometry already validated
+// against the key's signature is still valid, so the per-frame check is a few loads instead of a
+// full HasMatchingGeometry (identities, regions, semantics). Region bindings are not covered: they
+// are set at load time and never change on drawable meshes.
+inline NiUInt64 ComputeGeometryStamp(NiMesh& kMesh, NiUInt32 uiCount)
+{
+    NiUInt64 uiStamp = uiCount;
+    for (NiUInt32 uiIndex = 0; uiIndex < uiCount; ++uiIndex)
+    {
+        NiDataStreamRef* pkRef = kMesh.GetStreamRefAt(uiIndex);
+        NiDataStream* pkStream = pkRef->GetDataStream();
+        MixHash(uiStamp, reinterpret_cast<size_t>(pkRef));
+        MixHash(uiStamp, reinterpret_cast<size_t>(pkStream));
+        // Only static streams can be matched by content (geometry identity), so only their
+        // writes invalidate the key. Mutable/volatile streams match by pointer alone: a shared,
+        // rewritten-every-frame stream (morph output shared by clones) keeps its key.
+        if (pkStream && (pkStream->GetAccessMask() & NiDataStream::ACCESS_CPU_WRITE_STATIC))
+            MixHash(uiStamp, pkStream->GetRevisionID());
+    }
+    return uiStamp;
+}
+
+//------------------------------------------------------------------------------------------------
+// Pre-filter only: equal meshes must give equal hashes; different meshes may collide.
+NiUInt64 ComputeKeyHash(NiMesh& kMesh, bool bInstanceUV)
+{
+    NiUInt64 uiHash = 0;
+    MixHash(uiHash, reinterpret_cast<size_t>(kMesh.GetActiveMaterial()));
+    MixHash(uiHash, kMesh.GetActiveMaterialInstance()->GetMaterialExtraData());
+    MixHash(uiHash, static_cast<NiUInt64>(kMesh.GetPrimitiveType()));
+    MixHash(uiHash, bInstanceUV ? 1 : 0);
+    const NiUInt32 uiStreamCount = kMesh.GetStreamRefCount();
+    MixHash(uiHash, uiStreamCount);
+    for (NiUInt32 uiIndex = 0; uiIndex < uiStreamCount; ++uiIndex)
+    {
+        NiDataStreamRef* pkRef = kMesh.GetStreamRefAt(uiIndex);
+        const NiDataStream::Region& kRegion = pkRef->GetRegionForSubmesh(0);
+        MixHash(uiHash, reinterpret_cast<size_t>(GetStreamMatchValue(pkRef->GetDataStream())));
+        MixHash(uiHash, kRegion.GetStartIndex());
+        MixHash(uiHash, kRegion.GetRange());
+    }
+    const NiTexturingProperty::Map* pkBaseMap = GetBaseMap(kMesh);
+    MixHash(uiHash, reinterpret_cast<size_t>(pkBaseMap ? pkBaseMap->GetTexture() : NULL));
+    NiProperty* apkProperties[NiProperty::MAX_TYPES];
+    kMesh.GetPropertyState()->GetProperties(apkProperties);
+    NiUInt64 uiMask = 0;
+    for (NiUInt32 uiIndex = 0; uiIndex < NiProperty::MAX_TYPES; ++uiIndex)
+        if (apkProperties[uiIndex])
+            uiMask |= NiUInt64(1) << uiIndex;
+    MixHash(uiHash, uiMask);
+    return uiHash;
+}
+
+//------------------------------------------------------------------------------------------------
+// A key only compares property contents when it is built, so a property whose controller changes
+// it in place would make every instance draw with the first one's values. Texture transform
+// controllers are the exception: the base map transform is sent per instance (bInstanceUV) and
+// only its presence is part of the key.
+bool HasStateAnimatingControllers(NiMesh& kMesh)
+{
+    NiProperty* apkProperties[NiProperty::MAX_TYPES];
+    kMesh.GetPropertyState()->GetProperties(apkProperties);
+    for (NiUInt32 uiIndex = 0; uiIndex < NiProperty::MAX_TYPES; ++uiIndex)
+    {
+        if (!apkProperties[uiIndex])
+            continue;
+        for (NiTimeController* pkController = apkProperties[uiIndex]->GetControllers();
+            pkController; pkController = pkController->GetNext())
+        {
+            if (std::strcmp(pkController->GetRTTI()->GetName(),
+                "NiTextureTransformController") != 0)
+                return true;
+        }
+    }
+    return false;
+}
+
+//------------------------------------------------------------------------------------------------
+// Private mesh that holds the key's inputs (stream refs, states, extra data) by reference, so
+// they stay alive and comparable. It is never drawn.
+NiMeshPtr CreateKeySignature(NiMesh& kSourceMesh)
+{
+    NiMeshPtr spMesh = NiNew NiMesh();
+    spMesh->SetSubmeshCount(1);
+    spMesh->SetPrimitiveType(kSourceMesh.GetPrimitiveType());
+    for (NiUInt32 uiIndex = 0; uiIndex < kSourceMesh.GetExtraDataSize(); ++uiIndex)
+    {
+        NiExtraData* pkExtraData = kSourceMesh.GetExtraDataAt(uiIndex);
+        if (IsSourceExtra(pkExtraData) && !spMesh->AddExtraData(pkExtraData))
+            return NULL;
+    }
+    for (NiUInt32 uiIndex = 0; uiIndex < kSourceMesh.GetStreamRefCount(); ++uiIndex)
+    {
+        NiDataStreamRef* pkOriginalRef = kSourceMesh.GetStreamRefAt(uiIndex);
+        NiDataStreamRef* pkStreamRef = spMesh->AddStreamRef(pkOriginalRef);
+        pkStreamRef->BindRegionToSubmesh(0, pkOriginalRef->GetRegionIndexForSubmesh(0));
+    }
+    spMesh->SetPropertyState(kSourceMesh.GetPropertyState());
+    spMesh->SetEffectState(kSourceMesh.GetEffectState());
+    return spMesh;
+}
 }
 
 //------------------------------------------------------------------------------------------------
 struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
 {
-    struct CacheEntry
+    // Keys unused this many frames lose their proxy (and its instance vertex buffer).
+    static constexpr NiUInt32 PROXY_IDLE_FRAMES = 120;
+    // Keys unused this many frames are freed; their meshes rebuild a key if drawn again.
+    static constexpr NiUInt32 KEY_IDLE_FRAMES = 1800;
+
+    struct InstanceKey
     {
-        NiMeshPtr m_spMesh;
+        // 0 when the slot is free.
+        NiUInt32 m_uiSerial = 0;
+        NiUInt64 m_uiHash = 0;
+        // Holds the inputs the key was built from: stream refs, states, extra data.
+        NiMeshPtr m_spSignature;
+        NiMaterialPtr m_spMaterial;
+        NiUInt32 m_uiMaterialExtra = 0;
+        bool m_bInstanceUV = false;
+        NiUInt32 m_uiLastFrame = 0;
+
+        // Instanced proxy, created on the first submitted run.
+        NiMeshPtr m_spProxy;
         // Shader/binding pair already validated for this proxy. Held by smart pointer so
         // the addresses cannot be recycled while compared.
         NiShaderPtr m_spValidatedShader;
         NiDX9MeshMaterialBindingPtr m_spValidatedBinding;
-        NiUInt32 m_uiLastFrame = 0;
-        bool m_bInstanceUV = false;
+        // Set when the proxy or its shader could not be used; retried after a while.
+        bool m_bRejected = false;
+        NiUInt32 m_uiRejectedFrame = 0;
 
-        void Reset()
+        void Reject(NiUInt32 uiFrame)
         {
-            m_spMesh = NULL;
+            ReleaseProxy();
+            m_bRejected = true;
+            m_uiRejectedFrame = uiFrame;
+        }
+        void ReleaseProxy()
+        {
+            m_spProxy = NULL;
             m_spValidatedShader = NULL;
             m_spValidatedBinding = NULL;
         }
+        void Free()
+        {
+            ReleaseProxy();
+            m_uiSerial = 0;
+            m_spSignature = NULL;
+            m_spMaterial = NULL;
+            m_bRejected = false;
+        }
     };
-    CacheEntry m_akEntries[64];
+
+    // Slot 0 is never used: a mesh cache slot of 0 means "cannot be instanced".
+    std::vector<InstanceKey> m_kKeys = std::vector<InstanceKey>(1);
+    std::vector<NiUInt32> m_kFreeSlots;
+    std::unordered_multimap<NiUInt64, NiUInt32> m_kKeysByHash;
     NiVisibleArray m_kPending;
     NiVisibleArray m_kDraw;
     NiUInt32 m_uiLastSweep = 0;
     bool m_bActive = false;
 
-    // Each hint is a slot index plus one. It never owns or dereferences a source mesh.
-    NiUInt8 m_aucProxyHints[4096] = {};
-
-    NiMesh* MatchProxy(CacheEntry& kEntry, NiMesh& kSourceMesh, bool bInstanceUV,
-        const NiMaterial* pkMaterial, NiUInt32 uiMaterialExtra, NiUInt32 uiStreams,
-        NiUInt32 uiFrame)
+    //--------------------------------------------------------------------------------------------
+    // Returns the mesh's key slot, 0 when it cannot be instanced. After the first frame this is
+    // a handful of pointer compares, plus the geometry check against the key's signature.
+    NiUInt32 ResolveKey(NiRenderObject& kObject, NiUInt32 uiFrame)
     {
-        NiMesh* pkProxy = kEntry.m_spMesh;
-        if (!pkProxy || kEntry.m_bInstanceUV != bInstanceUV ||
-            pkProxy->GetActiveMaterial() != pkMaterial ||
-            pkProxy->GetActiveMaterialInstance()->GetMaterialExtraData() != uiMaterialExtra ||
-            pkProxy->GetStreamRefCount() != uiStreams + 1 ||
-            !HasMatchingGeometry(*pkProxy, kSourceMesh, uiStreams) ||
-            !HasMatchingExtraData(*pkProxy, kSourceMesh))
+        if (kObject.GetRTTI() != &NiMesh::ms_RTTI)
+            return 0;
+        NiMesh& kMesh = static_cast<NiMesh&>(kObject);
+        const NiMaterial* pkMaterial = kMesh.GetActiveMaterial();
+        // Inputs that can change without any state pointer changing: checked every frame.
+        if (!pkMaterial || kMesh.GetInstanced() || kMesh.GetModifierCount() ||
+            kMesh.GetControllers() || kMesh.GetWorldTransform().m_fScale <= 0)
+            return 0;
+        const NiMaterialInstance* pkInstance = kMesh.GetActiveMaterialInstance();
+        NiMesh::AutoInstanceKeyCache& kCache = kMesh.GetAutoInstanceKeyCache();
+        if (kCache.m_bValid &&
+            kCache.m_spPropertyState.data() == kMesh.GetPropertyState() &&
+            kCache.m_spEffectState.data() == kMesh.GetEffectState() &&
+            kCache.m_pvMaterial == pkMaterial &&
+            kCache.m_uiMaterialExtraData == pkInstance->GetMaterialExtraData() &&
+            kCache.m_pvShader == pkInstance->GetCachedShader() &&
+            kCache.m_uiStreamCount == kMesh.GetStreamRefCount() &&
+            kCache.m_uiExtraDataCount == kMesh.GetExtraDataSize())
         {
-            return NULL;
-        }
-        kEntry.m_uiLastFrame = uiFrame;
-        return pkProxy;
-    }
-
-    CacheEntry* FindOrCreateInstanceMesh(NiMesh& kSourceMesh, bool bInstanceUV, NiUInt32 uiFrame)
-    {
-        const size_t stAddress = reinterpret_cast<size_t>(&kSourceMesh);
-        NiUInt8& ucHint = m_aucProxyHints[((stAddress >> 4) ^ (stAddress >> 16)) & 4095];
-        const NiMaterial* pkMaterial = kSourceMesh.GetActiveMaterial();
-        const NiUInt32 uiExtra = kSourceMesh.GetActiveMaterialInstance()->GetMaterialExtraData();
-        const NiUInt32 uiStreams = kSourceMesh.GetStreamRefCount();
-        if (ucHint)
-        {
-            CacheEntry& kHinted = m_akEntries[ucHint - 1];
-            if (MatchProxy(kHinted, kSourceMesh, bInstanceUV, pkMaterial, uiExtra, uiStreams,
-                uiFrame))
-                return &kHinted;
-        }
-
-        NiUInt32 uiVictim = 0;
-        for (NiUInt32 ui = 0; ui < 64; ++ui)
-        {
-            CacheEntry& kEntry = m_akEntries[ui];
-            if (!kEntry.m_spMesh)
+            if (!kCache.m_uiSlot)
+                return 0;
+            if (kCache.m_uiSlot < m_kKeys.size())
             {
-                uiVictim = ui;
-                continue;
-            }
-            if (ui + 1 != ucHint)
-            {
-                if (MatchProxy(kEntry, kSourceMesh, bInstanceUV, pkMaterial, uiExtra, uiStreams,
-                    uiFrame))
+                InstanceKey& kKey = m_kKeys[kCache.m_uiSlot];
+                // Streams can be swapped or rewritten in place: the geometry stamp catches both
+                // (ref/stream pointers and revisions) without re-running HasMatchingGeometry.
+                if (kKey.m_uiSerial == kCache.m_uiSerial &&
+                    kCache.m_uiGeometryStamp ==
+                    ComputeGeometryStamp(kMesh, kCache.m_uiStreamCount))
                 {
-                    ucHint = static_cast<NiUInt8>(ui + 1);
-                    return &kEntry;
+                    kKey.m_uiLastFrame = uiFrame;
+                    return kCache.m_uiSlot;
                 }
             }
-            if (m_akEntries[uiVictim].m_spMesh &&
-                uiFrame - kEntry.m_uiLastFrame > uiFrame - m_akEntries[uiVictim].m_uiLastFrame)
+        }
+        return RebuildKey(kMesh, kCache, uiFrame);
+    }
+
+    //--------------------------------------------------------------------------------------------
+    NiUInt32 RebuildKey(NiMesh& kMesh, NiMesh::AutoInstanceKeyCache& kCache, NiUInt32 uiFrame)
+    {
+        const NiMaterialInstance* pkInstance = kMesh.GetActiveMaterialInstance();
+        kCache.m_spPropertyState = kMesh.GetPropertyState();
+        kCache.m_spEffectState = kMesh.GetEffectState();
+        kCache.m_pvMaterial = kMesh.GetActiveMaterial();
+        kCache.m_uiMaterialExtraData = pkInstance->GetMaterialExtraData();
+        kCache.m_pvShader = pkInstance->GetCachedShader();
+        kCache.m_uiStreamCount = kMesh.GetStreamRefCount();
+        kCache.m_uiExtraDataCount = kMesh.GetExtraDataSize();
+        kCache.m_uiGeometryStamp = 0;
+        kCache.m_uiSlot = 0;
+        kCache.m_uiSerial = 0;
+        kCache.m_bValid = true;
+
+        if (!GetInstanceCandidate(kMesh) || HasStateAnimatingControllers(kMesh))
+            return 0;
+        // Candidates have non-null DX9 streams (GetInstanceCandidate), so the stamp is valid.
+        kCache.m_uiGeometryStamp = ComputeGeometryStamp(kMesh, kCache.m_uiStreamCount);
+
+        const bool bInstanceUV = HasInstanceUV(kMesh);
+        const NiUInt64 uiHash = ComputeKeyHash(kMesh, bInstanceUV);
+        auto kRange = m_kKeysByHash.equal_range(uiHash);
+        for (auto kIter = kRange.first; kIter != kRange.second; ++kIter)
+        {
+            InstanceKey& kKey = m_kKeys[kIter->second];
+            NiMesh& kSignature = *kKey.m_spSignature;
+            if (static_cast<const void*>(kKey.m_spMaterial.data()) != kCache.m_pvMaterial ||
+                kKey.m_uiMaterialExtra != kCache.m_uiMaterialExtraData ||
+                kKey.m_bInstanceUV != bInstanceUV ||
+                kSignature.GetPrimitiveType() != kMesh.GetPrimitiveType() ||
+                kSignature.GetStreamRefCount() != kCache.m_uiStreamCount ||
+                !HasMatchingGeometry(kSignature, kMesh, kCache.m_uiStreamCount) ||
+                !HasMatchingStates(kSignature, kMesh))
+                continue;
+            kKey.m_uiLastFrame = uiFrame;
+            kCache.m_uiSlot = kIter->second;
+            kCache.m_uiSerial = kKey.m_uiSerial;
+            return kCache.m_uiSlot;
+        }
+
+        NiMeshPtr spSignature = CreateKeySignature(kMesh);
+        if (!spSignature)
+            return 0;
+        NiUInt32 uiSlot;
+        if (!m_kFreeSlots.empty())
+        {
+            uiSlot = m_kFreeSlots.back();
+            m_kFreeSlots.pop_back();
+        }
+        else
+        {
+            uiSlot = static_cast<NiUInt32>(m_kKeys.size());
+            m_kKeys.emplace_back();
+        }
+        InstanceKey& kKey = m_kKeys[uiSlot];
+        kKey.m_uiSerial = NewKeySerial();
+        kKey.m_uiHash = uiHash;
+        kKey.m_spSignature = spSignature;
+        kKey.m_spMaterial = const_cast<NiMaterial*>(kMesh.GetActiveMaterial());
+        kKey.m_uiMaterialExtra = kCache.m_uiMaterialExtraData;
+        kKey.m_bInstanceUV = bInstanceUV;
+        kKey.m_uiLastFrame = uiFrame;
+        m_kKeysByHash.emplace(uiHash, uiSlot);
+        kCache.m_uiSlot = uiSlot;
+        kCache.m_uiSerial = kKey.m_uiSerial;
+        return uiSlot;
+    }
+
+    //--------------------------------------------------------------------------------------------
+    void Sweep(NiUInt32 uiFrame)
+    {
+        for (NiUInt32 uiSlot = 1; uiSlot < m_kKeys.size(); ++uiSlot)
+        {
+            InstanceKey& kKey = m_kKeys[uiSlot];
+            if (!kKey.m_uiSerial)
+                continue;
+            const NiUInt32 uiIdle = uiFrame - kKey.m_uiLastFrame;
+            if (uiIdle >= KEY_IDLE_FRAMES)
             {
-                uiVictim = ui;
+                auto kRange = m_kKeysByHash.equal_range(kKey.m_uiHash);
+                for (auto kIter = kRange.first; kIter != kRange.second; ++kIter)
+                {
+                    if (kIter->second == uiSlot)
+                    {
+                        m_kKeysByHash.erase(kIter);
+                        break;
+                    }
+                }
+                kKey.Free();
+                m_kFreeSlots.push_back(uiSlot);
+            }
+            else if (uiIdle >= PROXY_IDLE_FRAMES)
+            {
+                kKey.ReleaseProxy();
             }
         }
-        CacheEntry& kVictim = m_akEntries[uiVictim];
-        kVictim.Reset();
-        kVictim.m_spMesh = CreateInstanceMesh(kSourceMesh, bInstanceUV);
-        kVictim.m_bInstanceUV = bInstanceUV;
-        kVictim.m_uiLastFrame = uiFrame;
-        ucHint = kVictim.m_spMesh ? static_cast<NiUInt8>(uiVictim + 1) : 0;
-        return kVictim.m_spMesh ? &kVictim : NULL;
+        m_uiLastSweep = uiFrame;
     }
 
     struct RenderSequence
@@ -418,19 +640,19 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
         NiShader* m_pkBucketShader;
         NiUInt32 m_uiObjectCount;
         NiUInt32 m_uiFrame;
-        // Last GetInstanceCandidate result. Only valid while nothing was rendered, because
-        // draw callbacks may change the objects (see Render).
+        // Last ResolveKey result. Only valid while nothing was rendered, because draw
+        // callbacks may change the objects (see Render).
         NiUInt32 m_uiMemoIndex;
-        NiMesh* m_pkMemoCandidate;
+        NiUInt32 m_uiMemoSlot;
 
-        NiMesh* GetCandidate(NiUInt32 uiIndex)
+        NiUInt32 GetKeySlot(NiUInt32 uiIndex)
         {
             if (m_uiMemoIndex != uiIndex)
             {
-                m_pkMemoCandidate = GetInstanceCandidate(GetObject(uiIndex));
+                m_uiMemoSlot = m_kCache.ResolveKey(GetObject(uiIndex), m_uiFrame);
                 m_uiMemoIndex = uiIndex;
             }
-            return m_pkMemoCandidate;
+            return m_uiMemoSlot;
         }
 
         void InvalidateMemo()
@@ -443,7 +665,8 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             NiUInt32 uiPendingBegin = 0;
             for (NiUInt32 uiIndex = 0; uiIndex + 1 < m_uiObjectCount; )
             {
-                const NiUInt32 uiRunLength = GetRunLength(uiIndex);
+                NiUInt32 uiSlot = 0;
+                const NiUInt32 uiRunLength = GetRunLength(uiIndex, uiSlot);
                 if (uiRunLength < 2)
                 {
                     ++uiIndex;
@@ -456,7 +679,7 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
                     uiPendingBegin = uiIndex;
                     continue;
                 }
-                const bool bSubmitted = SubmitRun(uiIndex, uiRunLength);
+                const bool bSubmitted = SubmitRun(uiIndex, uiRunLength, uiSlot);
                 uiIndex += uiRunLength;
                 if (bSubmitted)
                     uiPendingBegin = uiIndex;
@@ -491,32 +714,23 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             }
         }
 
-        NiUInt32 GetRunLength(NiUInt32 uiIndex)
+        // Neighbours are instanced together when they resolve to the same key slot.
+        NiUInt32 GetRunLength(NiUInt32 uiIndex, NiUInt32& uiSlot)
         {
-            // Pointer-only rejection against the next object before the full candidate
-            // checks: most neighbours differ by material, so most objects never pay for
-            // GetInstanceCandidate.
-            if (m_uiObjectCount - uiIndex < 2)
+            uiSlot = GetKeySlot(uiIndex);
+            if (!uiSlot)
                 return 1;
-            NiRenderObject& kFirstObject = GetObject(uiIndex);
-            if (kFirstObject.GetRTTI() != &NiMesh::ms_RTTI ||
-                QuickReject(static_cast<NiMesh&>(kFirstObject), GetObject(uiIndex + 1)))
-                return 1;
-
-            NiMesh* pkFirstMesh = GetCandidate(uiIndex);
-            NiUInt32 uiRunLength = 1;
-            while (pkFirstMesh && uiRunLength < MAX_INSTANCES && uiRunLength < m_uiObjectCount - uiIndex)
+            InstanceKey& kKey = m_kCache.m_kKeys[uiSlot];
+            if (kKey.m_bRejected)
             {
-                const NiUInt32 uiNext = uiIndex + uiRunLength;
-                // Cheapest tests first: most neighbours differ by material or stream count.
-                if (QuickReject(*pkFirstMesh, GetObject(uiNext)))
-                    break;
-                NiMesh* pkNextMesh = GetCandidate(uiNext);
-                if (!pkNextMesh ||
-                    !HasMatchingGeometry(*pkFirstMesh, *pkNextMesh,
-                        pkFirstMesh->GetStreamRefCount()) ||
-                    !HasMatchingRenderState(*pkFirstMesh, *pkNextMesh))
-                    break;
+                if (m_uiFrame - kKey.m_uiRejectedFrame < PROXY_IDLE_FRAMES)
+                    return 1;
+                kKey.m_bRejected = false;
+            }
+            NiUInt32 uiRunLength = 1;
+            while (uiRunLength < MAX_INSTANCES && uiRunLength < m_uiObjectCount - uiIndex &&
+                GetKeySlot(uiIndex + uiRunLength) == uiSlot)
+            {
                 ++uiRunLength;
             }
             return uiRunLength;
@@ -554,30 +768,35 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
                 uiInstanceRows == (bInstanceUV ? 31u : 7u);
         }
 
-        bool SubmitRun(NiUInt32 uiIndex, NiUInt32 uiRunLength)
+        bool SubmitRun(NiUInt32 uiIndex, NiUInt32 uiRunLength, NiUInt32 uiSlot)
         {
             NiMesh* pkFirstMesh = static_cast<NiMesh*>(&GetObject(uiIndex));
             InvalidateMemo();
-            const bool bInstanceUV = HasInstanceUV(*pkFirstMesh);
-            CacheEntry* pkEntry = m_kCache.FindOrCreateInstanceMesh(*pkFirstMesh, bInstanceUV,
-                m_uiFrame);
-            if (!pkEntry)
+            // m_kKeys does not grow while a run is submitted (no ResolveKey in here).
+            InstanceKey* pkEntry = &m_kCache.m_kKeys[uiSlot];
+            const bool bInstanceUV = pkEntry->m_bInstanceUV;
+            if (!pkEntry->m_spProxy)
             {
-                return false;
+                pkEntry->m_spProxy = CreateInstanceMesh(*pkFirstMesh, bInstanceUV);
+                if (!pkEntry->m_spProxy)
+                {
+                    pkEntry->Reject(m_uiFrame);
+                    return false;
+                }
             }
-            NiMesh* pkProxy = pkEntry->m_spMesh;
+            NiMesh* pkProxy = pkEntry->m_spProxy;
+            NiMesh* pkSignature = pkEntry->m_spSignature;
 
-            // Re-evaluating the material (NiStandardMaterial::IsShaderCurrent) every run was the
-            // bulk of GetShaderAndVertexDecl_NoErrorShader. Only do it when the proxy's inputs
-            // changed: other property/effect state, or the source itself flagged dirty (property
-            // controller, new state...). The proxy holds the previous states by smart pointer, so
-            // pointer equality cannot be an address reuse.
-            bool bMaterialDirty = pkProxy->GetPropertyState() != pkFirstMesh->GetPropertyState() ||
-                pkProxy->GetEffectState() != pkFirstMesh->GetEffectState();
-            // The source's own shader is NOT re-evaluated here: only the proxy is drawn, so
-            // evaluating both meant two GenerateDescriptor/IsShaderCurrent per run. An explicit
-            // DIRTY is forwarded to the proxy once (ConsumeDirtyForProxy); the source stays DIRTY
-            // and re-evaluates itself only if it is ever drawn on its own.
+            // Every member of the key has the same property and effect contents as the
+            // signature, so the proxy draws with the signature's states. They never change,
+            // so the material (NiStandardMaterial::IsShaderCurrent) is only re-evaluated once
+            // per proxy, or when a source flags an explicit DIRTY. The proxy holds the states
+            // by smart pointer, so pointer equality cannot be an address reuse.
+            bool bMaterialDirty = pkProxy->GetPropertyState() != pkSignature->GetPropertyState() ||
+                pkProxy->GetEffectState() != pkSignature->GetEffectState();
+            // The source's own shader is NOT re-evaluated here: only the proxy is drawn. An
+            // explicit DIRTY is forwarded to the proxy once (ConsumeDirtyForProxy); the source
+            // stays DIRTY and re-evaluates itself only if it is ever drawn on its own.
             const NiMaterialInstance* pkSourceInstance = pkFirstMesh->GetActiveMaterialInstance();
             if (pkSourceInstance->ConsumeDirtyForProxy() ||
                 (!pkSourceInstance->IsMaterialUpdatePending(false) &&
@@ -588,8 +807,8 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
             }
             if (bMaterialDirty)
             {
-                pkProxy->SetPropertyState(pkFirstMesh->GetPropertyState());
-                pkProxy->SetEffectState(pkFirstMesh->GetEffectState());
+                pkProxy->SetPropertyState(pkSignature->GetPropertyState());
+                pkProxy->SetEffectState(pkSignature->GetEffectState());
                 pkProxy->SetMaterialNeedsUpdate(true);
             }
             NiDX9MeshMaterialBindingPtr spBinding;
@@ -613,6 +832,9 @@ struct NiDX9Renderer::AutoInstanceCache : public NiMemObject
                 if (!pkShader || !ValidateInstanceShader(pkProxy, pkShader, spBinding.data(),
                     bInstanceUV))
                 {
+                    // The material picked a shader that cannot draw instances: stop trying
+                    // for a while instead of evaluating it again every frame.
+                    pkEntry->Reject(m_uiFrame);
                     return false;
                 }
                 pkEntry->m_spValidatedShader = pkShaderInterface;
@@ -690,14 +912,9 @@ void NiDX9Renderer::RenderVisibleSequence(NiVisibleArray& kVisible, NiShader* pk
         }
     } kActiveSequence(kCache.m_bActive);
     const NiUInt32 uiFrame = GetFrameID();
-    if (uiFrame - kCache.m_uiLastSweep >= 120)
-    {
-        for (AutoInstanceCache::CacheEntry& kEntry : kCache.m_akEntries)
-            if (uiFrame - kEntry.m_uiLastFrame >= 120)
-                kEntry.Reset();
-        kCache.m_uiLastSweep = uiFrame;
-    }
+    if (uiFrame - kCache.m_uiLastSweep >= AutoInstanceCache::PROXY_IDLE_FRAMES)
+        kCache.Sweep(uiFrame);
     AutoInstanceCache::RenderSequence kSequence = { *this, kCache, kVisible, pkBucketShader,
-        uiObjectCount, uiFrame, ~0u, NULL };
+        uiObjectCount, uiFrame, ~0u, 0 };
     kSequence.Render();
-}
+}

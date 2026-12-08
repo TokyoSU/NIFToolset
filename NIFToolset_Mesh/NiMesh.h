@@ -754,6 +754,35 @@ public:
     void SetBaseInstanceStream(NiDataStreamRef* pkStream);
     void SetVisibleInstanceStream(NiDataStreamRef* pkStream);
 
+    /**
+        Cache owned by the renderer's automatic instancing (NiDX9AutoInstance.cpp).
+        NiMesh never reads it. It records the inputs from which the mesh's instancing key
+        was built, so the renderer only compares pointers each frame. The smart pointers
+        keep the recorded states alive, so a freed state can never come back at the same
+        address and pass as unchanged.
+    */
+    struct AutoInstanceKeyCache
+    {
+        NiPropertyStatePtr m_spPropertyState;
+        NiDynamicEffectStatePtr m_spEffectState;
+        const void* m_pvMaterial = NULL;
+        const void* m_pvShader = NULL;
+        NiUInt32 m_uiMaterialExtraData = 0;
+        NiUInt32 m_uiStreamCount = 0;
+        NiUInt32 m_uiExtraDataCount = 0;
+        /// Stream refs, streams and stream revisions the key was validated against.
+        NiUInt64 m_uiGeometryStamp = 0;
+        /// Key slot, 0 when the mesh cannot be instanced.
+        NiUInt32 m_uiSlot = 0;
+        /// Serial of the key in m_uiSlot. A freed or reused slot has another serial.
+        NiUInt32 m_uiSerial = 0;
+        bool m_bValid = false;
+    };
+    inline AutoInstanceKeyCache& GetAutoInstanceKeyCache() const
+    {
+        return m_kAutoInstanceKeyCache;
+    }
+
     /// @endcond
 
 protected:
@@ -907,6 +936,9 @@ protected:
     /// Property controllers only change how a mesh looks, never its bound, so
     /// they are skipped while the mesh is not drawn.
     bool m_bVisibleSinceUpdate;
+
+    /// See AutoInstanceKeyCache. Mutable: renderer bookkeeping, not mesh state.
+    mutable AutoInstanceKeyCache m_kAutoInstanceKeyCache;
 
     static bool ms_bPreload;
     static bool ms_bDestroyAppData;
