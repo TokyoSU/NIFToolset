@@ -66,8 +66,7 @@ NiMesh* GetInstanceCandidate(NiRenderObject& kObject)
     if (!pkMaterial || pkMaterial->GetRTTI() != &NiStandardMaterial::ms_RTTI ||
         !kMesh.GetPropertyState() || kMesh.GetSubmeshCount() != 1 ||
         kMesh.GetInstanced() || kMesh.GetModifierCount() || kMesh.GetControllers() ||
-        kMesh.GetInputDataIsFromStreamOut() || kMesh.GetWorldTransform().m_fScale <= 0 ||
-        !kMesh.FindStreamRef(NiCommonSemantics::INDEX()))
+        kMesh.GetInputDataIsFromStreamOut() || kMesh.GetWorldTransform().m_fScale <= 0)
         return NULL;
     NiDX9FragmentShader* pkOriginalShader = NiDynamicCast(NiDX9FragmentShader,
         kMesh.GetActiveMaterialInstance()->GetCachedShader());
@@ -98,23 +97,31 @@ NiMesh* GetInstanceCandidate(NiRenderObject& kObject)
         if (pkBaseMap && (!pkBaseMap->GetTexture() || pkBaseMap->GetTextureIndex() >= 8))
             return NULL;
     }
-    for (NiUInt32 uiIndex = 0; uiIndex < kMesh.GetStreamRefCount(); ++uiIndex)
+    // The index stream is the USAGE_VERTEX_INDEX one: detecting it here replaces a
+    // FindStreamRef(INDEX) semantic search over every stream and element.
+    bool bHasIndexStream = false;
+    const NiUInt32 uiStreamCount = kMesh.GetStreamRefCount();
+    for (NiUInt32 uiIndex = 0; uiIndex < uiStreamCount; ++uiIndex)
     {
         NiDataStreamRef* pkStreamRef = kMesh.GetStreamRefAt(uiIndex);
         NiDataStream* pkStream = pkStreamRef ? pkStreamRef->GetDataStream() : NULL;
         if (!pkStream || pkStream->GetRTTI() != &NiDX9DataStream::ms_RTTI ||
             pkStreamRef->IsPerInstance() || !pkStreamRef->GetSubmeshRemapCount() ||
-            pkStreamRef->GetRegionIndexForSubmesh(0) >= pkStream->GetRegionCount() ||
-            (pkStream->GetUsage() != NiDataStream::USAGE_VERTEX &&
-             pkStream->GetUsage() != NiDataStream::USAGE_VERTEX_INDEX))
+            pkStreamRef->GetRegionIndexForSubmesh(0) >= pkStream->GetRegionCount())
+            return NULL;
+        const NiDataStream::Usage eUsage = pkStream->GetUsage();
+        if (eUsage == NiDataStream::USAGE_VERTEX_INDEX)
+            bHasIndexStream = true;
+        else if (eUsage != NiDataStream::USAGE_VERTEX)
             return NULL;
     }
-    return &kMesh;
+    return bHasIndexStream ? &kMesh : NULL;
 }
 
 // Compare stream layout, regions and contents before sharing an indexed draw.
-// Fast path: element descriptions live on the NiDataStream, so when both refs point to
-// the same stream only regions and semantic bindings (owned by the ref) need comparing.
+// Two different streams match when they share a static geometry identity: that interned key
+// already covers size, stride, usage, element formats/offsets and bytes. Regions and semantic
+// bindings are owned by the ref and are always compared.
 //------------------------------------------------------------------------------------------------
 bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
 {
@@ -126,42 +133,23 @@ bool HasMatchingGeometry(NiMesh& kFirst, NiMesh& kSecond, NiUInt32 uiCount)
         const NiDataStreamRef* pkSecondRef = kSecond.GetStreamRefAt(uiIndex);
         if (pkFirstRef == pkSecondRef)
             continue;
+        const NiDataStream* pkFirstStream = pkFirstRef->GetDataStream();
+        const NiDataStream* pkSecondStream = pkSecondRef->GetDataStream();
+        if (pkFirstStream != pkSecondStream)
+        {
+            // Cached per stream revision, so this is a pointer compare after the first frame.
+            const void* pvIdentity = static_cast<NiDX9DataStream*>(
+                const_cast<NiDataStream*>(pkFirstStream))->GetStaticGeometryIdentity();
+            if (!pvIdentity || pvIdentity != static_cast<NiDX9DataStream*>(
+                const_cast<NiDataStream*>(pkSecondStream))->GetStaticGeometryIdentity())
+                return false;
+        }
         const NiDataStream::Region& kFirstRegion = pkFirstRef->GetRegionForSubmesh(0);
         const NiDataStream::Region& kSecondRegion = pkSecondRef->GetRegionForSubmesh(0);
         if (kFirstRegion.GetStartIndex() != kSecondRegion.GetStartIndex() ||
-            kFirstRegion.GetRange() != kSecondRegion.GetRange())
+            kFirstRegion.GetRange() != kSecondRegion.GetRange() ||
+            !pkFirstRef->HasSameSemantics(*pkSecondRef))
             return false;
-        NiDX9DataStream* pkFirstStream =
-            static_cast<NiDX9DataStream*>(const_cast<NiDataStream*>(pkFirstRef->GetDataStream()));
-        NiDX9DataStream* pkSecondStream =
-            static_cast<NiDX9DataStream*>(const_cast<NiDataStream*>(pkSecondRef->GetDataStream()));
-        const NiUInt32 uiElementCount = pkFirstStream->GetElementDescCount();
-        if (pkFirstStream != pkSecondStream)
-        {
-            if (uiElementCount != pkSecondStream->GetElementDescCount() ||
-                pkFirstStream->GetSize() != pkSecondStream->GetSize() ||
-                pkFirstStream->GetStride() != pkSecondStream->GetStride() ||
-                pkFirstStream->GetUsage() != pkSecondStream->GetUsage() ||
-                pkFirstStream->GetGPUConstantSingleEntry() !=
-                    pkSecondStream->GetGPUConstantSingleEntry())
-                return false;
-            for (NiUInt32 uiElement = 0; uiElement < uiElementCount; ++uiElement)
-            {
-                const NiDataStreamElement& kFirstElement = pkFirstStream->GetElementDescAt(uiElement);
-                const NiDataStreamElement& kSecondElement = pkSecondStream->GetElementDescAt(uiElement);
-                if (kFirstElement.GetFormat() != kSecondElement.GetFormat() ||
-                    kFirstElement.GetOffset() != kSecondElement.GetOffset())
-                    return false;
-            }
-            // Content hash last: it is the only potentially non-trivial check.
-            const void* pvIdentity = pkFirstStream->GetStaticGeometryIdentity();
-            if (!pvIdentity || pvIdentity != pkSecondStream->GetStaticGeometryIdentity())
-                return false;
-        }
-        for (NiUInt32 uiElement = 0; uiElement < uiElementCount; ++uiElement)
-            if (pkFirstRef->GetSemanticIndexAt(uiElement) != pkSecondRef->GetSemanticIndexAt(uiElement) ||
-                pkFirstRef->GetSemanticNameAt(uiElement) != pkSecondRef->GetSemanticNameAt(uiElement))
-                return false;
     }
     return true;
 }

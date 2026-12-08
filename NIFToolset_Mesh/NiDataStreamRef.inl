@@ -142,6 +142,22 @@ inline NiUInt32 NiDataStreamRef::GetSemanticIndexAt(
 }
 
 //--------------------------------------------------------------------------------------------------
+inline bool NiDataStreamRef::HasSameSemantics(const NiDataStreamRef& kOther) const
+{
+    const NiUInt32 uiCount = GetElementDescCount();
+    EE_ASSERT(uiCount == kOther.GetElementDescCount());
+    const Semantic* pkSemantics = m_pkSemantics;
+    const Semantic* pkOtherSemantics = kOther.m_pkSemantics;
+    for (NiUInt32 ui = 0; ui < uiCount; ++ui)
+    {
+        if (pkSemantics[ui].m_uiIndex != pkOtherSemantics[ui].m_uiIndex ||
+            pkSemantics[ui].m_kName != pkOtherSemantics[ui].m_kName)
+            return false;
+    }
+    return true;
+}
+
+//--------------------------------------------------------------------------------------------------
 inline const NiDataStreamElement& NiDataStreamRef::FindElementDesc(
     const NiFixedString& kSemantic, NiUInt32 uiSemanticIdx) const
 {

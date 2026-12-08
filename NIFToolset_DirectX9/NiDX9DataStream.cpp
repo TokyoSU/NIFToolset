@@ -694,15 +694,39 @@ const void* NiDX9DataStream::GetStaticGeometryIdentity()
     static Pool kPool;
     static std::mutex kMutex;
     static unsigned int uiInsertions = 0;
+    // The key is a layout header followed by the bytes, so equal identities also mean equal
+    // size, stride, usage and element formats/offsets. Auto-instancing then compares streams
+    // with a single pointer test instead of walking the element descriptions every frame.
+    Bytes kKey;
+    {
+        const NiUInt32 uiElementCount = GetElementDescCount();
+        kKey.reserve((5 + 2 * uiElementCount) * sizeof(NiUInt32) + m_uiSize);
+        auto Append = [&kKey](NiUInt32 uiValue)
+        {
+            const NiUInt8* pucValue = reinterpret_cast<const NiUInt8*>(&uiValue);
+            kKey.insert(kKey.end(), pucValue, pucValue + sizeof(uiValue));
+        };
+        Append(GetStride());
+        Append(static_cast<NiUInt32>(GetUsage()));
+        Append(GetGPUConstantSingleEntry() ? 1u : 0u);
+        Append(uiElementCount);
+        for (NiUInt32 uiElement = 0; uiElement < uiElementCount; ++uiElement)
+        {
+            const NiDataStreamElement& kElement = GetElementDescAt(uiElement);
+            Append(static_cast<NiUInt32>(kElement.GetFormat()));
+            Append(static_cast<NiUInt32>(kElement.GetOffset()));
+        }
+        Append(m_uiSize);
+        kKey.insert(kKey.end(), m_pucLocalBufferCopy, m_pucLocalBufferCopy + m_uiSize);
+    }
     const size_t stHash = std::hash<std::string_view>{}(std::string_view(
-        reinterpret_cast<const char*>(m_pucLocalBufferCopy), m_uiSize));
+        reinterpret_cast<const char*>(kKey.data()), kKey.size()));
     std::lock_guard<std::mutex> kGuard(kMutex);
     auto kRange = kPool.equal_range(stHash);
     for (Pool::iterator kIter = kRange.first; kIter != kRange.second; ++kIter)
     {
         std::shared_ptr<const Bytes> spBytes = kIter->second.lock();
-        if (spBytes && spBytes->size() == m_uiSize &&
-            std::memcmp(spBytes->data(), m_pucLocalBufferCopy, m_uiSize) == 0)
+        if (spBytes && *spBytes == kKey)
         {
             m_spGeometryIdentity = spBytes;
             return spBytes.get();
@@ -718,8 +742,7 @@ const void* NiDX9DataStream::GetStaticGeometryIdentity()
                 ++kIter;
         }
     }
-    m_spGeometryIdentity = std::make_shared<Bytes>(m_pucLocalBufferCopy,
-        m_pucLocalBufferCopy + m_uiSize);
+    m_spGeometryIdentity = std::make_shared<Bytes>(std::move(kKey));
     kPool.emplace(stHash, m_spGeometryIdentity);
     return m_spGeometryIdentity.get();
 }

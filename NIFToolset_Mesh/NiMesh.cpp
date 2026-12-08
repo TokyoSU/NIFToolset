@@ -31,19 +31,51 @@
 #include <NiLog.h>
 #include <NiProperty.h>
 #include <NiTimeController.h>
+#include <atomic>
 #include <cstring>
+#include <mutex>
 
 namespace
 {
 // Property controllers that only animate values NiStandardMaterial's descriptor ignores
 // (colors, alpha value, UV transform matrix). Any other controller (flip / texture swap,
 // unknown or game-specific types) still invalidates the material every update.
+// NiAnimation types are not visible from this library, hence the name compare. The result is
+// remembered per RTTI (append-only table), so strcmp runs once per controller type, not per frame.
 bool IsMaterialNeutralController(const NiTimeController* pkController)
 {
-    const char* pcName = pkController->GetRTTI()->GetName();
-    return std::strcmp(pcName, "NiMaterialColorController") == 0 ||
+    struct KnownRTTI
+    {
+        const NiRTTI* m_pkRTTI;
+        bool m_bNeutral;
+    };
+    static KnownRTTI s_akKnown[32];
+    static std::atomic<NiUInt32> s_uiKnownCount{0};
+    static std::mutex s_kKnownMutex;
+
+    const NiRTTI* pkRTTI = pkController->GetRTTI();
+    const NiUInt32 uiKnownCount = s_uiKnownCount.load(std::memory_order_acquire);
+    for (NiUInt32 ui = 0; ui < uiKnownCount; ++ui)
+    {
+        if (s_akKnown[ui].m_pkRTTI == pkRTTI)
+            return s_akKnown[ui].m_bNeutral;
+    }
+
+    const char* pcName = pkRTTI->GetName();
+    const bool bNeutral = std::strcmp(pcName, "NiMaterialColorController") == 0 ||
         std::strcmp(pcName, "NiAlphaController") == 0 ||
         std::strcmp(pcName, "NiTextureTransformController") == 0;
+    // Update may run on several threads: entries are written under the lock and published by
+    // the release store, so readers only ever see complete entries. A duplicate is harmless.
+    std::lock_guard<std::mutex> kGuard(s_kKnownMutex);
+    const NiUInt32 uiCount = s_uiKnownCount.load(std::memory_order_relaxed);
+    if (uiCount < 32)
+    {
+        s_akKnown[uiCount].m_pkRTTI = pkRTTI;
+        s_akKnown[uiCount].m_bNeutral = bNeutral;
+        s_uiKnownCount.store(uiCount + 1, std::memory_order_release);
+    }
+    return bNeutral;
 }
 
 bool PropertyControllersAffectMaterial(NiAVObject& kObject)

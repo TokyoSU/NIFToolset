@@ -670,6 +670,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
+      <SupportJustMyCode>false</SupportJustMyCode>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;EE_CONFIG_DEBUG;NIRELEASE;WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -775,6 +776,7 @@ xcopy /y "$(TargetDir)$(ProjectName).lib" "$(SolutionDir)Install\Lib\$(Platform)
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
+      <SupportJustMyCode>false</SupportJustMyCode>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>EE_GAMEBRYO_VERSION="4.0.0.57";EE_USE_PCH;EE_EFD_NO_EXPORT;EE_EFDLOGSERVICE_NO_EXPORT;EE_EFDNETWORK_NO_EXPORT;EE_USE_NATIVE_STL;EE_EFD_CONFIG_DEBUG;EE_CONFIG_DEBUG;NIRELEASE;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>

@@ -137,6 +137,10 @@ public:
     /// index
     inline NiUInt32 GetSemanticIndexAt(NiUInt32 uiElementDescIdx) const;
 
+    /// True when both refs bind the same semantic name and index to every element
+    /// description. Both data streams must have the same element description count.
+    inline bool HasSameSemantics(const NiDataStreamRef& kOther) const;
+
     /// Get the element description bound to the specified semantic
     inline const NiDataStreamElement& FindElementDesc(
         const NiFixedString& kSemantic, NiUInt32 uiSemanticIdx = 0) const;
