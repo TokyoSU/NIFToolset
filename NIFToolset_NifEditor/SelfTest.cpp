@@ -1,5 +1,6 @@
 #include "SelfTest.h"
 #include "Editor.h"
+#include "NifClipboard.h"
 #include <NiCommonSemantics.h>
 #include <NiControllerManager.h>
 #include <NiDataStreamElementLock.h>
@@ -84,10 +85,45 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 		pfnFail("backup " + kError);
 	std::filesystem::remove(kBackup, kCode);
 	std::filesystem::remove(kCopy, kCode);
+	// A block of each class, copied and pasted in the same file and in an empty one.
+	int iCopied = 0, iKept = 0;
+	kSeen.clear();
+	if (kDocument.Open(kPath, kError))
+		for (int iBlock = 0; iBlock < (int)kDocument.GetBlocks().size(); ++iBlock)
+		{
+			const SNifBlock kBlock = kDocument.GetBlocks()[iBlock];
+			if (!kSeen.insert(kBlock.m_kType).second)
+				continue;
+			SNifCopy kCopy;
+			kError.clear();
+			if (!CopyBlock(kDocument, iBlock, kCopy, kError))
+			{
+				++iKept;
+				continue;
+			}
+			const CBytes kBefore = kDocument.GetBytes();
+			for (int i = 0; i < 2; ++i)
+			{
+				CNifDocument kEmpty;
+				kEmpty.New();
+				CNifDocument& kTo = i ? kEmpty : kDocument;
+				kError.clear();
+				if (PasteBlock(kTo, i ? 0 : kBlock.m_iParent < 0 ? 0 : kBlock.m_iParent, kCopy, "paste", kError) >= 0)
+					++iCopied;
+				else if (!i)
+					pfnFail("paste " + kBlock.m_kType + ": " + kError);
+				else
+					++iKept;
+			}
+			while (kDocument.GetBytes() != kBefore && kDocument.Undo())
+				;
+			if (*kDocument.GetBytes() != *kBefore)
+				pfnFail("paste " + kBlock.m_kType + ": undo");
+		}
 	int iMaterial = 0;
 	if (kDocument.Open(kPath, kError))
 		iMaterial = CMaterials().Test(kDocument, pfnFail);
-	kOut << kPath << "\tdone: " << iMaterial << " in materials, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
+	kOut << kPath << "\tdone: " << iCopied << " pasted, " << iKept << " not, " << iMaterial << " in materials, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
 	return iFailed;
 }
 

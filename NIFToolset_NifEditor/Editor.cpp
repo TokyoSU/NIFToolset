@@ -3,6 +3,7 @@
 #include "Dialogs.h"
 #include "KfmFile.h"
 #include "Messages.h"
+#include "NifClipboard.h"
 #include <NiImGuiRenderer.h>
 #include <NiNode.h>
 #include <dxsdk-d3dx/d3dx9.h>
@@ -515,6 +516,56 @@ void CEditor::Undo(bool bRedo)
 	m_bShowAdd = false;
 }
 
+bool CEditor::Copy()
+{
+	SNifCopy kCopy;
+	std::string kError;
+	if (!CopyBlock(m_kDocument, m_iSelected, kCopy, kError) || !PutInClipboard(m_hWnd, kCopy))
+	{
+		Messages::Notify(NiImGui::LEVEL_WARNING, kError.empty() ? Tr("Le presse-papiers est occupé par un autre programme") : kError);
+		return false;
+	}
+	Messages::Notify(NiImGui::LEVEL_INFO, m_kDocument.GetBlocks()[m_iSelected].m_kType + Tr(" copié"));
+	return true;
+}
+
+void CEditor::Paste()
+{
+	SNifCopy kCopy;
+	std::string kError;
+	if (!m_kDocument.IsOpen() || !GetFromClipboard(m_hWnd, kCopy))
+		return;
+	const int iNew = PasteBlock(m_kDocument, m_iSelected, kCopy, Tr("Coller"), kError);
+	if (iNew < 0)
+	{
+		Messages::Show(NiImGui::LEVEL_ERROR, Tr("Impossible de coller"), kError);
+		return;
+	}
+	Select(iNew);
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, m_kDocument.GetBlocks()[iNew].m_kType + Tr(" collé"));
+}
+
+// Beside the chosen one, without the clipboard.
+void CEditor::Duplicate()
+{
+	SNifCopy kCopy;
+	std::string kError;
+	if (!GetSelected())
+		return;
+	const int iParent = m_kDocument.GetBlocks()[m_iSelected].m_iParent;
+	const ESlot eSlot = NifRules::FindSlot(iParent < 0 ? nullptr : m_kDocument.GetBlocks()[iParent].m_pkObject, GetSelected());
+	if (eSlot == SLOT_PROPERTY || eSlot == SLOT_COLLISION)
+		kError = Tr("Un objet n'en a qu'un de ce type : copie-le, puis colle-le sur un autre objet.");
+	const int iNew = !kError.empty() || !CopyBlock(m_kDocument, m_iSelected, kCopy, kError) ? -1 : PasteBlock(m_kDocument, iParent, kCopy, Tr("Dupliquer"), kError);
+	if (iNew < 0)
+	{
+		Messages::Notify(NiImGui::LEVEL_WARNING, kError);
+		return;
+	}
+	Select(iNew);
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, m_kDocument.GetBlocks()[iNew].m_kType + Tr(" dupliqué"));
+}
+
 void CEditor::RemoveSelected()
 {
 	NiObject* pkBlock = GetSelected();
@@ -587,6 +638,15 @@ void CEditor::DrawMenu()
 			Undo(false);
 		if (ImGui::MenuItem((kRedo + "###retablir").c_str(), "Ctrl+Y", false, m_kDocument.RedoLabel() != nullptr))
 			Undo(true);
+		ImGui::Separator();
+		if (ImGui::MenuItem(Tr("Couper"), "Ctrl+X", false, GetSelected() != nullptr) && Copy())
+			RemoveSelected();
+		if (ImGui::MenuItem(Tr("Copier"), "Ctrl+C", false, GetSelected() != nullptr))
+			Copy();
+		if (ImGui::MenuItem(Tr("Coller"), "Ctrl+V", false, m_kDocument.IsOpen() && IsInClipboard()))
+			Paste();
+		if (ImGui::MenuItem(Tr("Dupliquer"), "Ctrl+D", false, GetSelected() != nullptr))
+			Duplicate();
 		ImGui::Separator();
 		if (ImGui::BeginMenu(Tr("Ajouter au bloc choisi"), GetSelected() != nullptr))
 		{
@@ -661,15 +721,26 @@ void CEditor::DrawBlock(unsigned int uiBlock)
 			m_kView.Focus(m_iSelected);
 		if (CanReplace(kBlock.m_pkObject) && ImGui::MenuItem(Tr("Remplacer le maillage par un modèle...")))
 			AskReplace();
+		// What changes the blocks waits for the end of the popup.
+		const bool bCut = ImGui::MenuItem(Tr("Couper"), "Ctrl+X");
+		if (ImGui::MenuItem(Tr("Copier"), "Ctrl+C"))
+			Copy();
+		const bool bPaste = ImGui::MenuItem(Tr("Coller"), "Ctrl+V", false, IsInClipboard());
+		const bool bDuplicate = ImGui::MenuItem(Tr("Dupliquer"), "Ctrl+D");
 		const bool bRemove = ImGui::MenuItem(Tr("Retirer"), Tr("Suppr"));
 		ImGui::EndPopup();
-		if (bRemove)
+		if (bRemove || bCut || bPaste || bDuplicate)
 		{
 			// The blocks have changed: the rest of the tree waits for the next frame.
 			if (bOpen)
 				ImGui::TreePop();
 			ImGui::PopID();
-			RemoveSelected();
+			if (bPaste)
+				Paste();
+			else if (bDuplicate)
+				Duplicate();
+			else if (bRemove || Copy())
+				RemoveSelected();
 			return;
 		}
 	}
@@ -1032,6 +1103,17 @@ void CEditor::HandleKeys()
 		Undo(false);
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !m_kAnimations.IsFocused() && !m_kMaterials.IsFocused())
 		RemoveSelected();
+	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false))
+		Copy();
+	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_X, false))
+	{
+		if (Copy())
+			RemoveSelected();
+	}
+	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false))
+		Paste();
+	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
+		Duplicate();
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
 		m_kView.Focus(m_iSelected);
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Home, false))

@@ -46,6 +46,8 @@ class CNifDocument
 {
 public:
 	bool Open(const std::string& kPath, std::string& kError);
+	// From memory: without a path nor a header.
+	bool OpenBytes(const CBytes& kFile, std::string& kError);
 	void New();
 	// An existing file is kept beside, with the date in its name. An unchanged file is copied as it is.
 	bool Save(const std::string& kPath, std::string& kError, std::string& kBackup);

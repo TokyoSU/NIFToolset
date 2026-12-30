@@ -461,6 +461,22 @@ namespace
 		{"Ces os ne sont pas dans le fichier, leur parent les remplace : ", "These bones are not in the file, their parent replaces them: "},
 		{"Le modèle n'a pas d'os : ceux de l'ancien maillage lui sont donnés, à vérifier avec une animation", "The model has no bones: it is given those of the old mesh, to be checked with an animation"},
 		{"Les différents matériaux du modèle : l'objet n'en garde qu'un, le sien", "The different materials of the model: the object keeps only one, its own"},
+		{" ne va pas sans son parent : copie plutôt le parent.", " does not go without its parent: copy the parent instead."},
+		{"Un ", "A "},
+		{" de ce bloc se sert d'un objet qui est ailleurs dans la scène : copie un node plus haut, qui a les deux.", " of this block uses an object that is elsewhere in the scene: copy a node above, which has both."},
+		{"Ce qui a été copié n'est plus lisible.", "What was copied cannot be read any more."},
+		{"Choisis d'abord un bloc qui peut recevoir un ", "First choose a block that can take a "},
+		{"Ces os ne sont pas dans ce fichier : ", "These bones are not in this file: "},
+		{"Le presse-papiers est occupé par un autre programme", "The clipboard is held by another program"},
+		{" copié", " copied"},
+		{"Coller", "Paste"},
+		{"Impossible de coller", "Cannot paste"},
+		{" collé", " pasted"},
+		{"Un objet n'en a qu'un de ce type : copie-le, puis colle-le sur un autre objet.", "An object has only one of this type: copy it, then paste it on another object."},
+		{"Dupliquer", "Duplicate"},
+		{" dupliqué", " duplicated"},
+		{"Couper", "Cut"},
+		{"Copier", "Copy"},
 	};
 }
 

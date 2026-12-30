@@ -151,6 +151,17 @@ bool CNifDocument::Open(const std::string& kPath, std::string& kError)
 	return true;
 }
 
+bool CNifDocument::OpenBytes(const CBytes& kFile, std::string& kError)
+{
+	CNifDocument kNew;
+	CBytes kBytes;
+	if (!kNew.Load(*kFile, kNew.m_kRoots, kError) || !kNew.Write(kBytes, kError))
+		return false;
+	kNew.Adopt(kBytes);
+	*this = std::move(kNew);
+	return true;
+}
+
 void CNifDocument::New()
 {
 	CNifDocument kNew;

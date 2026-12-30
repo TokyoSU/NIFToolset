@@ -58,6 +58,9 @@ private:
 	bool Change(const std::string& kLabel, const std::function<bool(std::string&)>& pfnChange, const std::string& kMerge = {});
 	void Undo(bool bRedo);
 	void RemoveSelected();
+	bool Copy();
+	void Paste();
+	void Duplicate();
 	NiObject* GetSelected() const;
 	void SetTitle();
 

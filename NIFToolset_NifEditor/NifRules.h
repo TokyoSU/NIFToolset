@@ -42,6 +42,10 @@ namespace NifRules
 	// To call in CNifDocument::Change.
 	NiObject* Add(NiObject* pkParent, ESlot eSlot, const std::string& kClass, std::string& kError);
 
+	// For a controller that is ready, but without a target: some look for their own settings in it, as the name of an emitter.
+	bool Accepts(NiTimeController* pkController, NiObject* pkTarget);
+	// Puts an object in a slot that takes it.
+	bool Attach(NiObject* pkParent, ESlot eSlot, NiObject* pkNew, std::string& kError);
 	// By which slot pkParent holds pkBlock; SLOT_NONE when the link cannot be cut by itself.
 	ESlot FindSlot(NiObject* pkParent, NiObject* pkBlock);
 	bool Remove(CNifDocument& kDocument, NiObject* pkParent, NiObject* pkBlock, std::string& kError);

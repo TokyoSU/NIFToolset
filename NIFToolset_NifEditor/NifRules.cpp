@@ -73,6 +73,12 @@ namespace
 	}
 }
 
+bool NifRules::Accepts(NiTimeController* pkController, NiObject* pkTarget)
+{
+	NiObjectNET* pkObject = NiDynamicCast(NiObjectNET, pkTarget);
+	return pkObject && ControllerAccepts(pkController, pkObject);
+}
+
 const char* SlotName(ESlot eSlot)
 {
 	static const char* const s_apcNames[] = {"Enfant", "Propriété", "Extra data", "Contrôleur", "Effet (lumière)",
@@ -238,20 +244,8 @@ std::vector<SChoice> NifRules::GetChoices(NiObject* pkParent, ESlot eSlot)
 	return kChoices;
 }
 
-NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kClass, std::string& kError)
+bool NifRules::Attach(NiObject* pkParent, ESlot eSlot, NiObject* pkNew, std::string& kError)
 {
-	if (Check(pkParent, eSlot, kClass, kError) == VERDICT_REFUSED)
-		return nullptr;
-	kError.clear();
-	NiObjectPtr spObject = CNifStream::CreateByName(kClass.c_str());
-	NiObject* pkNew = spObject;
-	if (!pkNew)
-	{
-		kError = Tr("NIFToolset n'a pas pu créer un ") + kClass + ".";
-		return nullptr;
-	}
-	if (NiAVObject* pkObject = NiDynamicCast(NiAVObject, pkNew))
-		pkObject->SetName(kClass.c_str());
 	switch (eSlot)
 	{
 	case SLOT_CHILD:
@@ -263,10 +257,14 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 	case SLOT_EXTRA_DATA:
 	{
 		NiObjectNET* pkObject = NiVerifyStaticCast(NiObjectNET, pkParent);
-		if (!pkObject->AddExtraData(FreeName(pkObject, kClass.substr(2)).c_str(), NiVerifyStaticCast(NiExtraData, pkNew)))
+		NiExtraData* pkExtra = NiVerifyStaticCast(NiExtraData, pkNew);
+		// One that comes from elsewhere keeps its name, unless it is taken here.
+		const std::string kBase = pkExtra->GetName().Exists() ? (const char*)pkExtra->GetName() : std::string(pkNew->GetRTTI()->GetName()).substr(2);
+		pkExtra->SetName(FreeName(pkObject, kBase).c_str());
+		if (!pkObject->AddExtraData(pkExtra->GetName(), pkExtra))
 		{
 			kError = Tr("Gamebryo a refusé cette extra data.");
-			return nullptr;
+			return false;
 		}
 		break;
 	}
@@ -285,7 +283,7 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 		if (!NiVerifyStaticCast(NiMesh, pkParent)->AddModifier(NiVerifyStaticCast(NiMeshModifier, pkNew)))
 		{
 			kError = Tr("Le mesh a refusé ce modificateur.");
-			return nullptr;
+			return false;
 		}
 		break;
 	case SLOT_COLLISION:
@@ -293,9 +291,26 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 		break;
 	default:
 		kError = Tr("Rien ne peut être ajouté ici.");
+		return false;
+	}
+	return true;
+}
+
+NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kClass, std::string& kError)
+{
+	if (Check(pkParent, eSlot, kClass, kError) == VERDICT_REFUSED)
+		return nullptr;
+	kError.clear();
+	NiObjectPtr spObject = CNifStream::CreateByName(kClass.c_str());
+	NiObject* pkNew = spObject;
+	if (!pkNew)
+	{
+		kError = Tr("NIFToolset n'a pas pu créer un ") + kClass + ".";
 		return nullptr;
 	}
-	return pkNew;
+	if (NiAVObject* pkObject = NiDynamicCast(NiAVObject, pkNew))
+		pkObject->SetName(kClass.c_str());
+	return Attach(pkParent, eSlot, pkNew, kError) ? pkNew : nullptr;
 }
 
 ESlot NifRules::FindSlot(NiObject* pkParent, NiObject* pkBlock)
