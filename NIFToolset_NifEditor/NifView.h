@@ -30,6 +30,13 @@ public:
 	void Orbit(float fX, float fY);
 	void Pan(float fX, float fY);
 	void Zoom(float fSteps);
+	// Plays a sequence of a .kf on the model, from its start and until Stop.
+	void Play(const CBytes& kKf, int iSequence);
+	void Stop();
+	bool IsPlaying() const { return m_kAnimation != nullptr; }
+	// The model under the animations of a .kf, which has none.
+	bool SetModel(const std::string& kPath);
+	const std::string& GetModel() const { return m_kModelPath; }
 	void Focus(int iBlock);				// -1: the whole model
 	// The block of the mesh under the mouse, -1 when there is none.
 	int Pick(float fX, float fY);
@@ -51,6 +58,7 @@ private:
 	void ReadScene(const CNifDocument& kDocument);
 	void FindTextures(const std::string& kPath);
 	void Prepare(NiAVObject* pkObject);
+	void StartSequence(NiAVObject* pkRoot);
 	void PlaceCamera();
 	void DrawGrid();
 	NiAVObject* GetViewObject(int iBlock) const;
@@ -61,6 +69,10 @@ private:
 	NiDX9RendererPtr m_spRenderer;
 	NiCameraPtr m_spCamera;
 	NiNodePtr m_spScene;				// the light of the editor, then the roots of the file
+	CBytes m_kAnimation;
+	int m_iSequence = 0;
+	CBytes m_kModel;
+	std::string m_kModelPath;
 	NiMeshPtr m_spGrid;
 	ImVec4 m_kGridBackground = ImVec4(0, 0, 0, 0);
 	std::vector<NiObjectPtr> m_kObjects;	// by block

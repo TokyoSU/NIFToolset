@@ -1,4 +1,6 @@
 #include "Editor.h"
+#include "Dialogs.h"
+#include "KfmFile.h"
 #include <NiImGuiRenderer.h>
 #include <NiNode.h>
 #include <dxsdk-d3dx/d3dx9.h>
@@ -8,31 +10,14 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <commdlg.h>
 
 namespace
 {
-	const char* const FILE_TYPES = "Fichiers NIF et KF\0*.nif;*.kf\0Tous les fichiers\0*.*\0";
+	const char* const FILE_TYPES = "Modèles et animations\0*.nif;*.kf;*.kfm\0Tous les fichiers\0*.*\0";
 
 	std::string FileName(const std::string& kPath)
 	{
 		return std::filesystem::path(kPath).filename().string();
-	}
-
-	std::string AskFile(HWND hWnd, bool bSave, const std::string& kCurrent)
-	{
-		char acPath[MAX_PATH] = {};
-		if (bSave && kCurrent.size() < MAX_PATH)
-			strcpy_s(acPath, kCurrent.c_str());
-		OPENFILENAMEA kAsk = {sizeof(kAsk)};
-		kAsk.hwndOwner = hWnd;
-		kAsk.lpstrFilter = FILE_TYPES;
-		kAsk.lpstrFile = acPath;
-		kAsk.nMaxFile = MAX_PATH;
-		kAsk.lpstrDefExt = "nif";
-		// Its own question on overwriting is enough: the old file is kept beside.
-		kAsk.Flags = OFN_NOCHANGEDIR | OFN_HIDEREADONLY | (bSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-		return (bSave ? GetSaveFileNameA(&kAsk) : GetOpenFileNameA(&kAsk)) ? acPath : "";
 	}
 
 	bool Contains(const std::string& kText, const std::string& kPart)
@@ -64,7 +49,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		return false;
 	char acExe[MAX_PATH] = {};
 	GetModuleFileNameA(nullptr, acExe, MAX_PATH);
-	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor.ini").string();
+	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-3.ini").string();
 	m_bNewLayout = !std::filesystem::exists(kLayout);
 	if (!NiImGui::Create(m_kView.GetRenderer(), hWnd, kLayout))
 	{
@@ -93,7 +78,55 @@ void CEditor::Select(int iBlock)
 	m_bShowAdd = false;
 }
 
+// A .kfm opens its model; a .nif has the animations of the .kfm of its name, and a .kf shows itself on the model of its name.
 bool CEditor::Open(const std::string& kPath)
+{
+	namespace fs = std::filesystem;
+	std::string kError;
+	std::string kExtension = fs::path(kPath).extension().string();
+	for (char& c : kExtension)
+		c = (char)tolower(c);
+	const std::string kStem = fs::path(kPath).stem().string();
+	const fs::path kFolder = fs::path(kPath).parent_path();
+	if (kExtension == ".kfm")
+	{
+		CAnimations kAnimations;
+		if (!kAnimations.Open(kPath, kError))
+		{
+			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Ouverture impossible", FileName(kPath) + "\n\n" + kError);
+			return false;
+		}
+		const std::string kModel = KfmPath(kPath, kAnimations.GetKfm().m_kModel);
+		if (!fs::is_regular_file(kModel))
+		{
+			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Modèle introuvable", "Ce .kfm demande :\n" + kModel);
+			m_kDocument.New();
+			m_kView.Sync(m_kDocument, true);
+		}
+		else if (!OpenFile(kModel))
+			return false;
+		m_kAnimations = std::move(kAnimations);
+		m_iFramesToAnimations = 3;
+		return true;
+	}
+	if (!OpenFile(kPath))
+		return false;
+	m_kAnimations.Reset();
+	if (kExtension == ".kf")
+	{
+		m_iFramesToAnimations = 3;
+		for (const fs::path& kTry : {kFolder / (kStem + ".nif"), kFolder.parent_path() / "model" / (kStem + ".nif"), kFolder.parent_path() / (kStem + ".nif")})
+			if (fs::is_regular_file(kTry) && m_kView.SetModel(kTry.string()))
+				break;
+	}
+	else
+		for (const fs::path& kTry : {kFolder / (kStem + ".kfm"), kFolder.parent_path() / (kStem + ".kfm")})
+			if (fs::is_regular_file(kTry) && m_kAnimations.Open(kTry.string(), kError))
+				break;
+	return true;
+}
+
+bool CEditor::OpenFile(const std::string& kPath)
 {
 	std::string kError;
 	if (!m_kDocument.Open(kPath, kError))
@@ -124,7 +157,7 @@ std::string CEditor::Rescue() const
 
 void CEditor::AskThen(std::function<void()> pfnNext)
 {
-	if (!m_kDocument.IsOpen() || !m_kDocument.IsDirty())
+	if (!m_kDocument.IsDirty() && !m_kAnimations.IsDirty())
 	{
 		pfnNext();
 		return;
@@ -141,7 +174,7 @@ void CEditor::AskThen(std::function<void()> pfnNext)
 
 void CEditor::AskOpen()
 {
-	const std::string kPath = AskFile(m_hWnd, false, {});
+	const std::string kPath = AskFile(m_hWnd, false, {}, FILE_TYPES, "nif");
 	if (!kPath.empty())
 		Open(kPath);
 }
@@ -150,12 +183,32 @@ void CEditor::Save(bool bAsk, std::function<void()> pfnNext)
 {
 	if (!m_kDocument.IsOpen())
 		return;
+	if (m_kAnimations.IsDirty() && !SaveAnimations())
+		return;
+	if (!bAsk && !m_kDocument.IsDirty())
+	{
+		if (pfnNext)
+			pfnNext();
+		return;
+	}
 	std::string kPath = m_kDocument.GetPath();
 	if (bAsk || kPath.empty())
-		kPath = AskFile(m_hWnd, true, kPath);
+		kPath = AskFile(m_hWnd, true, kPath, "Modèles et animations\0*.nif;*.kf\0", "nif");
 	if (kPath.empty())
 		return;
 	SaveTo(kPath, pfnNext);
+}
+
+bool CEditor::SaveAnimations()
+{
+	std::string kError, kBackup;
+	if (!m_kAnimations.Save(kError, kBackup))
+	{
+		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Enregistrement impossible", FileName(m_kAnimations.GetPath()) + "\n\n" + kError);
+		return false;
+	}
+	NiImGui::Notify(NiImGui::LEVEL_SUCCESS, FileName(m_kAnimations.GetPath()) + " enregistré\nCopie : " + FileName(kBackup));
+	return true;
 }
 
 void CEditor::SaveTo(const std::string& kPath, const std::function<void()>& pfnNext)
@@ -188,6 +241,11 @@ bool CEditor::Change(const std::string& kLabel, const std::function<bool(std::st
 
 void CEditor::Undo(bool bRedo)
 {
+	if (m_kAnimations.IsFocused() && m_kAnimations.IsOpen())
+	{
+		m_kAnimations.Undo(bRedo);
+		return;
+	}
 	const char* pcLabel = bRedo ? m_kDocument.RedoLabel() : m_kDocument.UndoLabel();
 	if (!pcLabel)
 		return;
@@ -230,7 +288,7 @@ void CEditor::SetTitle()
 {
 	std::string kTitle = "NIF Editor";
 	if (m_kDocument.IsOpen())
-		kTitle = (m_kDocument.IsDirty() ? "* " : "") + (m_kDocument.GetPath().empty() ? "Nouveau" : FileName(m_kDocument.GetPath())) + " - " + kTitle;
+		kTitle = (m_kDocument.IsDirty() || m_kAnimations.IsDirty() ? "* " : "") + (m_kDocument.GetPath().empty() ? "Nouveau" : FileName(m_kDocument.GetPath())) + " - " + kTitle;
 	if (kTitle != m_kTitle)
 		SetWindowTextA(m_hWnd, kTitle.c_str());
 	m_kTitle = kTitle;
@@ -243,11 +301,11 @@ void CEditor::DrawMenu()
 	if (ImGui::BeginMenu("Fichier"))
 	{
 		if (ImGui::MenuItem("Nouveau", "Ctrl+N"))
-			AskThen([this] { m_kDocument.New(); Select(0); m_kView.Sync(m_kDocument, true); });
+			AskThen([this] { m_kDocument.New(); m_kAnimations.Reset(); Select(0); m_kView.Sync(m_kDocument, true); });
 		if (ImGui::MenuItem("Ouvrir...", "Ctrl+O"))
 			AskThen([this] { AskOpen(); });
 		ImGui::Separator();
-		if (ImGui::MenuItem("Enregistrer", "Ctrl+S", false, m_kDocument.IsOpen()))
+		if (ImGui::MenuItem("Enregistrer", "Ctrl+S", false, m_kDocument.IsDirty() || m_kAnimations.IsDirty()))
 			Save(false);
 		if (ImGui::MenuItem("Enregistrer sous...", "Ctrl+Maj+S", false, m_kDocument.IsOpen()))
 			Save(true);
@@ -360,7 +418,7 @@ void CEditor::DrawTree()
 		ImGui::BeginChild("arbre");
 		const unsigned int uiRevision = m_kDocument.GetRevision();
 		if (!m_kDocument.IsOpen())
-			ImGui::TextWrapped("Ouvre un fichier .nif ou .kf, ou dépose-le dans la fenêtre.");
+			ImGui::TextWrapped("Ouvre un fichier .nif, .kf ou .kfm, ou dépose-le dans la fenêtre.");
 		else if (m_kFilter.empty())
 		{
 			for (unsigned int ui = 0; uiRevision == m_kDocument.GetRevision() && ui < m_kDocument.GetBlocks().size(); ++ui)
@@ -577,12 +635,12 @@ void CEditor::HandleKeys()
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
 		AskThen([this] { AskOpen(); });
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_N, false))
-		AskThen([this] { m_kDocument.New(); Select(0); m_kView.Sync(m_kDocument, true); });
+		AskThen([this] { m_kDocument.New(); m_kAnimations.Reset(); Select(0); m_kView.Sync(m_kDocument, true); });
 	else if (bCtrl && (ImGui::IsKeyPressed(ImGuiKey_Y) || (bShift && ImGui::IsKeyPressed(ImGuiKey_Z))))
 		Undo(true);
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_Z))
 		Undo(false);
-	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !m_kAnimations.IsFocused())
 		RemoveSelected();
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
 		m_kView.Focus(m_iSelected);
@@ -611,11 +669,13 @@ void CEditor::Frame(float fSeconds)
 		ImGuiID uiCenter = uiDock;
 		const ImGuiID uiLeft = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Left, 0.24f, nullptr, &uiCenter);
 		const ImGuiID uiRight = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Right, 0.34f, nullptr, &uiCenter);
-		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.14f, nullptr, &uiCenter);
+		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.32f, nullptr, &uiCenter);
 		ImGui::DockBuilderDockWindow("Blocs", uiLeft);
 		ImGui::DockBuilderDockWindow("Propriétés", uiRight);
+		ImGui::DockBuilderDockWindow("Animations", uiDown);
 		ImGui::DockBuilderDockWindow("Vue", uiDown);
 		ImGui::DockBuilderFinish(uiDock);
+		m_iFramesToAnimations = 3;
 	}
 	ImVec4 kArea(0, 0, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
 	if (const ImGuiDockNode* pkCenter = ImGui::DockBuilderGetCentralNode(uiDock))
@@ -625,8 +685,11 @@ void CEditor::Frame(float fSeconds)
 	m_kView.DrawOverlay(ImGui::GetBackgroundDrawList(), m_iSelected);
 	DrawTree();
 	DrawPanel();
+	m_kAnimations.Draw(m_hWnd, m_kDocument, m_kView);
 	DrawViewOptions();
 	DrawAdd();
+	if (m_iFramesToAnimations > 0 && --m_iFramesToAnimations == 0)
+		ImGui::SetWindowFocus("Animations");
 	HandleView(kArea);
 	HandleKeys();
 	NiImGui::EndFrame();

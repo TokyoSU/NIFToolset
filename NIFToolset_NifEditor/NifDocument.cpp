@@ -1,10 +1,12 @@
 #include "NifDocument.h"
 #include "Guard.h"
 #include <NiDataStream.h>
+#include <NiEvaluator.h>
 #include <NiExtraData.h>
 #include <NiNode.h>
 #include <NiObjectNET.h>
 #include <NiRenderObject.h>
+#include <NiSequenceData.h>
 #include <filesystem>
 #include <fstream>
 #include <windows.h>
@@ -93,6 +95,10 @@ void CNifDocument::Adopt(const CBytes& kBytes)
 			kName = pkNamed->GetName();
 		else if (NiExtraData* pkExtra = NiDynamicCast(NiExtraData, kBlock.m_pkObject))
 			kName = pkExtra->GetName();
+		else if (NiSequenceData* pkSequence = NiDynamicCast(NiSequenceData, kBlock.m_pkObject))
+			kName = pkSequence->GetName();
+		else if (NiEvaluator* pkEvaluator = NiDynamicCast(NiEvaluator, kBlock.m_pkObject))
+			kName = pkEvaluator->GetIDTag().GetAVObjectName();	// the node it moves
 		if (kName.Exists())
 			kBlock.m_kName = (const char*)kName;
 	}

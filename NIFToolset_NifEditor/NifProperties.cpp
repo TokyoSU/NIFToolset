@@ -15,6 +15,7 @@
 #include <NiNode.h>
 #include <NiPointLight.h>
 #include <NiShadeProperty.h>
+#include <NiSequenceData.h>
 #include <NiSourceTexture.h>
 #include <NiSpecularProperty.h>
 #include <NiSpotLight.h>
@@ -22,6 +23,7 @@
 #include <NiStringExtraData.h>
 #include <NiStringsExtraData.h>
 #include <NiSwitchNode.h>
+#include <NiTextKeyExtraData.h>
 #include <NiTexturingProperty.h>
 #include <NiTimeController.h>
 #include <NiVectorExtraData.h>
@@ -30,7 +32,9 @@
 #include <NiZBufferProperty.h>
 #include <imgui.h>
 #include <imgui_stdlib.h>
+#include <algorithm>
 #include <iterator>
+#include <vector>
 
 namespace
 {
@@ -326,6 +330,65 @@ namespace
 			ImGui::TextDisabled("Pas de champ modifiable pour ce type.");
 	}
 
+	// The events of an animation: the sounds, the hits, its start and its end.
+	void DrawTextKeys(CFields& kFields, NiTextKeyExtraData* pkObject)
+	{
+		using CKeys = std::vector<std::pair<float, std::string>>;
+		unsigned int uiCount = 0;
+		const NiTextKey* pkKeys = pkObject->GetKeys(uiCount);
+		CKeys kKeys;
+		for (unsigned int ui = 0; ui < uiCount; ++ui)
+			kKeys.push_back({pkKeys[ui].GetTime(), pkKeys[ui].GetText().Exists() ? (const char*)pkKeys[ui].GetText() : ""});
+		auto pfnSet = [=](CKeys kNew)
+		{
+			std::stable_sort(kNew.begin(), kNew.end(), [](const auto& kA, const auto& kB) { return kA.first < kB.first; });
+			NiTextKey* pkNew = kNew.empty() ? nullptr : NiNew NiTextKey[(unsigned int)kNew.size()];
+			for (size_t ui = 0; ui < kNew.size(); ++ui)
+			{
+				pkNew[ui].SetTime(kNew[ui].first);
+				pkNew[ui].SetText(kNew[ui].second.c_str());
+			}
+			pkObject->SetKeys(pkNew, (unsigned int)kNew.size());
+		};
+		ImGui::SeparatorText("Évènements");
+		for (size_t ui = 0; ui < kKeys.size(); ++ui)
+		{
+			ImGui::PushID((int)ui);
+			ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+			bool bEdited = ImGui::InputFloat("##temps", &kKeys[ui].first, 0.0f, 0.0f, "%.3f s", ImGuiInputTextFlags_EnterReturnsTrue);
+			kFields.Done(bEdited, "Évènement", kKeys, pfnSet);
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 2);
+			ImGui::InputText("##texte", &kKeys[ui].second);
+			bEdited = ImGui::IsItemDeactivatedAfterEdit();
+			kFields.Done(bEdited, "Évènement", kKeys, pfnSet);
+			ImGui::SameLine();
+			if (ImGui::Button("x"))
+			{
+				CKeys kLess = kKeys;
+				kLess.erase(kLess.begin() + ui);
+				kFields.Done(true, "Retirer un évènement", kLess, pfnSet);
+			}
+			ImGui::PopID();
+		}
+		if (ImGui::Button("Ajouter un évènement"))
+		{
+			kKeys.push_back({kKeys.empty() ? 0.0f : kKeys.back().first, "nouveau"});
+			kFields.Done(true, "Ajouter un évènement", kKeys, pfnSet);
+		}
+	}
+
+	void DrawSequence(CFields& kFields, NiSequenceData* pkObject)
+	{
+		kFields.Text("Nom", pkObject->GetName(), [=](const std::string& k) { pkObject->SetName(k.c_str()); });
+		kFields.Float("Durée (s)", pkObject->GetDuration(), [=](float f) { pkObject->SetDuration(f); }, 0.01f, 0.0f, 10000.0f);
+		kFields.Float("Vitesse", pkObject->GetFrequency(), [=](float f) { pkObject->SetFrequency(f); }, 0.01f, 0.001f, 1000.0f);
+		kFields.Choice("Répétition", pkObject->GetCycleType(), CYCLE_MODES, [=](int i) { pkObject->SetCycleType((NiTimeController::CycleType)i); });
+		ImGui::TextDisabled("%u courbe(s)", pkObject->GetNumEvaluators());
+		if (pkObject->GetTextKeys())
+			DrawTextKeys(kFields, pkObject->GetTextKeys());
+	}
+
 	void DrawController(CFields& kFields, NiTimeController* pkObject)
 	{
 		ImGui::SeparatorText("Animation");
@@ -385,8 +448,12 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		DrawMesh(pkMesh);
 	if (NiProperty* pkProperty = NiDynamicCast(NiProperty, pkObject))
 		DrawProperty(kFields, pkProperty);
-	if (NiExtraData* pkExtra = NiDynamicCast(NiExtraData, pkObject))
+	if (NiTextKeyExtraData* pkKeys = NiDynamicCast(NiTextKeyExtraData, pkObject))
+		DrawTextKeys(kFields, pkKeys);
+	else if (NiExtraData* pkExtra = NiDynamicCast(NiExtraData, pkObject))
 		DrawExtraData(kFields, pkExtra);
+	if (NiSequenceData* pkSequence = NiDynamicCast(NiSequenceData, pkObject))
+		DrawSequence(kFields, pkSequence);
 	if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 		DrawController(kFields, pkController);
 	if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject))

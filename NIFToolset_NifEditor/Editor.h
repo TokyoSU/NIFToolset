@@ -1,4 +1,5 @@
 #pragma once
+#include "Animations.h"
 #include "NifDocument.h"
 #include "NifProperties.h"
 #include "NifRules.h"
@@ -38,6 +39,8 @@ private:
 	void HandleView(const ImVec4& kArea);
 	void HandleKeys();
 
+	bool OpenFile(const std::string& kPath);
+	bool SaveAnimations();
 	void AskOpen();
 	void Save(bool bAsk, std::function<void()> pfnNext = nullptr);
 	void SaveTo(const std::string& kPath, const std::function<void()>& pfnNext);
@@ -50,6 +53,7 @@ private:
 	HWND m_hWnd = nullptr;
 	CNifDocument m_kDocument;
 	CNifView m_kView;
+	CAnimations m_kAnimations;
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
@@ -57,6 +61,7 @@ private:
 	std::string m_kCapture;
 	bool m_bQuit = false;
 	bool m_bNewLayout = false;
+	int m_iFramesToAnimations = 0;		// before its window comes in front
 
 	bool m_bShowAdd = false;
 	ESlot m_eAddSlot = SLOT_PROPERTY;

@@ -2,6 +2,8 @@
 #include "Guard.h"
 #include <NiAmbientLight.h>
 #include <NiCommonSemantics.h>
+#include <NiControllerManager.h>
+#include <NiSequenceData.h>
 #include <NiDataStreamFactory.h>
 #include <NiDirectionalLight.h>
 #include <NiDrawSceneUtility.h>
@@ -73,6 +75,12 @@ void CNifView::Sync(const CNifDocument& kDocument, bool bNewFile)
 		return;
 	m_uiRevision = kDocument.GetRevision();
 	m_bStale = false;
+	if (bNewFile)
+	{
+		m_kAnimation = nullptr;
+		m_kModel = nullptr;
+		m_kModelPath.clear();
+	}
 	m_kError.clear();
 	if (!Guard([&] { ReadScene(kDocument); }, m_kError))
 	{
@@ -94,16 +102,21 @@ void CNifView::ReadScene(const CNifDocument& kDocument)
 	m_fEndTime = 0.0f;
 	if (!kDocument.IsOpen())
 		return;
+	// A .kf has nothing to show: its model takes its place.
+	const bool bModel = m_kModel != nullptr;
 	CNifStream kStream;
 	unsigned int uiRead = 0;
-	if (!kStream.LoadBytes(*kDocument.GetBytes(), uiRead))
+	if (!kStream.LoadBytes(bModel ? *m_kModel : *kDocument.GetBytes(), uiRead))
 	{
 		m_kError = kStream.GetLastErrorMessage();
 		return;
 	}
 	for (NiObject* pkObject : kStream.ListObjects())
 		m_kObjects.push_back(pkObject);
-	FindTextures(kDocument.GetPath());
+	FindTextures(bModel ? m_kModelPath : kDocument.GetPath());
+	const std::vector<NiObjectPtr> kObjects = m_kObjects;
+	if (bModel)
+		m_kObjects.clear();		// they are not the blocks of the document
 
 	m_spScene = NiNew NiNode;
 	NiAmbientLight* pkAmbient = NiNew NiAmbientLight;
@@ -121,13 +134,70 @@ void CNifView::ReadScene(const CNifDocument& kDocument)
 			m_spScene->AttachChild(pkRoot);
 	Prepare(m_spScene);
 	NiTimeController::StartAnimations(m_spScene, 0.0f);
-	for (NiObject* pkObject : m_kObjects)
+	for (NiObject* pkObject : kObjects)
 		if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 			if (pkController->GetEndKeyTime() < 1.0e6f)
 				m_fEndTime = (std::max)(m_fEndTime, pkController->GetEndKeyTime());
+	for (unsigned int ui = 0; m_kAnimation && ui < kStream.GetObjectCount(); ++ui)
+		if (NiAVObject* pkRoot = NiDynamicCast(NiAVObject, kStream.GetObjectAt(ui)))
+		{
+			StartSequence(pkRoot);
+			break;
+		}
 	m_spScene->UpdateProperties();
 	m_spScene->UpdateEffects();
 	m_spScene->Update(m_fTime);
+}
+
+void CNifView::StartSequence(NiAVObject* pkRoot)
+{
+	CNifStream kStream;
+	unsigned int uiRead = 0;
+	if (!kStream.LoadBytes(*m_kAnimation, uiRead))
+	{
+		m_kError = kStream.GetLastErrorMessage();
+		return;
+	}
+	int iSequence = 0;
+	for (unsigned int ui = 0; ui < kStream.GetObjectCount(); ++ui)
+	{
+		NiSequenceData* pkSequence = NiDynamicCast(NiSequenceData, kStream.GetObjectAt(ui));
+		if (!pkSequence || iSequence++ != m_iSequence)
+			continue;
+		NiControllerManager* pkManager = NiNew NiControllerManager(pkRoot);	// held by its target
+		pkManager->AddSequenceData(pkSequence);
+		pkManager->ActivateSequence(pkSequence);
+		m_fEndTime = pkSequence->GetDurationDivFreq();
+		return;
+	}
+}
+
+void CNifView::Play(const CBytes& kKf, int iSequence)
+{
+	m_kAnimation = kKf;
+	m_iSequence = iSequence;
+	m_fTime = 0.0f;
+	m_bPlaying = true;
+	m_bStale = true;
+}
+
+void CNifView::Stop()
+{
+	m_kAnimation = nullptr;
+	m_fTime = 0.0f;
+	m_bStale = true;
+}
+
+bool CNifView::SetModel(const std::string& kPath)
+{
+	std::vector<char> kData;
+	if (!ReadBytes(kPath, kData))
+		return false;
+	m_kModel = std::make_shared<const std::vector<char>>(std::move(kData));
+	m_kModelPath = kPath;
+	m_bStale = true;
+	m_iFramesToFocus = 3;
+	return true;
 }
 
 // What the options of the view change on its copy.
