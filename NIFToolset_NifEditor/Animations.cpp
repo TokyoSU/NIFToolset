@@ -1,6 +1,6 @@
 #include "Animations.h"
 #include "Dialogs.h"
-#include <NiImGuiMessages.h>
+#include "Messages.h"
 #include <NiKFMTool.h>
 #include <NiSequenceData.h>
 #include <algorithm>
@@ -44,7 +44,7 @@ bool CAnimations::Open(const std::string& kPath, std::string& kError)
 	kNew.m_kSaved = kNew.m_kKfm;
 	*this = std::move(kNew);
 	if (!kMissing.empty())
-		NiImGui::Notify(NiImGui::LEVEL_WARNING, std::to_string(kMissing.size()) + " séquence(s) sans fichier .kf, par exemple " + kMissing[0]);
+		Messages::Notify(NiImGui::LEVEL_WARNING, std::to_string(kMissing.size()) + " séquence(s) sans fichier .kf, par exemple " + kMissing[0]);
 	return true;
 }
 
@@ -94,7 +94,7 @@ void CAnimations::Play(CNifView& kView, const SKfmSequence& kSequence)
 	const auto kFound = std::find(kFile.m_kNames.begin(), kFile.m_kNames.end(), kSequence.m_kName);
 	if (!kFile.m_kBytes || kFound == kFile.m_kNames.end())
 	{
-		NiImGui::Notify(NiImGui::LEVEL_ERROR, !kFile.m_kBytes ? "Fichier introuvable : " + kSequence.m_kFile :
+		Messages::Notify(NiImGui::LEVEL_ERROR, !kFile.m_kBytes ? "Fichier introuvable : " + kSequence.m_kFile :
 			"« " + kSequence.m_kName + " » n'est pas dans " + kSequence.m_kFile);
 		return;
 	}
@@ -106,7 +106,7 @@ void CAnimations::AddFile(const std::string& kPath, SKfm& kKfm)
 	const SFile& kFile = GetFile(kPath);
 	if (kFile.m_kNames.empty())
 	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Aucune séquence", "Ce fichier ne contient pas de séquence d'animation :\n" + kPath);
+		Messages::Show(NiImGui::LEVEL_ERROR, "Aucune séquence", "Ce fichier ne contient pas de séquence d'animation :\n" + kPath);
 		return;
 	}
 	std::error_code kCode;
@@ -127,7 +127,7 @@ void CAnimations::AddFile(const std::string& kPath, SKfm& kKfm)
 		m_iSelected = (int)kKfm.m_kSequences.size() - 1;
 		++iAdded;
 	}
-	NiImGui::Notify(iAdded ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_INFO, iAdded ? std::to_string(iAdded) + " séquence(s) ajoutée(s)" :
+	Messages::Notify(iAdded ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_INFO, iAdded ? std::to_string(iAdded) + " séquence(s) ajoutée(s)" :
 		"Les séquences de ce fichier y sont déjà");
 }
 
@@ -219,7 +219,7 @@ void CAnimations::DrawSequence(SKfm& kKfm)
 	{
 		const unsigned int uiOld = kSequence.m_uiId, uiNew = (unsigned int)iId;
 		if (std::any_of(kKfm.m_kSequences.begin(), kKfm.m_kSequences.end(), [&](const SKfmSequence& k) { return k.m_uiId == uiNew; }))
-			NiImGui::Notify(NiImGui::LEVEL_ERROR, "Le numéro " + std::to_string(uiNew) + " est déjà pris");
+			Messages::Notify(NiImGui::LEVEL_ERROR, "Le numéro " + std::to_string(uiNew) + " est déjà pris");
 		else
 		{
 			// What pointed to it follows.

@@ -1,13 +1,13 @@
 #include "Materials.h"
 #include "Dialogs.h"
 #include "Fields.h"
+#include "Messages.h"
 #include "NifRules.h"
 #include <NiAlphaController.h>
 #include <NiAlphaProperty.h>
 #include <NiFlipController.h>
 #include <NiFloatData.h>
 #include <NiFloatInterpolator.h>
-#include <NiImGuiMessages.h>
 #include <NiLinFloatKey.h>
 #include <NiLinPosKey.h>
 #include <NiMaterialColorController.h>
@@ -982,7 +982,7 @@ void CMaterials::Popups(const SNodeEvents& kEvents, std::optional<SMaterialChang
 		if (kInput != m_kInputs.end() && kInput->second.m_pfnAdd)
 			kChange = SMaterialChange{"Ajouter : " + kInput->second.m_kAdd, {}, kInput->second.m_pfnAdd};
 		else
-			Notify(LEVEL_INFO, "Rien à ajouter ici");
+			Messages::Notify(LEVEL_INFO, "Rien à ajouter ici");
 	}
 	else if (kEvents.m_bMenu)
 		ImGui::OpenPopup("ajouter");
@@ -1134,7 +1134,7 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 		if (const auto kOutput = m_kOutputs.find(kRemoved); kOutput != m_kOutputs.end() && kOutput->second.m_pfnRemove)
 		{
 			if (!kOutput->second.m_kKept.empty())
-				Notify(LEVEL_WARNING, kOutput->second.m_kKept);
+				Messages::Notify(LEVEL_WARNING, kOutput->second.m_kKept);
 			else
 				kChange = SMaterialChange{kOutput->second.m_kRemove, {}, kOutput->second.m_pfnRemove};
 		}

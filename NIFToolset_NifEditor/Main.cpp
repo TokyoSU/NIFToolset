@@ -6,6 +6,7 @@
 //   NifEditor --test <file.nif> <report>
 #include "Editor.h"
 #include "Guard.h"
+#include "Messages.h"
 #include "SelfTest.h"
 #include <NiAnimationSDM.h>
 #include <NiCollisionSDM.h>
@@ -105,7 +106,8 @@ namespace
 		std::filesystem::create_directories(kShaders, kCode);
 		NiMaterial::SetDefaultWorkingDirectory(kShaders.c_str());
 		NiImageConverter::SetImageConverter(NiNew NiDevImageConverter);
-		NifRules::Init();
+		NifRules::Init();			// tries every class: what Gamebryo says about it means nothing
+		Messages::Start((std::filesystem::path(acExe).parent_path() / "log").string());
 
 		WNDCLASSEXA kClass = {sizeof(kClass)};
 		kClass.lpfnWndProc = WindowProc;
@@ -127,6 +129,7 @@ namespace
 		std::string kError;
 		if (!g_kEditor.Create(hWnd, kClient.right, kClient.bottom, kError))
 		{
+			Messages::Log(NiImGui::LEVEL_ERROR, "Démarrage impossible : " + kError);
 			if (kCapture.empty())
 				MessageBoxA(hWnd, kError.c_str(), "NIF Editor", MB_ICONERROR);
 			return 1;
@@ -169,7 +172,7 @@ namespace
 			{
 				g_bReady = false;
 				const std::string kRescued = g_kEditor.Rescue();
-				std::ofstream(std::filesystem::path(acExe).parent_path() / "NifEditor.log", std::ios::app) << kCrash << std::endl;
+				Messages::Log(NiImGui::LEVEL_ERROR, "Plantage : " + kCrash + (kRescued.empty() ? "" : "\nChangements gardés dans : " + kRescued));
 				if (!spScript)
 					MessageBoxA(hWnd, ("L'éditeur doit se fermer.\n\n" + (kRescued.empty() ? "" : "Tes changements sont dans :\n" + kRescued + "\n\n") +
 						kCrash).c_str(), "NIF Editor", MB_ICONERROR);
@@ -180,6 +183,7 @@ namespace
 		}
 		g_bReady = false;
 		g_kEditor.Shutdown();
+		Messages::Stop();
 		DestroyWindow(hWnd);
 		return 0;
 	}

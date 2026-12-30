@@ -41,6 +41,7 @@ private:
 	void DrawStatus();
 	void DrawToolbar();
 	void DrawFile();
+	void TellProblems();
 	void HandleView(const ImVec4& kArea);
 	void HandleKeys();
 
@@ -66,6 +67,8 @@ private:
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
 	std::string m_kTitle;
+	std::string m_kViewError;			// what was already said about the 3D view
+	std::vector<std::string> m_kMissing;
 	std::string m_kCapture;
 	bool m_bCaptureView = false;		// the 3D view only
 	bool m_bQuit = false;

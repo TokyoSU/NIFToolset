@@ -1,6 +1,7 @@
 #include "Editor.h"
 #include "Dialogs.h"
 #include "KfmFile.h"
+#include "Messages.h"
 #include <NiImGuiRenderer.h>
 #include <NiNode.h>
 #include <dxsdk-d3dx/d3dx9.h>
@@ -9,6 +10,8 @@
 #include <imgui_stdlib.h>
 #include <algorithm>
 #include <filesystem>
+#include <windows.h>
+#include <shellapi.h>
 #include <map>
 #include <fstream>
 
@@ -146,7 +149,7 @@ void CEditor::Import()
 		const NiNodePtr spNew = ImportNodes(m_kImport, m_kDocument.GetPath(), m_kImportOptions, pfnToDds, kResult, kError);
 		if (!spNew)
 		{
-			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
+			Messages::Show(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
 			return;
 		}
 		NiNode* pkParent = NiDynamicCast(NiNode, GetSelected());
@@ -156,7 +159,7 @@ void CEditor::Import()
 	}
 	else if (!ImportModel(m_kImport, m_kImportTo, m_kImportOptions, pfnToDds, kResult, kError))
 	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
+		Messages::Show(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
 		return;
 	}
 	else if (!Open(kResult.m_kKfm.empty() ? m_kImportTo : kResult.m_kKfm))
@@ -164,7 +167,7 @@ void CEditor::Import()
 	std::string kText = FileName(m_kImport) + " importé";
 	for (const std::string& kFile : kResult.m_kWritten)
 		kText += "\nÉcrit : " + FileName(kFile);
-	NiImGui::Notify(NiImGui::LEVEL_SUCCESS, kText);
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, kText);
 	if (!kResult.m_kKept.empty() || !kResult.m_kLost.empty())
 	{
 		kText.clear();
@@ -176,7 +179,28 @@ void CEditor::Import()
 			kText += std::string(kText.empty() ? "" : "\n") + "Ces textures existaient déjà et n'ont pas été remplacées :\n";
 		for (const std::string& kFile : kResult.m_kKept)
 			kText += "- " + kFile + "\n";
-		NiImGui::ShowMessage(NiImGui::LEVEL_INFO, "Modèle importé", kText);
+		Messages::Show(NiImGui::LEVEL_INFO, "Modèle importé", kText);
+	}
+}
+
+// What the 3D view and Gamebryo met since the last image, said once.
+void CEditor::TellProblems()
+{
+	if (m_kViewError != m_kView.GetError())
+	{
+		m_kViewError = m_kView.GetError();
+		if (!m_kViewError.empty())
+			Messages::Notify(NiImGui::LEVEL_ERROR, "La vue 3D n'a pas pu afficher ce fichier : " + m_kViewError);
+	}
+	if (const unsigned int uiProblems = Messages::TakeEngineProblems())
+		Messages::Notify(NiImGui::LEVEL_WARNING, "Gamebryo signale " + std::to_string(uiProblems) + " problème(s) : détail dans le log (menu Affichage)");
+	if (m_kMissing != m_kView.GetMissingTextures())
+	{
+		m_kMissing = m_kView.GetMissingTextures();
+		for (const std::string& kName : m_kMissing)
+			Messages::Log(NiImGui::LEVEL_WARNING, "Texture introuvable : " + kName);
+		if (!m_kMissing.empty())
+			Messages::Notify(NiImGui::LEVEL_WARNING, std::to_string(m_kMissing.size()) + " texture(s) introuvable(s) : voir l'onglet Fichier");
 	}
 }
 
@@ -253,13 +277,13 @@ bool CEditor::Open(const std::string& kPath)
 		CAnimations kAnimations;
 		if (!kAnimations.Open(kPath, kError))
 		{
-			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Ouverture impossible", FileName(kPath) + "\n\n" + kError);
+			Messages::Show(NiImGui::LEVEL_ERROR, "Ouverture impossible", FileName(kPath) + "\n\n" + kError);
 			return false;
 		}
 		const std::string kModel = KfmPath(kPath, kAnimations.GetKfm().m_kModel);
 		if (!fs::is_regular_file(kModel))
 		{
-			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Modèle introuvable", "Ce .kfm demande :\n" + kModel);
+			Messages::Show(NiImGui::LEVEL_ERROR, "Modèle introuvable", "Ce .kfm demande :\n" + kModel);
 			m_kDocument.New();
 			m_kView.Sync(m_kDocument, true);
 		}
@@ -292,17 +316,15 @@ bool CEditor::OpenFile(const std::string& kPath)
 	std::string kError;
 	if (!m_kDocument.Open(kPath, kError))
 	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Ouverture impossible", FileName(kPath) + "\n\n" + kError);
+		Messages::Show(NiImGui::LEVEL_ERROR, "Ouverture impossible", FileName(kPath) + "\n\n" + kError);
 		return false;
 	}
 	Select(m_kDocument.GetBlocks().empty() ? -1 : 0);
 	m_kView.Sync(m_kDocument, true);
-	if (!m_kView.GetError().empty())
-		NiImGui::Notify(NiImGui::LEVEL_WARNING, "La vue 3D n'a pas pu afficher ce fichier : " + m_kView.GetError());
-	else if (!m_kView.GetMissingTextures().empty())
-		NiImGui::Notify(NiImGui::LEVEL_WARNING, std::to_string(m_kView.GetMissingTextures().size()) + " texture(s) introuvable(s)");
+	Messages::Log(NiImGui::LEVEL_INFO, "Ouvert : " + kPath);
+	m_kMissing.clear();
 	if (m_kDocument.GetHeader().m_uiVersion == NiStream::GetVersion(20, 3, 2, 3))
-		NiImGui::Notify(NiImGui::LEVEL_WARNING, "Format X-Legend 20.3.2.3 : ses données propres à X-Legend ne seraient pas gardées à l'enregistrement.");
+		Messages::Notify(NiImGui::LEVEL_WARNING, "Format X-Legend 20.3.2.3 : ses données propres à X-Legend ne seraient pas gardées à l'enregistrement.");
 	return true;
 }
 
@@ -323,7 +345,7 @@ void CEditor::AskThen(std::function<void()> pfnNext)
 		pfnNext();
 		return;
 	}
-	NiImGui::ShowMessage(NiImGui::LEVEL_WARNING, "Changements non enregistrés", "Enregistrer les changements avant de continuer ?",
+	Messages::Show(NiImGui::LEVEL_WARNING, "Changements non enregistrés", "Enregistrer les changements avant de continuer ?",
 		{"Enregistrer", "Ne pas enregistrer", "Annuler"}, [this, pfnNext](int iButton)
 	{
 		if (iButton == 0)
@@ -365,10 +387,10 @@ bool CEditor::SaveAnimations()
 	std::string kError, kBackup;
 	if (!m_kAnimations.Save(kError, kBackup))
 	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Enregistrement impossible", FileName(m_kAnimations.GetPath()) + "\n\n" + kError);
+		Messages::Show(NiImGui::LEVEL_ERROR, "Enregistrement impossible", FileName(m_kAnimations.GetPath()) + "\n\n" + kError);
 		return false;
 	}
-	NiImGui::Notify(NiImGui::LEVEL_SUCCESS, FileName(m_kAnimations.GetPath()) + " enregistré\nCopie : " + FileName(kBackup));
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, FileName(m_kAnimations.GetPath()) + " enregistré\nCopie : " + FileName(kBackup));
 	return true;
 }
 
@@ -377,10 +399,10 @@ void CEditor::SaveTo(const std::string& kPath, const std::function<void()>& pfnN
 	std::string kError, kBackup;
 	if (!m_kDocument.Save(kPath, kError, kBackup))
 	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Enregistrement impossible", FileName(kPath) + "\n\n" + kError);
+		Messages::Show(NiImGui::LEVEL_ERROR, "Enregistrement impossible", FileName(kPath) + "\n\n" + kError);
 		return;
 	}
-	NiImGui::Notify(NiImGui::LEVEL_SUCCESS, FileName(kPath) + " enregistré" + (kBackup.empty() ? "" : "\nCopie : " + FileName(kBackup)));
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, FileName(kPath) + " enregistré" + (kBackup.empty() ? "" : "\nCopie : " + FileName(kBackup)));
 	if (pfnNext)
 		pfnNext();
 }
@@ -393,7 +415,7 @@ bool CEditor::Change(const std::string& kLabel, const std::function<bool(std::st
 	if (!m_kDocument.Change(kLabel, pfnChange, kError, kMerge))
 	{
 		m_iSelected = iBefore < (int)m_kDocument.GetBlocks().size() ? iBefore : -1;
-		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Changement refusé", kLabel + "\n\n" + (kError.empty() ? "Gamebryo a refusé ce changement." : kError));
+		Messages::Show(NiImGui::LEVEL_ERROR, "Changement refusé", kLabel + "\n\n" + (kError.empty() ? "Gamebryo a refusé ce changement." : kError));
 		return false;
 	}
 	m_iSelected = m_kDocument.FindBlock(pkSelected);
@@ -410,7 +432,7 @@ void CEditor::Undo(bool bRedo)
 	const char* pcLabel = bRedo ? m_kDocument.RedoLabel() : m_kDocument.UndoLabel();
 	if (!pcLabel)
 		return;
-	NiImGui::Notify(NiImGui::LEVEL_INFO, (bRedo ? "Rétabli : " : "Annulé : ") + std::string(pcLabel));
+	Messages::Notify(NiImGui::LEVEL_INFO, (bRedo ? "Rétabli : " : "Annulé : ") + std::string(pcLabel));
 	bRedo ? m_kDocument.Redo() : m_kDocument.Undo();
 	if (m_iSelected >= (int)m_kDocument.GetBlocks().size())
 		m_iSelected = -1;
@@ -429,7 +451,7 @@ void CEditor::RemoveSelected()
 		return;
 	Select(m_kDocument.FindBlock(pkParent));
 	const size_t uiRemoved = uiBefore - (std::min)(uiBefore, m_kDocument.GetBlocks().size());
-	NiImGui::Notify(NiImGui::LEVEL_INFO, uiRemoved ? kBlock.m_kType + " retiré (" + std::to_string(uiRemoved) + " bloc(s) en moins)" :
+	Messages::Notify(NiImGui::LEVEL_INFO, uiRemoved ? kBlock.m_kType + " retiré (" + std::to_string(uiRemoved) + " bloc(s) en moins)" :
 		kBlock.m_kType + " retiré ici ; un autre bloc s'en sert encore");
 }
 
@@ -508,6 +530,8 @@ void CEditor::DrawMenu()
 		if (ImGui::MenuItem("Centrer sur le modèle", "Origine", false, m_kDocument.IsOpen()))
 			m_kView.Focus(-1);
 		ImGui::Separator();
+		if (ImGui::MenuItem("Ouvrir le dossier des logs"))
+			ShellExecuteA(m_hWnd, "open", Messages::GetFolder().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 		if (ImGui::MenuItem("Replacer les fenêtres"))
 			m_bNewLayout = true;
 		ImGui::EndMenu();
@@ -716,7 +740,7 @@ void CEditor::DrawAdd()
 		return pkNew != nullptr;
 	}))
 	{
-		NiImGui::Notify(NiImGui::LEVEL_SUCCESS, kClass + " ajouté");
+		Messages::Notify(NiImGui::LEVEL_SUCCESS, kClass + " ajouté");
 		Select(m_kDocument.FindBlock(pkNew));
 	}
 	m_bShowAdd = false;
@@ -975,6 +999,7 @@ void CEditor::Frame(float fSeconds)
 	DrawFile();
 	DrawAdd();
 	DrawImport();
+	TellProblems();
 	if (m_iFramesToFront > 0 && --m_iFramesToFront == 0)
 		ImGui::SetWindowFocus(m_pcFront);
 	HandleView(kArea);
@@ -991,7 +1016,7 @@ void CEditor::Frame(float fSeconds)
 			const RECT kView = {(LONG)kArea.x, (LONG)kArea.y, (LONG)kArea.z, (LONG)kArea.w};
 			const bool bSaved = SUCCEEDED(D3DXSaveSurfaceToFileA(m_kCapture.c_str(), D3DXIFF_PNG, pkSurface, nullptr, m_bCaptureView ? &kView : nullptr));
 			if (m_bCaptureView)
-				NiImGui::Notify(bSaved ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_ERROR, bSaved ? FileName(m_kCapture) + " enregistrée" : "L'image n'a pas pu être écrite");
+				Messages::Notify(bSaved ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_ERROR, bSaved ? FileName(m_kCapture) + " enregistrée" : "L'image n'a pas pu être écrite");
 			pkSurface->Release();
 		}
 		m_kCapture.clear();
