@@ -21,11 +21,13 @@
   <ItemGroup>
     <ClCompile Include="NiImGui.cpp" />
     <ClCompile Include="NiImGuiMessages.cpp" />
+    <ClCompile Include="NiImGuiNodes.cpp" />
     <ClCompile Include="NiImGuiRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NiImGui.h" />
     <ClInclude Include="NiImGuiMessages.h" />
+    <ClInclude Include="NiImGuiNodes.h" />
     <ClInclude Include="NiImGuiRenderer.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
