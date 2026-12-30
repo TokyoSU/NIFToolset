@@ -68,6 +68,11 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		return false;
 	}
 	Preview::Start(&m_kDocument, &m_kView);
+	char acWindows[MAX_PATH] = {};
+	GetWindowsDirectoryA(acWindows, MAX_PATH);
+	const std::string kIcons = std::string(acWindows) + "\\Fonts\\segmdl2.ttf";
+	if (std::filesystem::is_regular_file(kIcons))
+		m_pkIcons = ImGui::GetIO().Fonts->AddFontFromFileTTF(kIcons.c_str(), 16.0f);
 	return true;
 }
 
@@ -987,15 +992,35 @@ void CEditor::DrawToolbar()
 	if (ImGui::BeginViewportSideBar("##outils", ImGui::GetMainViewport(), ImGuiDir_Up, ImGui::GetFrameHeight() * 1.35f,
 		ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar))
 	{
-		const auto Toggle = [](const char* pcName, bool& bOn, const char* pcHelp)
+		// pcIcon: its letter in the font of the icons, nullptr for a word.
+		const auto Button = [this](const char* pcName, const char* pcIcon, const char* pcHelp = "")
+		{
+			bool bClicked;
+			if (m_pkIcons && pcIcon)
+			{
+				ImGui::PushFont(m_pkIcons, ImGui::GetStyle().FontSizeBase);
+				bClicked = ImGui::Button((std::string(pcIcon) + "###" + pcName).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.25f, 0.0f));
+				ImGui::PopFont();
+			}
+			else
+				bClicked = ImGui::Button(pcName);
+			if (ImGui::BeginItemTooltip())
+			{
+				ImGui::TextUnformatted(pcName);
+				if (*pcHelp)
+					ImGui::TextDisabled("%s", pcHelp);
+				ImGui::EndTooltip();
+			}
+			return bClicked;
+		};
+		const auto Toggle = [&](const char* pcName, const char* pcIcon, bool& bOn, const char* pcHelp)
 		{
 			const bool bWas = bOn;
 			if (!bWas)
 				ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
-			const bool bClicked = ImGui::Button(pcName);
+			const bool bClicked = Button(pcName, pcIcon, pcHelp);
 			if (!bWas)
 				ImGui::PopStyleColor();
-			ImGui::SetItemTooltip("%s", pcHelp);
 			ImGui::SameLine(0.0f, 3.0f);
 			bOn ^= bClicked;
 			return bClicked;
@@ -1004,12 +1029,22 @@ void CEditor::DrawToolbar()
 		{
 			ImGui::SameLine(0.0f, ImGui::GetFontSize());
 		};
-		if (ImGui::Button(Tr("Ouvrir")))
+		if (Button(Tr("Ouvrir"), "\uE8E5", "Ctrl+O"))
 			AskThen([this] { AskOpen(); });
 		ImGui::SameLine(0.0f, 3.0f);
 		ImGui::BeginDisabled(!m_kDocument.IsDirty() && !m_kAnimations.IsDirty());
-		if (ImGui::Button(Tr("Enregistrer")))
+		if (Button(Tr("Enregistrer"), "\uE74E", "Ctrl+S"))
 			Save(false);
+		ImGui::EndDisabled();
+		ImGui::SameLine(0.0f, 3.0f);
+		ImGui::BeginDisabled(!m_kDocument.UndoLabel());
+		if (Button(Tr("Annuler l'action"), "\uE7A7", "Ctrl+Z"))
+			Undo(false);
+		ImGui::EndDisabled();
+		ImGui::SameLine(0.0f, 3.0f);
+		ImGui::BeginDisabled(!m_kDocument.RedoLabel());
+		if (Button(Tr("Rétablir"), "\uE7A6", "Ctrl+Y"))
+			Undo(true);
 		ImGui::EndDisabled();
 		Space();
 		static const char* const s_apcViews[] = {"Libre", "Dessus", "Face", "Côté"};
@@ -1018,32 +1053,33 @@ void CEditor::DrawToolbar()
 		for (int i = 0; i < 4; ++i)
 		{
 			bool bOn = m_kView.GetView() == i;
-			if (Toggle(Tr(s_apcViews[i]), bOn, Tr(s_apcHelps[i])))
+			if (Toggle(Tr(s_apcViews[i]), nullptr, bOn, Tr(s_apcHelps[i])))
 				m_kView.SetView((CNifView::EView)i);
 		}
 		Space();
 		const std::pair<const char*, const char*> akModes[] = {{Tr("Déplacer"), Tr("Déplace l'objet choisi avec la souris (T). Ctrl : par pas")},
 			{Tr("Tourner"), Tr("Tourne l'objet choisi avec la souris (R). Ctrl : par 15 degrés")}, {Tr("Échelle"), Tr("Agrandit l'objet choisi avec la souris (E). Ctrl : par pas")}};
+		const char* const apcModes[] = {"\uE7C2", "\uE7AD", "\uE740"};
 		for (int i = 0; i < 3; ++i)
 		{
 			const CGizmo::EMode eMode = (CGizmo::EMode)(i + 1);
 			bool bOn = m_kGizmo.m_eMode == eMode;
-			if (Toggle(akModes[i].first, bOn, akModes[i].second))
+			if (Toggle(akModes[i].first, apcModes[i], bOn, akModes[i].second))
 				m_kGizmo.m_eMode = bOn ? eMode : CGizmo::GIZMO_NONE;
 		}
-		Toggle("Local", m_kGizmo.m_bLocal, Tr("Selon les axes de l'objet, au lieu de ceux de la scène"));
+		Toggle("Local", nullptr, m_kGizmo.m_bLocal, Tr("Selon les axes de l'objet, au lieu de ceux de la scène"));
 		Space();
-		Toggle(Tr("Grille"), m_kView.m_bGrid, Tr("La grille au sol"));
-		Toggle("Nodes", m_kView.m_bBones, Tr("Les nodes et les os, en traits"));
-		bool bAgain = Toggle(Tr("Fil de fer"), m_kView.m_bWireframe, Tr("Les triangles"));
-		bAgain |= Toggle(Tr("Cachés"), m_kView.m_bHidden, Tr("Dessine aussi les objets cachés"));
-		bAgain |= Toggle(Tr("Lumière"), m_kView.m_bLight, Tr("La lumière de l'éditeur ; sans elle, les couleurs telles quelles"));
+		Toggle(Tr("Grille"), "\uE809", m_kView.m_bGrid, Tr("La grille au sol"));
+		Toggle("Nodes", "\uF003", m_kView.m_bBones, Tr("Les nodes et les os, en traits"));
+		bool bAgain = Toggle(Tr("Fil de fer"), "\uE80A", m_kView.m_bWireframe, Tr("Les triangles"));
+		bAgain |= Toggle(Tr("Cachés"), "\uED1A", m_kView.m_bHidden, Tr("Dessine aussi les objets cachés"));
+		bAgain |= Toggle(Tr("Lumière"), "\uE706", m_kView.m_bLight, Tr("La lumière de l'éditeur ; sans elle, les couleurs telles quelles"));
 		if (bAgain)
 			m_kView.Reload();
 		ImGui::ColorEdit3("##fond", &m_kView.m_kBackground.x, ImGuiColorEditFlags_NoInputs);
 		ImGui::SetItemTooltip(Tr("La couleur du fond"));
 		ImGui::SameLine(0.0f, 3.0f);
-		if (ImGui::Button(Tr("Capture")))
+		if (Button(Tr("Capture"), "\uE722", Tr("Enregistre la vue 3D en image")))
 		{
 			const std::string kPath = AskFile(m_hWnd, true, std::filesystem::path(m_kDocument.GetPath()).stem().string() + ".png", "Image|*.png", "png");
 			if (!kPath.empty())
@@ -1052,16 +1088,15 @@ void CEditor::DrawToolbar()
 				m_bCaptureView = true;
 			}
 		}
-		ImGui::SetItemTooltip(Tr("Enregistre la vue 3D en image"));
 		Space();
-		if (ImGui::Button(m_kView.m_bPlaying ? "Pause" : Tr("Lecture")))
+		if (Button(m_kView.m_bPlaying ? "Pause" : Tr("Lecture"), m_kView.m_bPlaying ? "\uE769" : "\uE768"))
 		{
 			m_kView.m_bPlaying = !m_kView.m_bPlaying;
 			if (m_kView.m_bPlaying && !m_kView.m_bLoop && m_kView.m_fTime >= m_kView.GetEndTime())
 				m_kView.m_fTime = 0.0f;
 		}
 		ImGui::SameLine(0.0f, 3.0f);
-		Toggle(Tr("Boucle"), m_kView.m_bLoop, Tr("Recommence à la fin"));
+		Toggle(Tr("Boucle"), "\uE8EE", m_kView.m_bLoop, Tr("Recommence à la fin"));
 		ImGui::SetNextItemWidth((std::max)(ImGui::GetFontSize() * 6.0f, ImGui::GetContentRegionAvail().x));
 		ImGui::SliderFloat("##temps", &m_kView.m_fTime, 0.0f, (std::max)(1.0f, (std::max)(m_kView.GetEndTime(), m_kView.m_fTime)), "%.2f s");
 	}

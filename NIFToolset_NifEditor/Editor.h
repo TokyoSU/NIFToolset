@@ -78,6 +78,7 @@ private:
 	CAnimations m_kAnimations;
 	CMaterials m_kMaterials;
 	CGizmo m_kGizmo;
+	ImFont* m_pkIcons = nullptr;		// those of Windows; without them the toolbar has words
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
