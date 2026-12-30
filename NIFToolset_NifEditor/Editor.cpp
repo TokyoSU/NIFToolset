@@ -9,6 +9,7 @@
 #include <imgui_stdlib.h>
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <fstream>
 
 namespace
@@ -49,7 +50,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		return false;
 	char acExe[MAX_PATH] = {};
 	GetModuleFileNameA(nullptr, acExe, MAX_PATH);
-	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-6.ini").string();
+	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-7.ini").string();
 	m_bNewLayout = !std::filesystem::exists(kLayout);
 	if (!NiImGui::Create(m_kView.GetRenderer(), hWnd, kLayout))
 	{
@@ -557,37 +558,148 @@ void CEditor::DrawAdd()
 	m_bShowAdd = false;
 }
 
-void CEditor::DrawViewOptions()
+// What is used all the time: the file, the side the model is seen from, what is drawn, and the time.
+void CEditor::DrawToolbar()
 {
-	if (ImGui::Begin("Vue"))
+	if (ImGui::BeginViewportSideBar("##outils", ImGui::GetMainViewport(), ImGuiDir_Up, ImGui::GetFrameHeight() * 1.35f,
+		ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar))
 	{
-		if (ImGui::Button(m_kView.m_bPlaying ? "Pause" : "Lecture"))
-			m_kView.m_bPlaying = !m_kView.m_bPlaying;
-		ImGui::SameLine();
-		if (ImGui::Button("Début"))
-			m_kView.m_fTime = 0.0f;
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-		ImGui::SliderFloat("Temps", &m_kView.m_fTime, 0.0f, (std::max)(1.0f, (std::max)(m_kView.GetEndTime(), m_kView.m_fTime)), "%.2f s");
-		ImGui::Checkbox("Grille", &m_kView.m_bGrid);
-		ImGui::SameLine();
-		ImGui::Checkbox("Nodes et os", &m_kView.m_bBones);
-		ImGui::SameLine();
-		bool bAgain = ImGui::Checkbox("Fil de fer", &m_kView.m_bWireframe);
-		ImGui::SameLine();
-		bAgain |= ImGui::Checkbox("Objets cachés", &m_kView.m_bHidden);
-		ImGui::SameLine();
-		ImGui::ColorEdit3("Fond", &m_kView.m_kBackground.x, ImGuiColorEditFlags_NoInputs);
+		const auto Toggle = [](const char* pcName, bool& bOn, const char* pcHelp)
+		{
+			const bool bWas = bOn;
+			if (!bWas)
+				ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			const bool bClicked = ImGui::Button(pcName);
+			if (!bWas)
+				ImGui::PopStyleColor();
+			ImGui::SetItemTooltip("%s", pcHelp);
+			ImGui::SameLine(0.0f, 3.0f);
+			bOn ^= bClicked;
+			return bClicked;
+		};
+		const auto Space = []
+		{
+			ImGui::SameLine(0.0f, ImGui::GetFontSize());
+		};
+		if (ImGui::Button("Ouvrir"))
+			AskThen([this] { AskOpen(); });
+		ImGui::SameLine(0.0f, 3.0f);
+		ImGui::BeginDisabled(!m_kDocument.IsDirty() && !m_kAnimations.IsDirty());
+		if (ImGui::Button("Enregistrer"))
+			Save(false);
+		ImGui::EndDisabled();
+		Space();
+		static const char* const s_apcViews[] = {"Libre", "Dessus", "Face", "Côté"};
+		static const char* const s_apcHelps[] = {"En perspective, à tourner avec la souris", "Vu de dessus, sans perspective", "Vu de face, sans perspective",
+			"Vu de côté, sans perspective"};
+		for (int i = 0; i < 4; ++i)
+		{
+			bool bOn = m_kView.GetView() == i;
+			if (Toggle(s_apcViews[i], bOn, s_apcHelps[i]))
+				m_kView.SetView((CNifView::EView)i);
+		}
+		Space();
+		Toggle("Grille", m_kView.m_bGrid, "La grille au sol");
+		Toggle("Nodes", m_kView.m_bBones, "Les nodes et les os, en traits");
+		bool bAgain = Toggle("Fil de fer", m_kView.m_bWireframe, "Les triangles");
+		bAgain |= Toggle("Cachés", m_kView.m_bHidden, "Dessine aussi les objets cachés");
+		bAgain |= Toggle("Lumière", m_kView.m_bLight, "La lumière de l'éditeur ; sans elle, les couleurs telles quelles");
 		if (bAgain)
 			m_kView.Reload();
+		ImGui::ColorEdit3("##fond", &m_kView.m_kBackground.x, ImGuiColorEditFlags_NoInputs);
+		ImGui::SetItemTooltip("La couleur du fond");
+		ImGui::SameLine(0.0f, 3.0f);
+		if (ImGui::Button("Capture"))
+		{
+			const std::string kPath = AskFile(m_hWnd, true, std::filesystem::path(m_kDocument.GetPath()).stem().string() + ".png", "Image\0*.png\0", "png");
+			if (!kPath.empty())
+			{
+				Capture(kPath);
+				m_bCaptureView = true;
+			}
+		}
+		ImGui::SetItemTooltip("Enregistre la vue 3D en image");
+		Space();
+		if (ImGui::Button(m_kView.m_bPlaying ? "Pause" : "Lecture"))
+		{
+			m_kView.m_bPlaying = !m_kView.m_bPlaying;
+			if (m_kView.m_bPlaying && !m_kView.m_bLoop && m_kView.m_fTime >= m_kView.GetEndTime())
+				m_kView.m_fTime = 0.0f;
+		}
+		ImGui::SameLine(0.0f, 3.0f);
+		Toggle("Boucle", m_kView.m_bLoop, "Recommence à la fin");
+		ImGui::SetNextItemWidth((std::max)(ImGui::GetFontSize() * 6.0f, ImGui::GetContentRegionAvail().x));
+		ImGui::SliderFloat("##temps", &m_kView.m_fTime, 0.0f, (std::max)(1.0f, (std::max)(m_kView.GetEndTime(), m_kView.m_fTime)), "%.2f s");
+	}
+	ImGui::End();
+}
+
+// The header of the file on the disk, and the blocks as they are now.
+void CEditor::DrawFile()
+{
+	if (ImGui::Begin("Fichier") && m_kDocument.IsOpen())
+	{
 		if (!m_kView.GetError().empty())
 			ImGui::TextColored(NiImGui::LevelColor(NiImGui::LEVEL_ERROR), "%s", m_kView.GetError().c_str());
-		if (!m_kView.GetMissingTextures().empty() && ImGui::TreeNode("Textures introuvables"))
-		{
+		if (!m_kView.GetMissingTextures().empty() && ImGui::CollapsingHeader("Textures introuvables", ImGuiTreeNodeFlags_DefaultOpen))
 			for (const std::string& kName : m_kView.GetMissingTextures())
 				ImGui::BulletText("%s", kName.c_str());
-			ImGui::TreePop();
+		const SNifHeader& kHeader = m_kDocument.GetHeader();
+		if (ImGui::CollapsingHeader("En-tête", ImGuiTreeNodeFlags_DefaultOpen) &&
+			ImGui::BeginTable("entete", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
+		{
+			const auto Row = [](const char* pcName, const std::string& kValue)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(pcName);
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(kValue.c_str());
+			};
+			if (kHeader.m_uiVersion)
+			{
+				Row("Texte", kHeader.m_kText);
+				Row("Version", kHeader.VersionText());
+				Row("Ordre des octets", kHeader.m_bLittleEndian ? "Petit boutiste (PC)" : "Gros boutiste (console)");
+				Row("Version utilisateur", std::to_string(kHeader.m_uiUserVersion));
+				Row("Blocs dans le fichier", std::to_string(kHeader.m_uiBlocks));
+			}
+			else
+				Row("Texte", "Pas encore enregistré");
+			Row("Blocs maintenant", std::to_string(m_kDocument.GetBlocks().size()));
+			Row("Taille maintenant", std::to_string(m_kDocument.GetBytes()->size()) + " octets");
+			ImGui::EndTable();
 		}
+		if (ImGui::CollapsingHeader("Types de blocs") &&
+			ImGui::BeginTable("types", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
+		{
+			std::map<std::string, std::pair<int, unsigned int>> kTypes;
+			for (const SNifBlock& kBlock : m_kDocument.GetBlocks())
+			{
+				++kTypes[kBlock.m_kType].first;
+				kTypes[kBlock.m_kType].second += kBlock.m_uiSize;
+			}
+			ImGui::TableSetupColumn("Type");
+			ImGui::TableSetupColumn("Nombre");
+			ImGui::TableSetupColumn("Octets");
+			ImGui::TableHeadersRow();
+			for (const auto& [kType, kCount] : kTypes)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				// A click shows them in the tree.
+				if (ImGui::Selectable(kType.c_str(), m_kFilter == kType, ImGuiSelectableFlags_SpanAllColumns))
+					m_kFilter = m_kFilter == kType ? "" : kType;
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", kCount.first);
+				ImGui::TableNextColumn();
+				ImGui::Text("%u", kCount.second);
+			}
+			ImGui::EndTable();
+		}
+		if (!kHeader.m_kStrings.empty() && ImGui::CollapsingHeader("Textes du fichier"))
+			for (size_t ui = 0; ui < kHeader.m_kStrings.size(); ++ui)
+				ImGui::Text("%zu   %s", ui, kHeader.m_kStrings[ui].c_str());
 	}
 	ImGui::End();
 }
@@ -661,6 +773,7 @@ void CEditor::Frame(float fSeconds)
 	pkRenderer->BeginUsingDefaultRenderTargetGroup(NiRenderer::CLEAR_ALL);
 	NiImGui::BeginFrame();
 	DrawMenu();
+	DrawToolbar();
 	DrawStatus();
 
 	const ImGuiID uiDock = ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
@@ -676,7 +789,7 @@ void CEditor::Frame(float fSeconds)
 		ImGui::DockBuilderDockWindow("Propriétés", uiRight);
 		ImGui::DockBuilderDockWindow("Matériau", uiDown);
 		ImGui::DockBuilderDockWindow("Animations", uiDown);
-		ImGui::DockBuilderDockWindow("Vue", uiDown);
+		ImGui::DockBuilderDockWindow("Fichier", uiDown);
 		ImGui::DockBuilderFinish(uiDock);
 		m_iFramesToFront = 3;
 	}
@@ -695,7 +808,7 @@ void CEditor::Frame(float fSeconds)
 		Select(iSelected);
 	if (kMaterial)
 		Change(kMaterial->m_kLabel, [&](std::string& kError) { return kMaterial->m_pfnApply(m_kDocument, kError); }, kMaterial->m_kMerge);
-	DrawViewOptions();
+	DrawFile();
 	DrawAdd();
 	if (m_iFramesToFront > 0 && --m_iFramesToFront == 0)
 		ImGui::SetWindowFocus(m_pcFront);
@@ -709,10 +822,15 @@ void CEditor::Frame(float fSeconds)
 		IDirect3DSurface9* pkSurface = nullptr;
 		if (SUCCEEDED(pkRenderer->GetD3DDevice()->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pkSurface)))
 		{
-			D3DXSaveSurfaceToFileA(m_kCapture.c_str(), D3DXIFF_PNG, pkSurface, nullptr, nullptr);
+			const ImVec4& kArea = m_kView.GetArea();
+			const RECT kView = {(LONG)kArea.x, (LONG)kArea.y, (LONG)kArea.z, (LONG)kArea.w};
+			const bool bSaved = SUCCEEDED(D3DXSaveSurfaceToFileA(m_kCapture.c_str(), D3DXIFF_PNG, pkSurface, nullptr, m_bCaptureView ? &kView : nullptr));
+			if (m_bCaptureView)
+				NiImGui::Notify(bSaved ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_ERROR, bSaved ? FileName(m_kCapture) + " enregistrée" : "L'image n'a pas pu être écrite");
 			pkSurface->Release();
 		}
 		m_kCapture.clear();
+		m_bCaptureView = false;
 	}
 	pkRenderer->DisplayFrame();
 }

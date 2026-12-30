@@ -23,6 +23,7 @@ bool ReadNifHeader(const std::vector<char>& kData, SNifHeader& kHeader)
 		++i;
 	if (i >= kData.size() || kData[i] != '\n')
 		return false;
+	kHeader.m_kText.assign(kData.data(), i);
 	++i;
 	bool bGood = true;
 	auto pfnRead = [&](auto& kValue)
@@ -41,12 +42,14 @@ bool ReadNifHeader(const std::vector<char>& kData, SNifHeader& kHeader)
 	{
 		unsigned char ucLittleEndian = 1;
 		pfnRead(ucLittleEndian);
+		kHeader.m_bLittleEndian = ucLittleEndian != 0;
 		if (!ucLittleEndian)
 			return bGood;
 	}
 	unsigned int uiUser = 0;
 	if (uiVersion >= NiStream::GetVersion(10, 0, 1, 8))
 		pfnRead(uiUser);
+	kHeader.m_uiUserVersion = uiUser;
 	pfnRead(kHeader.m_uiBlocks);
 	if (uiVersion < NiStream::GetVersion(5, 0, 0, 1) || uiVersion == NiStream::GetVersion(20, 3, 2, 3))
 		return bGood;
@@ -95,6 +98,9 @@ bool ReadNifHeader(const std::vector<char>& kData, SNifHeader& kHeader)
 	{
 		unsigned int uiLength = 0;
 		pfnRead(uiLength);
+		if (!bGood || uiLength > kData.size() - i)
+			return false;
+		kHeader.m_kStrings.emplace_back(kData.data() + i, uiLength);
 		i += uiLength;
 	}
 	pfnRead(uiGroups);

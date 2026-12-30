@@ -380,7 +380,7 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		kFields.Text("Fichier", pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
 	ImGui::PopItemWidth();
 	ImGui::Spacing();
-	if (ImGui::CollapsingHeader("Tous les champs (lecture seule)"))
+	if (ImGui::CollapsingHeader("Tous les champs (lecture seule)", ImGuiTreeNodeFlags_DefaultOpen))
 		DrawViewerStrings(pkObject);
 	ImGui::PopID();
 	return kChange;

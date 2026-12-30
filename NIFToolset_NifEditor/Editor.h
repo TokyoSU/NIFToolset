@@ -37,7 +37,8 @@ private:
 	void DrawPanel();
 	void DrawAdd();
 	void DrawStatus();
-	void DrawViewOptions();
+	void DrawToolbar();
+	void DrawFile();
 	void HandleView(const ImVec4& kArea);
 	void HandleKeys();
 
@@ -62,6 +63,7 @@ private:
 	std::string m_kFilter;
 	std::string m_kTitle;
 	std::string m_kCapture;
+	bool m_bCaptureView = false;		// the 3D view only
 	bool m_bQuit = false;
 	bool m_bNewLayout = false;
 	int m_iFramesToFront = 0;			// before this window comes in front

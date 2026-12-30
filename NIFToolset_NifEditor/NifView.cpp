@@ -120,12 +120,12 @@ void CNifView::ReadScene(const CNifDocument& kDocument)
 
 	m_spScene = NiNew NiNode;
 	NiAmbientLight* pkAmbient = NiNew NiAmbientLight;
-	pkAmbient->SetAmbientColor(NiColor(0.35f, 0.35f, 0.35f));
+	pkAmbient->SetAmbientColor(m_bLight ? NiColor(0.35f, 0.35f, 0.35f) : NiColor::WHITE);
 	m_spScene->AttachChild(pkAmbient);
 	m_spScene->AttachEffect(pkAmbient);
 	NiDirectionalLight* pkSun = NiNew NiDirectionalLight;
-	pkSun->SetDiffuseColor(NiColor(0.65f, 0.65f, 0.63f));
-	pkSun->SetSpecularColor(NiColor(0.4f, 0.4f, 0.4f));
+	pkSun->SetDiffuseColor(m_bLight ? NiColor(0.65f, 0.65f, 0.63f) : NiColor::BLACK);
+	pkSun->SetSpecularColor(m_bLight ? NiColor(0.4f, 0.4f, 0.4f) : NiColor::BLACK);
 	pkSun->SetRotate(NiMatrix3(NiPoint3(-0.45f, -0.55f, -0.70f), NiPoint3(-0.44f, -0.54f, 0.71f), NiPoint3(-0.77f, 0.63f, 0.0f)));
 	m_spScene->AttachChild(pkSun);
 	m_spScene->AttachEffect(pkSun);
@@ -278,8 +278,33 @@ void CNifView::Advance(float fSeconds)
 		return;
 	if (m_bPlaying)
 		m_fTime += fSeconds;
+	if (m_bPlaying && m_fEndTime > 0.0f && m_fTime >= m_fEndTime)
+	{
+		// The animations of a model repeat by themselves, each with its own length.
+		if (!m_bLoop)
+		{
+			m_fTime = m_fEndTime;
+			m_bPlaying = false;
+		}
+		else if (m_kAnimation)
+			m_fTime = std::fmod(m_fTime, m_fEndTime);
+	}
 	if (!Guard([&] { m_spScene->Update(m_fTime); }, m_kError))
 		m_spScene = nullptr;
+}
+
+void CNifView::SetView(EView eView)
+{
+	m_eView = eView;
+	if (eView == VIEW_FREE)
+	{
+		m_fHeading = 0.7f;
+		m_fPitch = 0.35f;
+		return;
+	}
+	// The models of the game look towards -Y.
+	m_fHeading = eView == VIEW_SIDE ? 0.0f : -NI_HALF_PI;
+	m_fPitch = eView == VIEW_TOP ? NI_HALF_PI : 0.0f;
 }
 
 void CNifView::PlaceCamera()
@@ -290,7 +315,10 @@ void CNifView::PlaceCamera()
 	const float fFar = m_fDistance * 50.0f + 1000.0f;
 	m_spCamera->SetMinNearPlaneDist(0.001f);
 	m_spCamera->SetMaxFarNearRatio(1.0e6f);
-	m_spCamera->SetViewFrustum(NiFrustum(-fRight, fRight, fTop, -fTop, (std::max)(m_fDistance * 0.01f, fFar * 2.0e-5f), fFar, false));
+	// Without perspective the sides are in units of the scene: the same size at the center in both.
+	const float fSize = m_eView == VIEW_FREE ? 1.0f : m_fDistance;
+	m_spCamera->SetViewFrustum(NiFrustum(-fRight * fSize, fRight * fSize, fTop * fSize, -fTop * fSize,
+		(std::max)(m_fDistance * 0.01f, fFar * 2.0e-5f), fFar, m_eView != VIEW_FREE));
 	m_spCamera->SetViewPort(NiRect<float>(m_kArea.x / m_uiWidth, m_kArea.z / m_uiWidth,
 		1.0f - m_kArea.y / m_uiHeight, 1.0f - m_kArea.w / m_uiHeight));
 	// Gamebryo has Z up; the columns of a camera are its direction, its up and its right.
@@ -393,6 +421,7 @@ void CNifView::Focus(int iBlock)
 
 void CNifView::Orbit(float fX, float fY)
 {
+	m_eView = VIEW_FREE;
 	m_fHeading -= fX * 0.008f;
 	m_fPitch = std::clamp(m_fPitch + fY * 0.008f, -1.55f, 1.55f);
 }

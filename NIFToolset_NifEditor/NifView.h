@@ -27,6 +27,16 @@ public:
 	// Over the scene and under the windows.
 	void DrawOverlay(ImDrawList* pkList, int iSelected);
 
+	enum EView
+	{
+		VIEW_FREE,		// in perspective, turned with the mouse
+		VIEW_TOP,		// the others without perspective, as on a plan
+		VIEW_FRONT,
+		VIEW_SIDE,
+	};
+	void SetView(EView eView);
+	EView GetView() const { return m_eView; }
+	const ImVec4& GetArea() const { return m_kArea; }
 	void Orbit(float fX, float fY);
 	void Pan(float fX, float fY);
 	void Zoom(float fSteps);
@@ -47,6 +57,8 @@ public:
 
 	std::vector<std::string> m_kTextureFolders;	// looked in after the folders around the file
 	bool m_bPlaying = true;
+	bool m_bLoop = true;				// otherwise the time stops at the end
+	bool m_bLight = true;				// otherwise the same light from everywhere
 	bool m_bWireframe = false;
 	bool m_bGrid = true;
 	bool m_bBones = false;
@@ -88,6 +100,7 @@ private:
 	ImVec4 m_kArea = ImVec4(0, 0, 1, 1);
 	NiPoint3 m_kCenter = NiPoint3::ZERO;
 	float m_fDistance = 10.0f;
+	EView m_eView = VIEW_FREE;
 	float m_fHeading = 0.7f;
 	float m_fPitch = 0.35f;
 	float m_fEndTime = 0.0f;

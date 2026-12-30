@@ -9,7 +9,11 @@
 // What the header of a file says, read without creating any object.
 struct SNifHeader
 {
+	std::string m_kText;					// the first line of the file
 	unsigned int m_uiVersion = 0;
+	bool m_bLittleEndian = true;
+	unsigned int m_uiUserVersion = 0;
+	std::vector<std::string> m_kStrings;	// from 20.2.0.5
 	unsigned int m_uiBlocks = 0;
 	std::map<std::string, int> m_kTypes;	// class name -> number of blocks; empty before 5.0.0.1 and in 20.3.2.3 (hashed)
 	std::vector<std::string> m_kBlockTypes;	// one per block, empty as above
