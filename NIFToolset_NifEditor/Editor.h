@@ -1,6 +1,5 @@
 #pragma once
 #include "NifDocument.h"
-#include "NifGraph.h"
 #include "NifProperties.h"
 #include "NifRules.h"
 #include "NifView.h"
@@ -33,7 +32,6 @@ private:
 	void DrawTree();
 	void DrawBlock(unsigned int uiBlock);
 	void DrawPanel();
-	void DrawGraph();
 	void DrawAdd();
 	void DrawStatus();
 	void DrawViewOptions();
@@ -46,14 +44,12 @@ private:
 	bool Change(const std::string& kLabel, const std::function<bool(std::string&)>& pfnChange, const std::string& kMerge = {});
 	void Undo(bool bRedo);
 	void RemoveSelected();
-	void Remove(NiObject* pkParent, NiObject* pkBlock);
 	NiObject* GetSelected() const;
 	void SetTitle();
 
 	HWND m_hWnd = nullptr;
 	CNifDocument m_kDocument;
 	CNifView m_kView;
-	CNifGraph m_kGraph;
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
@@ -61,7 +57,6 @@ private:
 	std::string m_kCapture;
 	bool m_bQuit = false;
 	bool m_bNewLayout = false;
-	int m_iFramesToFocus = 0;
 
 	bool m_bShowAdd = false;
 	ESlot m_eAddSlot = SLOT_PROPERTY;

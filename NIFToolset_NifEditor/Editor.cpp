@@ -64,7 +64,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		return false;
 	char acExe[MAX_PATH] = {};
 	GetModuleFileNameA(nullptr, acExe, MAX_PATH);
-	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-2.ini").string();
+	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor.ini").string();
 	m_bNewLayout = !std::filesystem::exists(kLayout);
 	if (!NiImGui::Create(m_kView.GetRenderer(), hWnd, kLayout))
 	{
@@ -77,7 +77,6 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 void CEditor::Shutdown()
 {
 	NiImGui::Shutdown(m_kView.GetRenderer());
-	m_kGraph.Reset();
 	m_kView.Shutdown();
 	m_kDocument = CNifDocument();
 }
@@ -103,7 +102,6 @@ bool CEditor::Open(const std::string& kPath)
 		return false;
 	}
 	Select(m_kDocument.GetBlocks().empty() ? -1 : 0);
-	m_kGraph.Reset();
 	m_kView.Sync(m_kDocument, true);
 	if (!m_kView.GetError().empty())
 		NiImGui::Notify(NiImGui::LEVEL_WARNING, "La vue 3D n'a pas pu afficher ce fichier : " + m_kView.GetError());
@@ -218,13 +216,8 @@ void CEditor::RemoveSelected()
 	NiObject* pkBlock = GetSelected();
 	if (!pkBlock)
 		return;
-	const int iParent = m_kDocument.GetBlocks()[m_iSelected].m_iParent;
-	Remove(iParent < 0 ? nullptr : m_kDocument.GetBlocks()[iParent].m_pkObject, pkBlock);
-}
-
-void CEditor::Remove(NiObject* pkParent, NiObject* pkBlock)
-{
-	const SNifBlock kBlock = m_kDocument.GetBlocks()[m_kDocument.FindBlock(pkBlock)];
+	const SNifBlock kBlock = m_kDocument.GetBlocks()[m_iSelected];
+	NiObject* pkParent = kBlock.m_iParent < 0 ? nullptr : m_kDocument.GetBlocks()[kBlock.m_iParent].m_pkObject;
 	const size_t uiBefore = m_kDocument.GetBlocks().size();
 	if (!Change("Retirer " + kBlock.m_kType, [=, this](std::string& kError) { return NifRules::Remove(m_kDocument, pkParent, pkBlock, kError); }))
 		return;
@@ -263,7 +256,7 @@ void CEditor::DrawMenu()
 	if (ImGui::BeginMenu("Fichier"))
 	{
 		if (ImGui::MenuItem("Nouveau", "Ctrl+N"))
-			AskThen([this] { m_kDocument.New(); Select(0); m_kGraph.Reset(); m_kView.Sync(m_kDocument, true); });
+			AskThen([this] { m_kDocument.New(); Select(0); m_kView.Sync(m_kDocument, true); });
 		if (ImGui::MenuItem("Ouvrir...", "Ctrl+O"))
 			AskThen([this] { AskOpen(); });
 		ImGui::Separator();
@@ -449,34 +442,6 @@ void CEditor::DrawPanel()
 		Change(kChange->m_kLabel, [&](std::string&) { kChange->m_pfnApply(); return true; }, kChange->m_kMerge);
 }
 
-void CEditor::DrawGraph()
-{
-	std::optional<SGraphAction> kAction;
-	if (ImGui::Begin("Nodes") && m_kDocument.IsOpen())
-		kAction = m_kGraph.Draw(m_kDocument, m_iSelected);
-	ImGui::End();
-	if (!kAction)
-		return;
-	switch (kAction->m_eKind)
-	{
-	case SGraphAction::SELECT:
-		Select(m_kDocument.FindBlock(kAction->m_pkBlock));
-		break;
-	case SGraphAction::ADD:
-		Select(m_kDocument.FindBlock(kAction->m_pkParent));
-		ShowAdd(kAction->m_eSlot);
-		break;
-	case SGraphAction::LINK:
-		if (Change(std::string("Relier ") + kAction->m_pkBlock->GetRTTI()->GetName(), [&](std::string& kError)
-			{ return NifRules::Link(kAction->m_pkParent, kAction->m_eSlot, kAction->m_pkBlock, kError); }))
-			NiImGui::Notify(NiImGui::LEVEL_SUCCESS, "Blocs reliés");
-		break;
-	case SGraphAction::REMOVE:
-		Remove(kAction->m_pkParent, kAction->m_pkBlock);
-		break;
-	}
-}
-
 void CEditor::DrawAdd()
 {
 	if (!m_bShowAdd)
@@ -625,18 +590,13 @@ void CEditor::HandleKeys()
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
 		AskThen([this] { AskOpen(); });
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_N, false))
-		AskThen([this] { m_kDocument.New(); Select(0); m_kGraph.Reset(); m_kView.Sync(m_kDocument, true); });
+		AskThen([this] { m_kDocument.New(); Select(0); m_kView.Sync(m_kDocument, true); });
 	else if (bCtrl && (ImGui::IsKeyPressed(ImGuiKey_Y) || (bShift && ImGui::IsKeyPressed(ImGuiKey_Z))))
 		Undo(true);
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_Z))
 		Undo(false);
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
-	{
-		if (const std::optional<SGraphAction> kCut = m_kGraph.TakeSelectedLink(m_kDocument))
-			Remove(kCut->m_pkParent, kCut->m_pkBlock);
-		else
-			RemoveSelected();
-	}
+		RemoveSelected();
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
 		m_kView.Focus(m_iSelected);
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Home, false))
@@ -664,13 +624,11 @@ void CEditor::Frame(float fSeconds)
 		ImGuiID uiCenter = uiDock;
 		const ImGuiID uiLeft = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Left, 0.24f, nullptr, &uiCenter);
 		const ImGuiID uiRight = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Right, 0.34f, nullptr, &uiCenter);
-		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.42f, nullptr, &uiCenter);
+		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.14f, nullptr, &uiCenter);
 		ImGui::DockBuilderDockWindow("Blocs", uiLeft);
 		ImGui::DockBuilderDockWindow("Propriétés", uiRight);
-		ImGui::DockBuilderDockWindow("Nodes", uiDown);
 		ImGui::DockBuilderDockWindow("Vue", uiDown);
 		ImGui::DockBuilderFinish(uiDock);
-		m_iFramesToFocus = 3;
 	}
 	ImVec4 kArea(0, 0, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
 	if (const ImGuiDockNode* pkCenter = ImGui::DockBuilderGetCentralNode(uiDock))
@@ -681,10 +639,7 @@ void CEditor::Frame(float fSeconds)
 	DrawTree();
 	DrawPanel();
 	DrawViewOptions();
-	DrawGraph();
 	DrawAdd();
-	if (m_iFramesToFocus > 0 && --m_iFramesToFocus == 0)
-		ImGui::SetWindowFocus("Nodes");
 	HandleView(kArea);
 	HandleKeys();
 	NiImGui::EndFrame();

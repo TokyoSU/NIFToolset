@@ -42,10 +42,6 @@ namespace NifRules
 	// To call in CNifDocument::Change.
 	NiObject* Add(NiObject* pkParent, ESlot eSlot, const std::string& kClass, std::string& kError);
 
-	// The same for a block of the file. A child is moved, a property or an extra data is shared.
-	EVerdict CheckLink(NiObject* pkParent, ESlot eSlot, NiObject* pkBlock, std::string& kReason);
-	bool Link(NiObject* pkParent, ESlot eSlot, NiObject* pkBlock, std::string& kError);
-
 	// By which slot pkParent holds pkBlock; SLOT_NONE when the link cannot be cut by itself.
 	ESlot FindSlot(NiObject* pkParent, NiObject* pkBlock);
 	bool Remove(CNifDocument& kDocument, NiObject* pkParent, NiObject* pkBlock, std::string& kError);
