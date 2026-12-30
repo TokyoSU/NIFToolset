@@ -1,6 +1,7 @@
 #pragma once
 #include "Animations.h"
 #include "Folder.h"
+#include "Gizmo.h"
 #include "Materials.h"
 #include "Model.h"
 #include "NifDocument.h"
@@ -45,6 +46,7 @@ private:
 	void DrawAdd();
 	void DrawStatus();
 	void DrawToolbar();
+	void DrawGizmo();
 	void DrawFile();
 	void TellProblems();
 	void HandleView(const ImVec4& kArea);
@@ -74,6 +76,7 @@ private:
 	CNifView m_kView;
 	CAnimations m_kAnimations;
 	CMaterials m_kMaterials;
+	CGizmo m_kGizmo;
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;

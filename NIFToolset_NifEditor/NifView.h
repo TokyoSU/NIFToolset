@@ -47,6 +47,11 @@ public:
 	// The model under the animations of a .kf, which has none.
 	bool SetModel(const std::string& kPath);
 	const std::string& GetModel() const { return m_kModelPath; }
+	// Between the scene and the window.
+	bool Project(const NiPoint3& kPoint, ImVec2& kScreen) const;
+	bool GetRay(const ImVec2& kScreen, NiPoint3& kFrom, NiPoint3& kDirection) const;
+	float UnitsByPixel(const NiPoint3& kPoint) const;		// 0 behind the camera
+	bool IsOf(const CNifDocument& kDocument) const;			// up to date
 	void Focus(int iBlock);				// -1: the whole model
 	// The block of the mesh under the mouse, -1 when there is none.
 	int Pick(float fX, float fY);
@@ -64,6 +69,7 @@ public:
 	bool m_bWireframe = false;
 	bool m_bGrid = true;
 	bool m_bBones = false;
+	bool m_bAxes = true;				// of the chosen object
 	bool m_bHidden = false;				// draws the hidden objects too
 	float m_fTime = 0.0f;
 	ImVec4 m_kBackground = ImVec4(0.16f, 0.17f, 0.20f, 1.0f);
@@ -77,7 +83,6 @@ private:
 	void DrawGrid();
 	NiAVObject* GetViewObject(int iBlock) const;
 	NiBound GetBound(NiAVObject* pkObject) const;
-	bool Project(const NiPoint3& kPoint, ImVec2& kScreen) const;
 	void Line(ImDrawList* pkList, const NiPoint3& kFrom, const NiPoint3& kTo, ImU32 uiColor, float fWidth = 1.0f) const;
 
 	NiDX9RendererPtr m_spRenderer;

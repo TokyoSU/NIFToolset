@@ -12,7 +12,9 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 #include <NiMesh.h>
+#include <NiMultiTargetTransformController.h>
 #include <NiSkinningMeshModifier.h>
+#include <NiTransformController.h>
 #include <algorithm>
 #include <filesystem>
 #include <windows.h>
@@ -986,6 +988,17 @@ void CEditor::DrawToolbar()
 				m_kView.SetView((CNifView::EView)i);
 		}
 		Space();
+		const std::pair<const char*, const char*> akModes[] = {{Tr("Déplacer"), Tr("Déplace l'objet choisi avec la souris (T). Ctrl : par pas")},
+			{Tr("Tourner"), Tr("Tourne l'objet choisi avec la souris (R). Ctrl : par 15 degrés")}, {Tr("Échelle"), Tr("Agrandit l'objet choisi avec la souris (E). Ctrl : par pas")}};
+		for (int i = 0; i < 3; ++i)
+		{
+			const CGizmo::EMode eMode = (CGizmo::EMode)(i + 1);
+			bool bOn = m_kGizmo.m_eMode == eMode;
+			if (Toggle(akModes[i].first, bOn, akModes[i].second))
+				m_kGizmo.m_eMode = bOn ? eMode : CGizmo::GIZMO_NONE;
+		}
+		Toggle("Local", m_kGizmo.m_bLocal, Tr("Selon les axes de l'objet, au lieu de ceux de la scène"));
+		Space();
 		Toggle(Tr("Grille"), m_kView.m_bGrid, Tr("La grille au sol"));
 		Toggle("Nodes", m_kView.m_bBones, Tr("Les nodes et les os, en traits"));
 		bool bAgain = Toggle(Tr("Fil de fer"), m_kView.m_bWireframe, Tr("Les triangles"));
@@ -1106,6 +1119,28 @@ void CEditor::DrawStatus()
 	ImGui::End();
 }
 
+void CEditor::DrawGizmo()
+{
+	NiAVObject* pkObject = NiDynamicCast(NiAVObject, GetSelected());
+	// A skin is where its bones are.
+	NiMesh* pkMesh = NiDynamicCast(NiMesh, pkObject);
+	const bool bSkin = pkMesh && NiGetModifier(NiSkinningMeshModifier, pkMesh);
+	NiAVObject* pkView = pkObject && !bSkin && m_kView.IsOf(m_kDocument) ? NiDynamicCast(NiAVObject, m_kView.GetObject(m_iSelected)) : nullptr;
+	m_kView.m_bAxes = !pkView || m_kGizmo.m_eMode == CGizmo::GIZMO_NONE;
+	m_kView.DrawOverlay(ImGui::GetBackgroundDrawList(), m_iSelected);
+	const std::optional<SGizmoChange> kChange = m_kGizmo.Draw(ImGui::GetBackgroundDrawList(), m_kView, pkView);
+	if (!kChange)
+		return;
+	const char* const apcNames[] = {"", Tr("Déplacer"), Tr("Tourner"), Tr("Échelle")};
+	if (Change(apcNames[m_kGizmo.m_eMode], [&](std::string&) { kChange->Apply(pkObject); return true; }))
+		for (NiTimeController* pk = pkObject->GetControllers(); pk; pk = pk->GetNext())
+			if (NiIsKindOf(NiTransformController, pk) || NiIsKindOf(NiMultiTargetTransformController, pk))
+			{
+				Messages::Notify(NiImGui::LEVEL_WARNING, Tr("Cet objet est animé : son animation peut remplacer ce changement"));
+				break;
+			}
+}
+
 void CEditor::HandleView(const ImVec4& kArea)
 {
 	const ImGuiIO& kIO = ImGui::GetIO();
@@ -1113,6 +1148,8 @@ void CEditor::HandleView(const ImVec4& kArea)
 		return;
 	if (kIO.MouseWheel != 0.0f)
 		m_kView.Zoom(kIO.MouseWheel);
+	if (m_kGizmo.HasMouse())
+		return;
 	if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f) || (kIO.KeyShift && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))
 		m_kView.Pan(kIO.MouseDelta.x, kIO.MouseDelta.y);
 	else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) || ImGui::IsMouseDragging(ImGuiMouseButton_Right))
@@ -1154,6 +1191,12 @@ void CEditor::HandleKeys()
 		Paste();
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
 		Duplicate();
+	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_T, false))
+		m_kGizmo.m_eMode = m_kGizmo.m_eMode == CGizmo::GIZMO_MOVE ? CGizmo::GIZMO_NONE : CGizmo::GIZMO_MOVE;
+	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_R, false))
+		m_kGizmo.m_eMode = m_kGizmo.m_eMode == CGizmo::GIZMO_TURN ? CGizmo::GIZMO_NONE : CGizmo::GIZMO_TURN;
+	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_E, false))
+		m_kGizmo.m_eMode = m_kGizmo.m_eMode == CGizmo::GIZMO_SCALE ? CGizmo::GIZMO_NONE : CGizmo::GIZMO_SCALE;
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
 		m_kView.Focus(m_iSelected);
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Home, false))
@@ -1197,7 +1240,7 @@ void CEditor::Frame(float fSeconds)
 		kArea = ImVec4(pkCenter->Pos.x, pkCenter->Pos.y, pkCenter->Pos.x + pkCenter->Size.x, pkCenter->Pos.y + pkCenter->Size.y);
 
 	m_kView.Draw(kArea);
-	m_kView.DrawOverlay(ImGui::GetBackgroundDrawList(), m_iSelected);
+	DrawGizmo();
 	DrawTree();
 	if (const std::string kFile = m_kFolder.Draw(m_hWnd, m_kSettings, m_kDocument.GetPath()); !kFile.empty())
 		AskThen([this, kFile]

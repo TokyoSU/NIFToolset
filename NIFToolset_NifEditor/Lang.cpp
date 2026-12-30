@@ -483,6 +483,13 @@ namespace
 		{"%zu fichier(s)", "%zu file(s)"},
 		{"Choisis un dossier pour voir ses modèles et ses animations.", "Choose a folder to see its models and its animations."},
 		{"Fichiers récents", "Recent files"},
+		{"Déplacer", "Move"},
+		{"Tourner", "Rotate"},
+		{"Déplace l'objet choisi avec la souris (T). Ctrl : par pas", "Moves the chosen object with the mouse (T). Ctrl: by steps"},
+		{"Tourne l'objet choisi avec la souris (R). Ctrl : par 15 degrés", "Rotates the chosen object with the mouse (R). Ctrl: by 15 degrees"},
+		{"Agrandit l'objet choisi avec la souris (E). Ctrl : par pas", "Scales the chosen object with the mouse (E). Ctrl: by steps"},
+		{"Selon les axes de l'objet, au lieu de ceux de la scène", "Along the axes of the object, instead of those of the scene"},
+		{"Cet objet est animé : son animation peut remplacer ce changement", "This object is animated: its animation may replace this change"},
 	};
 }
 

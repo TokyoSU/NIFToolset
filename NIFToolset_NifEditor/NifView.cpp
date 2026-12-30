@@ -492,6 +492,34 @@ void CNifView::Line(ImDrawList* pkList, const NiPoint3& kFrom, const NiPoint3& k
 		pkList->AddLine(kStart, kEnd, uiColor, fWidth);
 }
 
+bool CNifView::IsOf(const CNifDocument& kDocument) const
+{
+	return !m_bStale && m_uiRevision == kDocument.GetRevision();
+}
+
+bool CNifView::GetRay(const ImVec2& kScreen, NiPoint3& kFrom, NiPoint3& kDirection) const
+{
+	const NiFrustum& kSides = m_spCamera->GetViewFrustum();
+	const float fX = (kScreen.x - m_kArea.x) / (std::max)(1.0f, m_kArea.z - m_kArea.x), fY = (kScreen.y - m_kArea.y) / (std::max)(1.0f, m_kArea.w - m_kArea.y);
+	const NiPoint3 kAcross = m_spCamera->GetWorldRightVector() * (kSides.m_fLeft + (kSides.m_fRight - kSides.m_fLeft) * fX) +
+		m_spCamera->GetWorldUpVector() * (kSides.m_fTop + (kSides.m_fBottom - kSides.m_fTop) * fY);
+	kFrom = m_spCamera->GetWorldLocation();
+	kDirection = m_spCamera->GetWorldDirection();
+	if (kSides.m_bOrtho)
+		kFrom += kAcross;
+	else
+		kDirection += kAcross;
+	kDirection.Unitize();
+	return true;
+}
+
+float CNifView::UnitsByPixel(const NiPoint3& kPoint) const
+{
+	const NiFrustum& kSides = m_spCamera->GetViewFrustum();
+	const float fBy = (kSides.m_fTop - kSides.m_fBottom) / (std::max)(1.0f, m_kArea.w - m_kArea.y);
+	return kSides.m_bOrtho ? fBy : fBy * (std::max)(0.0f, (kPoint - m_spCamera->GetWorldLocation()).Dot(m_spCamera->GetWorldDirection()));
+}
+
 void CNifView::DrawOverlay(ImDrawList* pkList, int iSelected)
 {
 	if (!m_spScene)
@@ -519,7 +547,7 @@ void CNifView::DrawOverlay(ImDrawList* pkList, int iSelected)
 		const NiPoint3& kOrigin = pkObject->GetWorldTranslate();
 		const float fAxis = m_fDistance * 0.12f;
 		const ImU32 auiColors[] = {IM_COL32(240, 80, 80, 255), IM_COL32(100, 220, 100, 255), IM_COL32(90, 140, 255, 255)};
-		for (int iAxis = 0; iAxis < 3; ++iAxis)
+		for (int iAxis = 0; m_bAxes && iAxis < 3; ++iAxis)
 		{
 			NiPoint3 kAxis;
 			pkObject->GetWorldRotate().GetCol(iAxis, kAxis);
