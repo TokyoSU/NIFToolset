@@ -2097,23 +2097,24 @@ void NiKFMTool::HandleDelayedBlendsInChains()
 //--------------------------------------------------------------------------------------------------
 void NiKFMTool::SaveCString(efd::BinaryStream& kFile, const char* pcString)
 {
-    size_t uiLength = (pcString ? strlen(pcString) : 0);
+    // 32 bits as LoadCString reads it, also where size_t has 64.
+    unsigned int uiLength = pcString ? (unsigned int)strlen(pcString) : 0;
     NiStreamSaveBinary(kFile, uiLength);
     if (uiLength > 0)
     {
-        kFile.Write(pcString, (unsigned int)uiLength);
+        kFile.Write(pcString, uiLength);
     }
 }
 
 //--------------------------------------------------------------------------------------------------
 void NiKFMTool::SaveFixedString(efd::BinaryStream& kFile, const NiFixedString& kString)
 {
-    size_t uiLength = kString.GetLength();
+    unsigned int uiLength = (unsigned int)kString.GetLength();
     EE_ASSERT(uiLength < 1024);
     NiStreamSaveBinary(kFile, uiLength);
     if (uiLength > 0)
     {
-        kFile.Write((const char*)kString, (unsigned int)uiLength);
+        kFile.Write((const char*)kString, uiLength);
     }
 }
 
