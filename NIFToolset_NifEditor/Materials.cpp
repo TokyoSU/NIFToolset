@@ -1115,7 +1115,7 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 		ImGui::EndTooltip();
 	}
 	ImGui::SameLine();
-	ImGui::TextDisabled("Clic : modifier.  Tire un point dans le vide ou clic droit : ajouter.  Suppr : retirer.  Molette : zoom.");
+	ImGui::TextDisabled("Clic : modifier.  Tire un point dans le vide ou clic droit : ajouter.  Suppr ou Alt+clic sur un lien : retirer.  Molette : zoom.");
 
 	const SNodeEvents kEvents = m_kGraph.Draw([this](const SNodePoint& kFrom, const SNodePoint& kTo) { return Connect(kFrom, kTo, false); },
 		[&](const SNodeEvents& k) { Popups(k, kChange); });
@@ -1125,8 +1125,10 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 			kError = Connect(kEnds.first, kEnds.second, true);
 			return kError.empty();
 		}};
-	if (!kEvents.m_kRemoved.empty())
-		if (const auto kOutput = m_kOutputs.find(kEvents.m_kRemoved); kOutput != m_kOutputs.end() && kOutput->second.m_pfnRemove)
+	// A node is there for its link: without it, it goes away too.
+	const std::string kRemoved = kEvents.m_kUnlinked ? kEvents.m_kUnlinked->m_kFrom : kEvents.m_kRemoved;
+	if (!kRemoved.empty())
+		if (const auto kOutput = m_kOutputs.find(kRemoved); kOutput != m_kOutputs.end() && kOutput->second.m_pfnRemove)
 		{
 			if (!kOutput->second.m_kKept.empty())
 				Notify(LEVEL_WARNING, kOutput->second.m_kKept);
