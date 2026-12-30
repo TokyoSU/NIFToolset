@@ -41,16 +41,46 @@ namespace
 			AddNodes(pkNode->children.data[ui], kNodes);
 	}
 
-	SModelMaterial ReadMaterial(const ufbx_material& kFrom, const std::string& kPath, std::set<std::string>& kLost)
+	// A layered or shader texture gives the first file it uses.
+	const ufbx_texture* FileOf(const ufbx_texture* pkTexture)
+	{
+		return pkTexture && pkTexture->type != UFBX_TEXTURE_FILE && pkTexture->file_textures.count ? pkTexture->file_textures.data[0] : pkTexture;
+	}
+
+	void ReadImage(const ufbx_texture* pkTexture, const std::string& kPath, SModelImage& kTo)
 	{
 		namespace fs = std::filesystem;
+		if (pkTexture->content.size)
+			kTo.m_kImage.assign((const char*)pkTexture->content.data, (const char*)pkTexture->content.data + pkTexture->content.size);
+		// The path is often the one of another computer: the image may be beside the model.
+		const fs::path kFolder = fs::path(kPath).parent_path();
+		std::error_code kCode;
+		fs::path kName;
+		for (const ufbx_string& k : {pkTexture->filename, pkTexture->relative_filename, pkTexture->absolute_filename})
+		{
+			if (!k.length)
+				continue;
+			const fs::path kFile = fs::path((const char8_t*)k.data);
+			if (kName.empty())
+				kName = kFile;
+			for (const fs::path& kTry : {kFile, kFolder / kFile, kFolder / kFile.filename(), kFolder / "textures" / kFile.filename(), kFolder / "texture" / kFile.filename()})
+				if (kTo.m_kTextureFile.empty() && kTry.is_absolute() && fs::is_regular_file(kTry, kCode))
+					kTo.m_kTextureFile = PathText(kTry);
+		}
+		if (kTo.m_kTextureFile.empty())
+			kTo.m_kTextureFile = PathText(kName);
+		kTo.m_kTexture = kName.empty() ? Text(pkTexture->name) : PathText(kName.filename());
+		if (kTo.m_kTexture.empty())
+			kTo.m_kTexture = "texture";
+	}
+
+	SModelMaterial ReadMaterial(const ufbx_material& kFrom, const std::string& kPath, std::set<std::string>& kLost)
+	{
 		SModelMaterial kMaterial;
 		kMaterial.m_kName = Text(kFrom.name);
 		const ufbx_material_map& kBase = kFrom.pbr.base_color.has_value || kFrom.pbr.base_color.texture ? kFrom.pbr.base_color : kFrom.fbx.diffuse_color;
 		const ufbx_texture* pkTexture = kBase.texture ? kBase.texture : kFrom.fbx.diffuse_color.texture;
-		// A layered or shader texture gives the first file it uses.
-		if (pkTexture && pkTexture->type != UFBX_TEXTURE_FILE && pkTexture->file_textures.count)
-			pkTexture = pkTexture->file_textures.data[0];
+		pkTexture = FileOf(pkTexture);
 		const float fAlpha = kFrom.pbr.opacity.has_value ? std::clamp((float)kFrom.pbr.opacity.value_real, 0.0f, 1.0f) : 1.0f;
 		if (pkTexture)
 			kMaterial.m_kColor = NiColorA(1.0f, 1.0f, 1.0f, fAlpha);	// the texture replaces the color in the FBX programs
@@ -66,8 +96,11 @@ namespace
 			const ufbx_vec3& k = kFrom.pbr.emission_color.value_vec3;
 			kMaterial.m_kEmissive = NiColor((std::min)((float)k.x * f, 1.0f), (std::min)((float)k.y * f, 1.0f), (std::min)((float)k.z * f, 1.0f));
 		}
-		if (kFrom.pbr.normal_map.texture || kFrom.fbx.bump.texture)
-			kLost.insert(Tr("Les textures de normales"));
+		if (const ufbx_texture* pkNormal = FileOf(kFrom.fbx.normal_map.texture ? kFrom.fbx.normal_map.texture : kFrom.pbr.normal_map.texture);
+			pkNormal && pkNormal != FileOf(kFrom.fbx.bump.texture))
+			ReadImage(pkNormal, kPath, kMaterial.m_kNormal);
+		else if (kFrom.fbx.bump.texture)
+			kLost.insert(Tr("Les textures de relief en niveaux de gris"));
 		if (kFrom.pbr.metalness.texture || kFrom.pbr.roughness.texture || kFrom.fbx.specular_color.texture)
 			kLost.insert(Tr("Les textures de reflets"));
 		if (!pkTexture)
@@ -76,28 +109,7 @@ namespace
 		kMaterial.m_bRepeatV = pkTexture->wrap_v == UFBX_WRAP_REPEAT;
 		if (pkTexture->has_uv_transform)
 			kLost.insert(Tr("Les déplacements de textures (à refaire dans la vue matériau)"));
-		if (pkTexture->content.size)
-			kMaterial.m_kImage.assign((const char*)pkTexture->content.data, (const char*)pkTexture->content.data + pkTexture->content.size);
-		// The path is often the one of another computer: the image may be beside the model.
-		const fs::path kFolder = fs::path(kPath).parent_path();
-		std::error_code kCode;
-		fs::path kName;
-		for (const ufbx_string& k : {pkTexture->filename, pkTexture->relative_filename, pkTexture->absolute_filename})
-		{
-			if (!k.length)
-				continue;
-			const fs::path kFile = fs::path((const char8_t*)k.data);
-			if (kName.empty())
-				kName = kFile;
-			for (const fs::path& kTry : {kFile, kFolder / kFile, kFolder / kFile.filename(), kFolder / "textures" / kFile.filename(), kFolder / "texture" / kFile.filename()})
-				if (kMaterial.m_kTextureFile.empty() && kTry.is_absolute() && fs::is_regular_file(kTry, kCode))
-					kMaterial.m_kTextureFile = PathText(kTry);
-		}
-		if (kMaterial.m_kTextureFile.empty())
-			kMaterial.m_kTextureFile = PathText(kName);
-		kMaterial.m_kTexture = kName.empty() ? Text(pkTexture->name) : PathText(kName.filename());
-		if (kMaterial.m_kTexture.empty())
-			kMaterial.m_kTexture = "texture";
+		ReadImage(pkTexture, kPath, kMaterial);
 		return kMaterial;
 	}
 

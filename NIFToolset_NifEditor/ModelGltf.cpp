@@ -174,6 +174,43 @@ namespace
 		}
 	}
 
+	void ReadImage(const cgltf_image& kImage, const cgltf_image* pkImages, const std::string& kPath, SModelImage& kTo)
+	{
+		namespace fs = std::filesystem;
+		const size_t uiImage = (size_t)(&kImage - pkImages);
+		if (kImage.buffer_view)
+		{
+			const uint8_t* puc = cgltf_buffer_view_data(kImage.buffer_view);
+			if (puc)
+				kTo.m_kImage.assign((const char*)puc, (const char*)puc + kImage.buffer_view->size);
+		}
+		else if (kImage.uri && !strncmp(kImage.uri, "data:", 5))
+		{
+			const char* pcData = strchr(kImage.uri, ',');
+			const size_t uiLength = pcData ? strlen(pcData + 1) : 0;
+			size_t uiSize = uiLength / 4 * 3;
+			for (size_t ui = uiLength; ui > 0 && pcData[ui] == '='; --ui)
+				--uiSize;
+			void* pvData = nullptr;
+			const cgltf_options kOptions = {};
+			if (uiSize && cgltf_load_buffer_base64(&kOptions, uiSize, pcData + 1, &pvData) == cgltf_result_success)
+			{
+				kTo.m_kImage.assign((const char*)pvData, (const char*)pvData + uiSize);
+				free(pvData);
+			}
+		}
+		else if (kImage.uri)
+		{
+			std::string kUri = kImage.uri;
+			kUri.resize(cgltf_decode_string(kUri.data()));
+			kUri.resize(cgltf_decode_uri(kUri.data()));
+			kTo.m_kTextureFile = PathText(fs::path(kPath).parent_path() / fs::path((const char8_t*)kUri.c_str()));
+		}
+		std::string kName = kImage.name && *kImage.name ? Named(kImage.name, "", 0) : !kTo.m_kTextureFile.empty() ? fs::path(kTo.m_kTextureFile).filename().string() :
+			fs::path(kPath).stem().string() + "-" + std::to_string(uiImage + 1);
+		kTo.m_kTexture = kName;
+	}
+
 	void ReadMaterial(const cgltf_material& kFrom, size_t uiPlace, const cgltf_image* pkImages, const std::string& kPath, SModel& kModel, std::set<std::string>& kLost)
 	{
 		SModelMaterial kMaterial;
@@ -203,7 +240,9 @@ namespace
 			kMaterial.m_kEmissive = NiColor(0.0f, 0.0f, 0.0f);
 			kLost.insert(Tr("Les textures d'émission"));
 		}
-		if (kFrom.normal_texture.texture)
+		if (kFrom.normal_texture.texture && kFrom.normal_texture.texture->image && !kFrom.normal_texture.texcoord)
+			ReadImage(*kFrom.normal_texture.texture->image, pkImages, kPath, kMaterial.m_kNormal);
+		else if (kFrom.normal_texture.texture)
 			kLost.insert(Tr("Les textures de normales"));
 		if (kFrom.occlusion_texture.texture)
 			kLost.insert(Tr("Les textures d'occlusion"));
@@ -223,39 +262,7 @@ namespace
 				kMaterial.m_bRepeatU = pk->wrap_s != cgltf_wrap_mode_clamp_to_edge;
 				kMaterial.m_bRepeatV = pk->wrap_t != cgltf_wrap_mode_clamp_to_edge;
 			}
-			namespace fs = std::filesystem;
-			const size_t uiImage = (size_t)(&kImage - pkImages);
-			if (kImage.buffer_view)
-			{
-				const uint8_t* puc = cgltf_buffer_view_data(kImage.buffer_view);
-				if (puc)
-					kMaterial.m_kImage.assign((const char*)puc, (const char*)puc + kImage.buffer_view->size);
-			}
-			else if (kImage.uri && !strncmp(kImage.uri, "data:", 5))
-			{
-				const char* pcData = strchr(kImage.uri, ',');
-				const size_t uiLength = pcData ? strlen(pcData + 1) : 0;
-				size_t uiSize = uiLength / 4 * 3;
-				for (size_t ui = uiLength; ui > 0 && pcData[ui] == '='; --ui)
-					--uiSize;
-				void* pvData = nullptr;
-				const cgltf_options kOptions = {};
-				if (uiSize && cgltf_load_buffer_base64(&kOptions, uiSize, pcData + 1, &pvData) == cgltf_result_success)
-				{
-					kMaterial.m_kImage.assign((const char*)pvData, (const char*)pvData + uiSize);
-					free(pvData);
-				}
-			}
-			else if (kImage.uri)
-			{
-				std::string kUri = kImage.uri;
-				kUri.resize(cgltf_decode_string(kUri.data()));
-				kUri.resize(cgltf_decode_uri(kUri.data()));
-				kMaterial.m_kTextureFile = PathText(fs::path(kPath).parent_path() / fs::path((const char8_t*)kUri.c_str()));
-			}
-			std::string kName = kImage.name && *kImage.name ? Named(kImage.name, "", 0) : !kMaterial.m_kTextureFile.empty() ? fs::path(kMaterial.m_kTextureFile).filename().string() :
-				fs::path(kPath).stem().string() + "-" + std::to_string(uiImage + 1);
-			kMaterial.m_kTexture = kName;
+			ReadImage(kImage, pkImages, kPath, kMaterial);
 		}
 		kModel.m_kMaterials.push_back(std::move(kMaterial));
 	}

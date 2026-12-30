@@ -120,11 +120,12 @@ void CNifView::ReadScene(const CNifDocument& kDocument)
 
 	m_spScene = NiNew NiNode;
 	NiAmbientLight* pkAmbient = NiNew NiAmbientLight;
-	pkAmbient->SetAmbientColor(m_bLight ? NiColor(0.35f, 0.35f, 0.35f) : NiColor::WHITE);
+	pkAmbient->SetAmbientColor(m_bLight ? NiColor(0.5f, 0.5f, 0.5f) : NiColor::WHITE);
 	m_spScene->AttachChild(pkAmbient);
 	m_spScene->AttachEffect(pkAmbient);
 	NiDirectionalLight* pkSun = NiNew NiDirectionalLight;
-	pkSun->SetDiffuseColor(m_bLight ? NiColor(0.65f, 0.65f, 0.63f) : NiColor::BLACK);
+	pkSun->SetAmbientColor(NiColor::BLACK);		// white in a new light: there would be no shade
+	pkSun->SetDiffuseColor(m_bLight ? NiColor(0.6f, 0.6f, 0.58f) : NiColor::BLACK);
 	pkSun->SetSpecularColor(m_bLight ? NiColor(0.4f, 0.4f, 0.4f) : NiColor::BLACK);
 	pkSun->SetRotate(NiMatrix3(NiPoint3(-0.45f, -0.55f, -0.70f), NiPoint3(-0.44f, -0.54f, 0.71f), NiPoint3(-0.77f, 0.63f, 0.0f)));
 	m_spScene->AttachChild(pkSun);

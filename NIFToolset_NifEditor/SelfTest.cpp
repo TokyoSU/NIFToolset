@@ -227,7 +227,7 @@ int TestImport(const std::string& kModel, const std::string& kNif, const std::st
 	std::ofstream kOut(kReport);
 	SImportResult kResult;
 	std::string kError;
-	if (!ImportModel(kModel, kNif, SImportOptions(), [](const std::string&, const std::vector<char>&, const std::string&) { return false; }, kResult, kError))
+	if (!ImportModel(kModel, kNif, SImportOptions(), [](const std::string&, const std::vector<char>&, const std::string&, bool) { return false; }, kResult, kError))
 	{
 		kOut << "failed " << kError << std::endl;
 		return 1;

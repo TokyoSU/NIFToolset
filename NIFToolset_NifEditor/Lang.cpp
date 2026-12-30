@@ -577,6 +577,7 @@ namespace
 		{"Demi-longueur", "Half length"},
 		{"Sans forme, ce test ne trouve rien.", "Without a shape, this test finds nothing."},
 		{"Les formes de toutes les collisions", "The shapes of all the collisions"},
+		{"Les textures de relief en niveaux de gris", "The gray bump textures"},
 	};
 }
 

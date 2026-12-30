@@ -23,12 +23,17 @@ struct SAffine
 	SAffine Inverse() const;
 };
 
-struct SModelMaterial
+struct SModelImage
 {
-	std::string m_kName;
 	std::string m_kTexture;			// the name of the image, without its folder
 	std::string m_kTextureFile;		// where it is
 	std::vector<char> m_kImage;		// or its bytes, when it is inside the file
+};
+
+struct SModelMaterial : SModelImage
+{
+	std::string m_kName;
+	SModelImage m_kNormal;		// the texture of its normals, with green to the top of the image
 	NiColorA m_kColor = NiColorA(1.0f, 1.0f, 1.0f, 1.0f);
 	NiColor m_kEmissive = NiColor(0.0f, 0.0f, 0.0f);
 	bool m_bBlend = false;
@@ -46,6 +51,7 @@ struct SModelMesh
 	int m_iMaterial = -1;
 	std::vector<NiPoint3> m_kPlaces;
 	std::vector<NiPoint3> m_kNormals;
+	bool m_bTangents = false;				// for a texture of normals
 	std::vector<NiColorA> m_kColors;
 	std::vector<std::vector<NiPoint2>> m_kUvs;			// by set
 	std::vector<unsigned int> m_kTriangles;
@@ -101,8 +107,9 @@ struct SImportResult
 	std::vector<std::string> m_kLost;
 };
 
-// Writes a texture file as a .dds with its mipmaps, from another file or from its bytes.
-using CToDds = std::function<bool(const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo)>;
+// Writes a texture file as a .dds with its mipmaps, from another file or from its bytes. bNormals: without loss, for a texture
+// of normals.
+using CToDds = std::function<bool(const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo, bool bNormals)>;
 
 // Writes the .nif, its textures as .dds, and its animations as a .kf with its .kfm. In a folder named "model" the others go
 // to the folders "texture" and "animation" beside it, as in the game; otherwise all go together. The .nif, the .kf and the

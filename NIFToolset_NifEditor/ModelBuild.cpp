@@ -312,6 +312,49 @@ namespace
 				std::swap(kMesh.m_kTriangles[ui + 1], kMesh.m_kTriangles[ui + 2]);
 	}
 
+	// The directions of the first texture on the surface. The binormal goes to the top of the image, as green in a texture of
+	// normals, while V goes down.
+	void MakeTangents(const SModelMesh& kMesh, std::vector<NiPoint3>& kTangents, std::vector<NiPoint3>& kBinormals)
+	{
+		const std::vector<NiPoint2>& kUvs = kMesh.m_kUvs[0];
+		kTangents.assign(kMesh.m_kPlaces.size(), NiPoint3(0.0f, 0.0f, 0.0f));
+		kBinormals = kTangents;
+		for (size_t ui = 0; ui + 2 < kMesh.m_kTriangles.size(); ui += 3)
+		{
+			const unsigned int* pui = &kMesh.m_kTriangles[ui];
+			const NiPoint3 k1 = kMesh.m_kPlaces[pui[1]] - kMesh.m_kPlaces[pui[0]], k2 = kMesh.m_kPlaces[pui[2]] - kMesh.m_kPlaces[pui[0]];
+			const float u1 = kUvs[pui[1]].x - kUvs[pui[0]].x, v1 = kUvs[pui[1]].y - kUvs[pui[0]].y;
+			const float u2 = kUvs[pui[2]].x - kUvs[pui[0]].x, v2 = kUvs[pui[2]].y - kUvs[pui[0]].y;
+			const float fArea = u1 * v2 - u2 * v1;
+			if (std::fabs(fArea) < 1.0e-12f)
+				continue;
+			// By the size of the triangle, not by the one of its part of the image.
+			const float fSide = fArea > 0.0f ? 1.0f : -1.0f;
+			NiPoint3 kU = (k1 * v2 - k2 * v1) * fSide, kV = (k1 * u2 - k2 * u1) * fSide;
+			const float fSize = k1.Cross(k2).Length();
+			kU.Unitize();
+			kV.Unitize();
+			for (int i = 0; i < 3; ++i)
+			{
+				kTangents[pui[i]] += kU * fSize;
+				kBinormals[pui[i]] += kV * fSize;
+			}
+		}
+		for (size_t ui = 0; ui < kTangents.size(); ++ui)
+		{
+			const NiPoint3& n = kMesh.m_kNormals[ui];
+			NiPoint3 &t = kTangents[ui], &b = kBinormals[ui];
+			t -= n * n.Dot(t);
+			if (t.Unitize() < 1.0e-6f)
+			{
+				t = n.UnitCross(std::fabs(n.z) < 0.9f ? NiPoint3::UNIT_Z : NiPoint3::UNIT_X);
+				t.Unitize();
+			}
+			const NiPoint3 kAcross = n.Cross(t);
+			b = kAcross.Dot(b) < 0.0f ? NiPoint3(-kAcross) : kAcross;
+		}
+	}
+
 	// All that a mesh has of its own: its triangles and its vertices.
 	void FillMesh(NiMesh* pkMesh, SModelMesh& kMesh)
 	{
@@ -352,6 +395,13 @@ namespace
 		}
 		AddStream(pkMesh, bSkin ? S::POSITION_BP() : S::POSITION(), 0, E::F_FLOAT32_3, NiDataStream::USAGE_VERTEX, Values(kMesh.m_kPlaces), 1);
 		AddStream(pkMesh, bSkin ? S::NORMAL_BP() : S::NORMAL(), 0, E::F_FLOAT32_3, NiDataStream::USAGE_VERTEX, Values(kMesh.m_kNormals), 1);
+		if (kMesh.m_bTangents && !kMesh.m_kUvs.empty())
+		{
+			std::vector<NiPoint3> kTangents, kBinormals;
+			MakeTangents(kMesh, kTangents, kBinormals);
+			AddStream(pkMesh, bSkin ? S::BINORMAL_BP() : S::BINORMAL(), 0, E::F_FLOAT32_3, NiDataStream::USAGE_VERTEX, Values(kBinormals), 1);
+			AddStream(pkMesh, bSkin ? S::TANGENT_BP() : S::TANGENT(), 0, E::F_FLOAT32_3, NiDataStream::USAGE_VERTEX, Values(kTangents), 1);
+		}
 		if (!kMesh.m_kColors.empty())
 		{
 			std::vector<std::array<NiUInt8, 4>> kColors;
@@ -368,6 +418,8 @@ namespace
 	NiMesh* BuildMesh(SBuild& kBuild, SModelMesh& kMesh)
 	{
 		NiMesh* pkMesh = NiNew NiMesh;
+		const std::vector<SModelMaterial>& kMaterials = kBuild.m_kModel.m_kMaterials;
+		kMesh.m_bTangents = kMesh.m_iMaterial >= 0 && kMesh.m_iMaterial < (int)kMaterials.size() && !kMaterials[kMesh.m_iMaterial].m_kNormal.m_kTexture.empty();
 		FillMesh(pkMesh, kMesh);
 		if (!kMesh.m_kColors.empty())
 			pkMesh->AttachProperty(kBuild.m_spVertexColors);
@@ -443,12 +495,13 @@ namespace
 		for (const SModelMaterial& k : kBuild.m_kModel.m_kMaterials)
 		{
 			NiTexturingProperty* pkTextures = nullptr;
-			if (!k.m_kTexture.empty())
-			{
+			const M::ClampMode eEdges = k.m_bRepeatU ? k.m_bRepeatV ? M::WRAP_S_WRAP_T : M::WRAP_S_CLAMP_T : k.m_bRepeatV ? M::CLAMP_S_WRAP_T : M::CLAMP_S_CLAMP_T;
+			if (!k.m_kTexture.empty() || !k.m_kNormal.m_kTexture.empty())
 				pkTextures = NiNew NiTexturingProperty;
-				pkTextures->SetBaseMap(NiNew M::Map(NiSourceTexture::Create(k.m_kTexture.c_str()), 0,
-					k.m_bRepeatU ? k.m_bRepeatV ? M::WRAP_S_WRAP_T : M::WRAP_S_CLAMP_T : k.m_bRepeatV ? M::CLAMP_S_WRAP_T : M::CLAMP_S_CLAMP_T, M::FILTER_TRILERP));
-			}
+			if (!k.m_kTexture.empty())
+				pkTextures->SetBaseMap(NiNew M::Map(NiSourceTexture::Create(k.m_kTexture.c_str()), 0, eEdges, M::FILTER_TRILERP));
+			if (!k.m_kNormal.m_kTexture.empty())
+				pkTextures->SetNormalMap(NiNew M::Map(NiSourceTexture::Create(k.m_kNormal.m_kTexture.c_str()), 0, eEdges, M::FILTER_TRILERP));
 			kBuild.m_kTextures.push_back(pkTextures);
 			NiMaterialProperty* pkMaterial = NiNew NiMaterialProperty;
 			const NiColor kColor(k.m_kColor.r, k.m_kColor.g, k.m_kColor.b);
@@ -749,47 +802,49 @@ namespace
 		std::map<std::string, std::string> kDone;		// an image is often in several materials
 		std::set<std::string> kUsed;
 		for (SModelMaterial& kMaterial : kModel.m_kMaterials)
-		{
-			if (kMaterial.m_kTexture.empty())
-				continue;
-			const std::string kSource = kMaterial.m_kTextureFile + "|" + kMaterial.m_kTexture + "|" + std::to_string(kMaterial.m_kImage.size());
-			if (const auto kFound = kDone.find(kSource); kFound != kDone.end())
+			for (SModelImage* pkImage : {(SModelImage*)&kMaterial, &kMaterial.m_kNormal})
 			{
-				kMaterial.m_kTexture = kFound->second;
-				continue;
+				SModelImage& kImage = *pkImage;
+				if (kImage.m_kTexture.empty())
+					continue;
+				const std::string kSource = kImage.m_kTextureFile + "|" + kImage.m_kTexture + "|" + std::to_string(kImage.m_kImage.size());
+				if (const auto kFound = kDone.find(kSource); kFound != kDone.end())
+				{
+					kImage.m_kTexture = kFound->second;
+					continue;
+				}
+				std::string kStem = fs::path(kImage.m_kTexture).stem().string();
+				for (char& c : kStem)
+					if (strchr("<>:\"/\\|?*", c) || (unsigned char)c < 32 || (unsigned char)c > 126)		// a name any computer can read
+						c = '_';
+				const std::string kBase = kStem.empty() ? "texture" : kStem;
+				kStem = kBase;
+				for (int i = 2; !kUsed.insert(kStem).second; ++i)
+					kStem = kBase + "-" + std::to_string(i);
+				const fs::path kTo = kFolder / (kStem + ".dds");
+				kImage.m_kTexture = kStem + ".dds";
+				kDone[kSource] = kImage.m_kTexture;
+				if (fs::exists(kTo, kCode))
+				{
+					kResult.m_kKept.push_back(kTo.string());
+					continue;
+				}
+				if (kImage.m_kImage.empty() && !fs::is_regular_file(kImage.m_kTextureFile, kCode))
+				{
+					kResult.m_kLost.push_back(Tr("Texture introuvable : ") + kImage.m_kTextureFile);
+					continue;
+				}
+				fs::create_directories(kFolder, kCode);
+				const std::string kTemporary = kTo.string() + ".tmp";
+				std::string kError, kBackup;
+				if (pfnToDds(kImage.m_kTextureFile, kImage.m_kImage, kTemporary, &kImage != &kMaterial) && PutInPlace(kTemporary, kTo.string(), kError, kBackup))
+					kResult.m_kWritten.push_back(kTo.string());
+				else
+				{
+					fs::remove(kTemporary, kCode);
+					kResult.m_kLost.push_back(Tr("Texture illisible : ") + kImage.m_kTexture);
+				}
 			}
-			std::string kStem = fs::path(kMaterial.m_kTexture).stem().string();
-			for (char& c : kStem)
-				if (strchr("<>:\"/\\|?*", c) || (unsigned char)c < 32 || (unsigned char)c > 126)		// a name any computer can read
-					c = '_';
-			const std::string kBase = kStem.empty() ? "texture" : kStem;
-			kStem = kBase;
-			for (int i = 2; !kUsed.insert(kStem).second; ++i)
-				kStem = kBase + "-" + std::to_string(i);
-			const fs::path kTo = kFolder / (kStem + ".dds");
-			kMaterial.m_kTexture = kStem + ".dds";
-			kDone[kSource] = kMaterial.m_kTexture;
-			if (fs::exists(kTo, kCode))
-			{
-				kResult.m_kKept.push_back(kTo.string());
-				continue;
-			}
-			if (kMaterial.m_kImage.empty() && !fs::is_regular_file(kMaterial.m_kTextureFile, kCode))
-			{
-				kResult.m_kLost.push_back(Tr("Texture introuvable : ") + kMaterial.m_kTextureFile);
-				continue;
-			}
-			fs::create_directories(kFolder, kCode);
-			const std::string kTemporary = kTo.string() + ".tmp";
-			std::string kError, kBackup;
-			if (pfnToDds(kMaterial.m_kTextureFile, kMaterial.m_kImage, kTemporary) && PutInPlace(kTemporary, kTo.string(), kError, kBackup))
-				kResult.m_kWritten.push_back(kTo.string());
-			else
-			{
-				fs::remove(kTemporary, kCode);
-				kResult.m_kLost.push_back(Tr("Texture illisible : ") + kMaterial.m_kTexture);
-			}
-		}
 	}
 
 	bool Prepare(const std::string& kPath, const SImportOptions& kOptions, SBuild& kBuild, std::string& kError)
@@ -1136,6 +1191,7 @@ bool ReplaceMesh(NiMesh* pkMesh, const std::string& kPath, const SReplaceOptions
 			return false;
 		}
 	}
+	const bool bTangents = pkMesh->FindStreamRef(pkSkin ? NiCommonSemantics::TANGENT_BP() : NiCommonSemantics::TANGENT(), 0) != nullptr;
 	const bool bColors = pkMesh->FindStreamRef(NiCommonSemantics::COLOR(), 0) != nullptr;
 	SModelMesh kNew;
 	std::map<NiAVObject*, int> kPlaces;		// in the new list of bones
@@ -1263,6 +1319,7 @@ bool ReplaceMesh(NiMesh* pkMesh, const std::string& kPath, const SReplaceOptions
 			break;
 	}
 	pkMesh->RemoveAllStreamRefs();
+	kNew.m_bTangents = bTangents;
 	FillMesh(pkMesh, kNew);
 	if (pkSkin)
 		SetSkin(pkMesh, kNew, kBones, kToBone, kOld.m_pkRootParent, kOld.m_kRootToSkin);

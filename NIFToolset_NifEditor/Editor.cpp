@@ -103,7 +103,7 @@ namespace
 	const char* const MODEL_TYPES = "Modèles 3D|*.gltf;*.glb;*.fbx|Tous les fichiers|*.*";
 
 	// With all its mipmaps, and with an alpha only when the image uses one.
-	bool ToDds(IDirect3DDevice9* pkDevice, const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo)
+	bool ToDds(IDirect3DDevice9* pkDevice, const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo, bool bNormals)
 	{
 		const auto Load = [&](D3DFORMAT eFormat, UINT uiLevels, IDirect3DTexture9** ppkTexture)
 		{
@@ -129,7 +129,7 @@ namespace
 		}
 		pkTexture->Release();
 		pkTexture = nullptr;
-		if (!Load(bAlpha ? D3DFMT_DXT5 : D3DFMT_DXT1, D3DX_DEFAULT, &pkTexture))
+		if (!Load(bNormals ? D3DFMT_X8R8G8B8 : bAlpha ? D3DFMT_DXT5 : D3DFMT_DXT1, D3DX_DEFAULT, &pkTexture))
 			return false;
 		const bool bSaved = SUCCEEDED(D3DXSaveTextureToFileA(kTo.c_str(), D3DXIFF_DDS, pkTexture, nullptr));
 		pkTexture->Release();
@@ -192,8 +192,8 @@ bool CEditor::ImportReplace()
 
 void CEditor::Import()
 {
-	const CToDds pfnToDds = [this](const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo)
-		{ return ToDds(m_kView.GetRenderer()->GetD3DDevice(), kFrom, kBytes, kTo); };
+	const CToDds pfnToDds = [this](const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo, bool bNormals)
+		{ return ToDds(m_kView.GetRenderer()->GetD3DDevice(), kFrom, kBytes, kTo, bNormals); };
 	SImportResult kResult;
 	std::string kError;
 	if (m_eImport == IMPORT_REPLACE)
