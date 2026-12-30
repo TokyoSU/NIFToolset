@@ -49,6 +49,13 @@ private:
 };
 
 bool ReadBytes(const std::string& kPath, std::vector<char>& kData);
+// Nothing is left of the file when it fails.
+bool WriteBytes(const std::string& kPath, const std::vector<char>& kData);
+// Puts a file just written in the place of another, which is kept beside with the date in its name. When it fails the old
+// file has not moved and the new one is deleted.
+bool PutInPlace(const std::string& kNew, const std::string& kPath, std::string& kError, std::string& kBackup);
+// The names of the sequences of a .kf, in their order; none when it cannot be read.
+std::vector<std::string> ReadSequenceNames(const std::string& kPath);
 // Reads every .nif and .kf under a folder, writes it, reads that and writes it again; the report lists what differs.
 // Several processes can share the work: this one takes the files of its part.
 int CheckFolder(const std::string& kFolder, const std::string& kReport, int iPart = 0, int iParts = 1);

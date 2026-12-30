@@ -1,7 +1,9 @@
 #include "NifFile.h"
 #include "Guard.h"
+#include "KfmFile.h"
 #include <NiKFMTool.h>
 #include <NiMemStream.h>
+#include <NiSequenceData.h>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -204,6 +206,63 @@ bool ReadBytes(const std::string& kPath, std::vector<char>& kData)
 	return (bool)kFile.read(kData.data(), kData.size());
 }
 
+bool WriteBytes(const std::string& kPath, const std::vector<char>& kData)
+{
+	std::ofstream kFile(kPath, std::ios::binary);
+	if (kFile.write(kData.data(), kData.size()) && kFile.flush())
+		return true;
+	kFile.close();
+	DeleteFileA(kPath.c_str());
+	return false;
+}
+
+bool PutInPlace(const std::string& kNew, const std::string& kPath, std::string& kError, std::string& kBackup)
+{
+	kBackup.clear();
+	if (std::filesystem::exists(kPath))
+	{
+		SYSTEMTIME kTime;
+		GetLocalTime(&kTime);
+		char acDate[64];
+		sprintf_s(acDate, ".%04u%02u%02u-%02u%02u%02u", kTime.wYear, kTime.wMonth, kTime.wDay, kTime.wHour, kTime.wMinute, kTime.wSecond);
+		std::string kCopy = kPath + acDate + ".bak";
+		for (int i = 2; std::filesystem::exists(kCopy); ++i)
+			kCopy = kPath + acDate + "-" + std::to_string(i) + ".bak";
+		if (!CopyFileA(kPath.c_str(), kCopy.c_str(), TRUE))
+		{
+			kError = "La copie de sauvegarde n'a pas pu être faite : le fichier n'a pas été touché.";
+			DeleteFileA(kNew.c_str());
+			return false;
+		}
+		kBackup = kCopy;
+	}
+	if (MoveFileExA(kNew.c_str(), kPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		return true;
+	kError = "Le fichier n'a pas pu être remplacé (dossier protégé ou fichier utilisé).";
+	DeleteFileA(kNew.c_str());
+	return false;
+}
+
+std::vector<std::string> ReadSequenceNames(const std::string& kPath)
+{
+	std::vector<std::string> kNames;
+	std::vector<char> kData;
+	std::string kError;
+	unsigned int uiRead = 0;
+	if (!ReadBytes(kPath, kData))
+		return kNames;
+	Guard([&]
+	{
+		CNifStream kStream;
+		if (!kStream.LoadBytes(kData, uiRead))
+			return;
+		for (unsigned int ui = 0; ui < kStream.GetObjectCount(); ++ui)
+			if (NiSequenceData* pkSequence = NiDynamicCast(NiSequenceData, kStream.GetObjectAt(ui)))
+				kNames.push_back(pkSequence->GetName().Exists() ? (const char*)pkSequence->GetName() : "");
+	}, kError);
+	return kNames;
+}
+
 namespace
 {
 	std::string CheckBytes(const std::vector<char>& kFirst, SNifHeader& kHeader)
@@ -258,23 +317,21 @@ namespace
 		return kResult;
 	}
 
-	// NiKFMTool only writes files: two of them beside the report.
+	// Through the plain data of the editor, to a file beside the report.
 	std::string CheckKfm(const std::string& kPath, const std::string& kTemporary)
 	{
-		const std::string akPaths[] = {kPath, kTemporary + "1.kfm", kTemporary + "2.kfm"};
-		std::vector<char> akData[3];
-		for (int i = 0; i < 3; ++i)
-		{
-			NiKFMToolPtr spTool = NiNew NiKFMTool;
-			if (spTool->LoadFile(akPaths[i].c_str()) != NiKFMTool::KFM_SUCCESS)
-				return "LOAD " + std::to_string(i);
-			if (i < 2 && spTool->SaveFile(akPaths[i + 1].c_str()) != NiKFMTool::KFM_SUCCESS)
-				return "SAVE " + std::to_string(i);
-			ReadBytes(akPaths[i], akData[i]);
-		}
-		if (akData[1] != akData[2])
-			return "DIFFERS";
-		return akData[0] == akData[1] ? "TYPES same as the original" : "TYPES";
+		SKfm kFirst, kSecond;
+		std::vector<std::string> kMissing, kNone;
+		std::string kError, kBackup;
+		if (!LoadKfm(kPath, kFirst, kMissing, kError))
+			return "LOAD " + kError;
+		const std::string kCopy = kTemporary + ".kfm";
+		DeleteFileA(kCopy.c_str());
+		if (!kMissing.empty())
+			return "MISSING " + std::to_string(kMissing.size()) + " of " + std::to_string(kFirst.m_kSequences.size()) + " " + kMissing[0];
+		if (!SaveKfm(kCopy, kFirst, kError, kBackup))
+			return "SAVE " + kError;
+		return LoadKfm(kCopy, kSecond, kNone, kError) && kFirst == kSecond ? "TYPES" : "DIFFERS";
 	}
 
 	void CheckInto(const std::string* pkPath, const std::string* pkReport, const std::vector<char>* pkData, SNifHeader* pkHeader,

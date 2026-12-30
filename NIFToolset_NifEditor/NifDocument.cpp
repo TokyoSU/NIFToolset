@@ -29,36 +29,6 @@ namespace
 		}
 	};
 
-	bool WriteFile(const std::string& kPath, const char* pcData, size_t uiSize)
-	{
-		const std::string kTemporary = kPath + ".tmp";
-		{
-			std::ofstream kFile(kTemporary, std::ios::binary);
-			if (!kFile.write(pcData, uiSize) || !kFile.flush())
-			{
-				kFile.close();
-				DeleteFileA(kTemporary.c_str());
-				return false;
-			}
-		}
-		if (MoveFileExA(kTemporary.c_str(), kPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-			return true;
-		DeleteFileA(kTemporary.c_str());
-		return false;
-	}
-
-	std::string BackupName(const std::string& kPath)
-	{
-		SYSTEMTIME kTime;
-		GetLocalTime(&kTime);
-		char acDate[64];
-		sprintf_s(acDate, ".%04u%02u%02u-%02u%02u%02u", kTime.wYear, kTime.wMonth, kTime.wDay, kTime.wHour, kTime.wMinute, kTime.wSecond);
-		std::string kBackup = kPath + acDate + ".bak";
-		for (int i = 2; std::filesystem::exists(kBackup); ++i)
-			kBackup = kPath + acDate + "-" + std::to_string(i) + ".bak";
-		return kBackup;
-	}
-
 	constexpr size_t MAX_STEPS = 100;
 	constexpr size_t MAX_STEP_BYTES = 512u << 20;
 }
@@ -215,22 +185,15 @@ bool CNifDocument::Save(const std::string& kPath, std::string& kError, std::stri
 	const bool bUnchanged = !IsDirty() && !m_kOriginal.empty();
 	if (bUnchanged && bSamePath)
 		return true;
-	if (std::filesystem::exists(kPath))
-	{
-		const std::string kCopy = BackupName(kPath);
-		if (!CopyFileA(kPath.c_str(), kCopy.c_str(), TRUE))
-		{
-			kError = "La copie de sauvegarde n'a pas pu être faite : le fichier n'a pas été touché.";
-			return false;
-		}
-		kBackup = kCopy;
-	}
 	const std::vector<char> kData = bUnchanged ? m_kOriginal : *m_kBytes;
-	if (!WriteFile(kPath, kData.data(), kData.size()))
+	const std::string kTemporary = kPath + ".tmp";
+	if (!WriteBytes(kTemporary, kData))
 	{
 		kError = "Le fichier n'a pas pu être écrit (dossier protégé, disque plein ou fichier utilisé).";
 		return false;
 	}
+	if (!PutInPlace(kTemporary, kPath, kError, kBackup))
+		return false;
 	std::vector<char> kBack;
 	if (!ReadBytes(kPath, kBack) || kBack != kData)
 	{
