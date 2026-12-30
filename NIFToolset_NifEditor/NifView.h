@@ -69,6 +69,7 @@ public:
 	bool m_bWireframe = false;
 	bool m_bGrid = true;
 	bool m_bBones = false;
+	bool m_bCollisions = false;
 	bool m_bAxes = true;				// of the chosen object
 	bool m_bHidden = false;				// draws the hidden objects too
 	float m_fTime = 0.0f;

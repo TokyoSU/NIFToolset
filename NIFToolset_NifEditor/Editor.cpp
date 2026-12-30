@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include "Lang.h"
+#include "Collisions.h"
 #include "Dialogs.h"
 #include "KfmFile.h"
 #include "Messages.h"
@@ -1071,6 +1072,7 @@ void CEditor::DrawToolbar()
 		Space();
 		Toggle(Tr("Grille"), "\uE809", m_kView.m_bGrid, Tr("La grille au sol"));
 		Toggle("Nodes", "\uF003", m_kView.m_bBones, Tr("Les nodes et les os, en traits"));
+		Toggle("Collisions", "\uEA18", m_kView.m_bCollisions, Tr("Les formes de toutes les collisions"));
 		bool bAgain = Toggle(Tr("Fil de fer"), "\uE80A", m_kView.m_bWireframe, Tr("Les triangles"));
 		bAgain |= Toggle(Tr("Cachés"), "\uED1A", m_kView.m_bHidden, Tr("Dessine aussi les objets cachés"));
 		bAgain |= Toggle(Tr("Lumière"), "\uE706", m_kView.m_bLight, Tr("La lumière de l'éditeur ; sans elle, les couleurs telles quelles"));
@@ -1197,6 +1199,7 @@ void CEditor::DrawGizmo()
 	NiAVObject* pkView = pkObject && !bSkin && m_kView.IsOf(m_kDocument) ? NiDynamicCast(NiAVObject, m_kView.GetObject(m_iSelected)) : nullptr;
 	m_kView.m_bAxes = !pkView || m_kGizmo.m_eMode == CGizmo::GIZMO_NONE;
 	m_kView.DrawOverlay(ImGui::GetBackgroundDrawList(), m_iSelected);
+	DrawCollisionLines(ImGui::GetBackgroundDrawList(), m_kDocument, m_kView, m_kView.m_bCollisions, m_iSelected);
 	const std::optional<SGizmoChange> kChange = m_kGizmo.Draw(ImGui::GetBackgroundDrawList(), m_kView, pkView);
 	if (!kChange)
 		return;

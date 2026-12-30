@@ -1,4 +1,5 @@
 #include "NifProperties.h"
+#include "Collisions.h"
 #include "Particles.h"
 #include "Preview.h"
 #include "Lang.h"
@@ -7,6 +8,7 @@
 #include <NiAmbientLight.h>
 #include <NiBillboardNode.h>
 #include <NiBooleanExtraData.h>
+#include <NiCollisionData.h>
 #include <NiColorExtraData.h>
 #include <NiDitherProperty.h>
 #include <NiFloatExtraData.h>
@@ -386,6 +388,8 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 	if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 		DrawController(kFields, pkController);
 	DrawParticles(kFields, pkObject);
+	if (NiCollisionData* pkCollision = NiDynamicCast(NiCollisionData, pkObject))
+		DrawCollision(kFields, pkCollision);
 	if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject))
 	{
 		kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
