@@ -1,5 +1,6 @@
 #pragma once
 #include "Animations.h"
+#include "Materials.h"
 #include "NifDocument.h"
 #include "NifProperties.h"
 #include "NifRules.h"
@@ -27,6 +28,7 @@ public:
 	// The next frame goes to a .png file too.
 	void Capture(const std::string& kPath) { m_kCapture = kPath; }
 	void ShowAdd(ESlot eSlot);
+	void ShowFront(const char* pcWindow) { m_pcFront = pcWindow; m_iFramesToFront = 3; }
 
 private:
 	void DrawMenu();
@@ -54,6 +56,7 @@ private:
 	CNifDocument m_kDocument;
 	CNifView m_kView;
 	CAnimations m_kAnimations;
+	CMaterials m_kMaterials;
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
@@ -61,7 +64,8 @@ private:
 	std::string m_kCapture;
 	bool m_bQuit = false;
 	bool m_bNewLayout = false;
-	int m_iFramesToAnimations = 0;		// before its window comes in front
+	int m_iFramesToFront = 0;			// before this window comes in front
+	const char* m_pcFront = "Matériau";
 
 	bool m_bShowAdd = false;
 	ESlot m_eAddSlot = SLOT_PROPERTY;

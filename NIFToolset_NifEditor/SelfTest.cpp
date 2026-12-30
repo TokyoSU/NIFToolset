@@ -78,7 +78,10 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 		pfnFail("backup " + kError);
 	std::filesystem::remove(kBackup, kCode);
 	std::filesystem::remove(kCopy, kCode);
-	kOut << kPath << "\tdone: " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
+	int iMaterial = 0;
+	if (kDocument.Open(kPath, kError))
+		iMaterial = CMaterials().Test(kDocument, pfnFail);
+	kOut << kPath << "\tdone: " << iMaterial << " in materials, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
 	return iFailed;
 }
 

@@ -49,7 +49,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		return false;
 	char acExe[MAX_PATH] = {};
 	GetModuleFileNameA(nullptr, acExe, MAX_PATH);
-	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-3.ini").string();
+	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-6.ini").string();
 	m_bNewLayout = !std::filesystem::exists(kLayout);
 	if (!NiImGui::Create(m_kView.GetRenderer(), hWnd, kLayout))
 	{
@@ -61,6 +61,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 
 void CEditor::Shutdown()
 {
+	m_kMaterials.Shutdown();
 	NiImGui::Shutdown(m_kView.GetRenderer());
 	m_kView.Shutdown();
 	m_kDocument = CNifDocument();
@@ -106,15 +107,16 @@ bool CEditor::Open(const std::string& kPath)
 		else if (!OpenFile(kModel))
 			return false;
 		m_kAnimations = std::move(kAnimations);
-		m_iFramesToAnimations = 3;
+		ShowFront("Animations");
 		return true;
 	}
 	if (!OpenFile(kPath))
 		return false;
 	m_kAnimations.Reset();
+	ShowFront("Matériau");
 	if (kExtension == ".kf")
 	{
-		m_iFramesToAnimations = 3;
+		ShowFront("Animations");
 		for (const fs::path& kTry : {kFolder / (kStem + ".nif"), kFolder.parent_path() / "model" / (kStem + ".nif"), kFolder.parent_path() / (kStem + ".nif")})
 			if (fs::is_regular_file(kTry) && m_kView.SetModel(kTry.string()))
 				break;
@@ -640,7 +642,7 @@ void CEditor::HandleKeys()
 		Undo(true);
 	else if (bCtrl && ImGui::IsKeyPressed(ImGuiKey_Z))
 		Undo(false);
-	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !m_kAnimations.IsFocused())
+	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !m_kAnimations.IsFocused() && !m_kMaterials.IsFocused())
 		RemoveSelected();
 	else if (!bCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
 		m_kView.Focus(m_iSelected);
@@ -669,13 +671,14 @@ void CEditor::Frame(float fSeconds)
 		ImGuiID uiCenter = uiDock;
 		const ImGuiID uiLeft = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Left, 0.24f, nullptr, &uiCenter);
 		const ImGuiID uiRight = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Right, 0.34f, nullptr, &uiCenter);
-		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.32f, nullptr, &uiCenter);
+		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.40f, nullptr, &uiCenter);
 		ImGui::DockBuilderDockWindow("Blocs", uiLeft);
 		ImGui::DockBuilderDockWindow("Propriétés", uiRight);
+		ImGui::DockBuilderDockWindow("Matériau", uiDown);
 		ImGui::DockBuilderDockWindow("Animations", uiDown);
 		ImGui::DockBuilderDockWindow("Vue", uiDown);
 		ImGui::DockBuilderFinish(uiDock);
-		m_iFramesToAnimations = 3;
+		m_iFramesToFront = 3;
 	}
 	ImVec4 kArea(0, 0, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
 	if (const ImGuiDockNode* pkCenter = ImGui::DockBuilderGetCentralNode(uiDock))
@@ -686,10 +689,16 @@ void CEditor::Frame(float fSeconds)
 	DrawTree();
 	DrawPanel();
 	m_kAnimations.Draw(m_hWnd, m_kDocument, m_kView);
+	int iSelected = m_iSelected;
+	const std::optional<SMaterialChange> kMaterial = m_kMaterials.Draw(m_kDocument, iSelected);
+	if (iSelected != m_iSelected)
+		Select(iSelected);
+	if (kMaterial)
+		Change(kMaterial->m_kLabel, [&](std::string& kError) { return kMaterial->m_pfnApply(m_kDocument, kError); }, kMaterial->m_kMerge);
 	DrawViewOptions();
 	DrawAdd();
-	if (m_iFramesToAnimations > 0 && --m_iFramesToAnimations == 0)
-		ImGui::SetWindowFocus("Animations");
+	if (m_iFramesToFront > 0 && --m_iFramesToFront == 0)
+		ImGui::SetWindowFocus(m_pcFront);
 	HandleView(kArea);
 	HandleKeys();
 	NiImGui::EndFrame();
