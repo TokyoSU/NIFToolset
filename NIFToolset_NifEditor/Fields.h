@@ -49,16 +49,17 @@ public:
 		const bool bEdited = ImGui::Checkbox(pcLabel, &bValue);
 		Done(bEdited, pcLabel, bValue, pfnSet);
 	}
+	// Without limits, AlwaysClamp would hold the value where it is.
 	template <class SETTER>
 	void Float(const char* pcLabel, float fValue, SETTER pfnSet, float fSpeed = 0.01f, float fMin = 0.0f, float fMax = 0.0f)
 	{
-		const bool bEdited = ImGui::DragFloat(pcLabel, &fValue, fSpeed, fMin, fMax, "%.4f", ImGuiSliderFlags_AlwaysClamp);
+		const bool bEdited = ImGui::DragFloat(pcLabel, &fValue, fSpeed, fMin, fMax, "%.4f", fMin < fMax ? ImGuiSliderFlags_AlwaysClamp : 0);
 		Done(bEdited, pcLabel, fValue, pfnSet);
 	}
 	template <class SETTER>
 	void Int(const char* pcLabel, int iValue, SETTER pfnSet, int iMin = 0, int iMax = 0)
 	{
-		const bool bEdited = ImGui::DragInt(pcLabel, &iValue, 0.2f, iMin, iMax, "%d", ImGuiSliderFlags_AlwaysClamp);
+		const bool bEdited = ImGui::DragInt(pcLabel, &iValue, 0.2f, iMin, iMax, "%d", iMin < iMax ? ImGuiSliderFlags_AlwaysClamp : 0);
 		Done(bEdited, pcLabel, iValue, pfnSet);
 	}
 	template <class SETTER>

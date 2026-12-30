@@ -1,4 +1,5 @@
 #include "NifProperties.h"
+#include "Particles.h"
 #include "Preview.h"
 #include "Lang.h"
 #include "Fields.h"
@@ -13,9 +14,11 @@
 #include <NiFogProperty.h>
 #include <NiIntegerExtraData.h>
 #include <NiIntegersExtraData.h>
+#include <NiInterpController.h>
 #include <NiMaterialProperty.h>
 #include <NiMesh.h>
 #include <NiNode.h>
+#include <NiPSEmitParticlesCtlr.h>
 #include <NiPointLight.h>
 #include <NiShadeProperty.h>
 #include <NiSequenceData.h>
@@ -321,6 +324,9 @@ namespace
 		kFields.Float(Tr("Décalage (s)"), pkObject->GetPhase(), [=](float f) { pkObject->SetPhase(f); });
 		kFields.Float(Tr("Début (s)"), pkObject->GetBeginKeyTime(), [=](float f) { pkObject->SetBeginKeyTime(f); });
 		kFields.Float(Tr("Fin (s)"), pkObject->GetEndKeyTime(), [=](float f) { pkObject->SetEndKeyTime(f); });
+		if (NiInterpController* pk = NiDynamicCast(NiInterpController, pkObject); pk && !NiIsKindOf(NiPSEmitParticlesCtlr, pk))
+			for (unsigned short us = 0; us < pk->GetInterpolatorCount(); ++us)
+				DrawCurve(kFields, us ? (std::string(Tr("Valeur")) + " " + std::to_string(us + 1)).c_str() : Tr("Valeur"), pk->GetInterpolator(us));
 	}
 
 	// What each class says of itself, whatever its type.
@@ -379,6 +385,7 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		DrawSequence(kFields, pkSequence);
 	if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 		DrawController(kFields, pkController);
+	DrawParticles(kFields, pkObject);
 	if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject))
 	{
 		kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
