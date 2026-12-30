@@ -4,6 +4,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="NIFToolset_Animation/NIFToolset_Animation.vcxproj" Id="8710518f-7ea2-4848-b324-9a2d78a8614a" />
+  <Project Path="NIFToolset_Audio/NIFToolset_Audio.vcxproj" Id="b8d0c0f2-5a0e-4b53-9d1c-6e0f7a52c1a4" />
   <Project Path="NIFToolset_BgfxRenderer/NIFToolset_BgfxRenderer.vcxproj" Id="2f21feff-c908-42a6-8098-f97388abdaa4" />
   <Project Path="NIFToolset_Collision/NIFToolset_Collision.vcxproj" Id="653aca57-846e-417c-b72b-9eb02385a987" />
   <Project Path="NIFToolset_DirectX9/NIFToolset_DirectX9.vcxproj" Id="a7328ddb-f57a-4a04-a6c4-e25d063d4a20" />
@@ -14,4 +15,5 @@
   <Project Path="NIFToolset_Particle/NIFToolset_Particle.vcxproj" Id="17a952a6-7d88-45f3-a58d-fffe7cc1d494" />
   <Project Path="NIFToolset_Portal/NIFToolset_Portal.vcxproj" Id="2cd31d05-993c-4ae3-8edb-c52c60d60364" />
   <Project Path="NIFToolset_System/NIFToolset_System.vcxproj" Id="90a1ccdc-2355-4054-af37-17e3ad54569f" />
+  <Project Path="NIFToolset_Video/NIFToolset_Video.vcxproj" Id="c41f6d38-27be-4e0c-a6f5-1b9d83e7f260" />
 </Solution>

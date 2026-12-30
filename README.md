@@ -20,6 +20,8 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 - **Rendering** — Draw meshes and particles with bgfx. The renderer supports offscreen render targets, cube maps, depth and stencil state, and texture readback.
 - **Image formats** — Load BMP, TGA, SGI, and DDS textures through the image readers in `NIFToolset_Main`.
 - **Scene queries** — Use collision bounds and picking to query geometry, and rooms and portals to cull scene objects.
+- **Audio** — Play WAV, OGG, MP3, and FLAC files in 2D or 3D with `NiOpenALAudioSystem`, from memory or streamed from disk.
+- **Video** — Play MP4 files into a dynamic texture with `NiVideoPlayer`. The pictures follow the audio clock.
 
 ---
 
@@ -30,6 +32,8 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 | Visual Studio with Desktop development with C++ | The solution uses MSVC toolset `v145`, C++20, and the Windows SDK. |
 | bgfx and bx | The renderer uses bgfx for graphics and bx for math. Its Visual Studio project selects static vcpkg packages. |
 | dxsdk-d3dx | The Direct3D 9 project uses the D3DX9 headers, import library, and matching runtime DLLs from vcpkg. |
+| openal-soft and libsndfile | `NIFToolset_Audio` uses OpenAL Soft for playback and libsndfile to decode files. Both are static vcpkg packages under the LGPL. |
+| Media Foundation | `NIFToolset_Video` decodes with the Media Foundation of Windows. It needs no package. |
 | bgfx shader compiler | The shader build expects `shaderc.exe` in `NIFToolset_BgfxRenderer/Shaders/` and needs the matching `bgfx_shader.sh` include. |
 
 EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks used by the EFD parser. Building EFD requires no separate TinyXML installation. [Bundled TinyXML source](NIFToolset_Efd/efdXML/tinyxml.h)
@@ -41,11 +45,11 @@ EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks 
 1. Install the C++ toolset and Windows SDK listed above. From a terminal where `vcpkg` is available, install the renderer dependencies for your target and enable Visual Studio integration. For an x64 build, run the following commands.
 
    ```bat
-   vcpkg install bgfx:x64-windows-static dxsdk-d3dx:x64-windows-static
+   vcpkg install bgfx:x64-windows-static dxsdk-d3dx:x64-windows-static openal-soft:x64-windows-static libsndfile:x64-windows-static
    vcpkg integrate install
    ```
 
-   For an x86 build, use the `x86-windows-static` triplet for both packages.
+   For an x86 build, use the `x86-windows-static` triplet for all the packages.
 
 2. Check that `NIFToolset_BgfxRenderer/Shaders/shaderc.exe` exists. If it is missing, copy the shader compiler from your matching bgfx tools build to that path.
 3. Open [NIFToolset_Reloaded.slnx](NIFToolset_Reloaded.slnx), choose **Debug** or **Release** and the matching platform, then select **Build → Build Solution**. For x64 Release, you can also run this from a Visual Studio Developer Command Prompt at the repository root.
