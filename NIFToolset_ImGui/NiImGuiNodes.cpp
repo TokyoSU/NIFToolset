@@ -531,9 +531,16 @@ SNodeEvents CNodeGraph::Draw(const std::function<std::string(const SNodePoint&, 
 		if (iOpened && iNode == iOpened)
 			kEvents.m_kOpened = kNode.m_kKey;
 	}
-	if (!m_kSelected.empty() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput &&
-		ImGui::IsKeyPressed(ImGuiKey_Delete, false))
-		kEvents.m_kRemoved = m_kSelected;
+	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+	{
+		// The shortcuts of the editor are off, for they would take the keys of the program: its links are taken away here.
+		ed::LinkId iLink;
+		if (!m_kSelected.empty())
+			kEvents.m_kRemoved = m_kSelected;
+		else if (ed::GetSelectedLinks(&iLink, 1) > 0)
+			if (const auto it = m_kDrawn.find(int(iLink.Get())); it != m_kDrawn.end())
+				kEvents.m_kUnlinked = it->second;
+	}
 
 	ed::Suspend();
 	ed::PinId iPin;
