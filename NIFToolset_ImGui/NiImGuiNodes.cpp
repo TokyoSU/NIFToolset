@@ -185,6 +185,7 @@ CNodeGraph::SWidths CNodeGraph::Measure(const SNode& kNode) const
 	}
 	const float fBetween = kWidths.m_fLeft > 0.0f && kWidths.m_fRight > 0.0f ? fPoint * 1.2f : 0.0f;
 	kWidths.m_fAll = std::max(kWidths.m_fLeft + fBetween + kWidths.m_fRight, ImGui::CalcTextSize(kNode.m_kTitle.c_str()).x + fPoint);
+	kWidths.m_fAll = std::max(kWidths.m_fAll, kNode.m_fImage);
 	return kWidths;
 }
 
@@ -279,6 +280,19 @@ void CNodeGraph::DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNod
 			}
 		}
 		ImGui::EndGroup();
+	}
+	if (kNode.m_fImage > 0.0f)
+	{
+		// Its place is kept whatever is drawn in it.
+		const ImVec2 kAt = ImGui::GetCursorScreenPos();
+		if (kNode.m_pfnImage)
+		{
+			ImGui::PushID(iId);
+			kNode.m_pfnImage(kNode.m_fImage);
+			ImGui::PopID();
+			ImGui::SetCursorScreenPos(kAt);
+		}
+		ImGui::Dummy(ImVec2(kNode.m_fImage, kNode.m_fImage));
 	}
 	if (kNode.m_bFaded)
 		ImGui::PopStyleVar();

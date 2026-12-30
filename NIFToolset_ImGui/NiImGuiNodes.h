@@ -50,6 +50,8 @@ namespace NiImGui
 		std::vector<SNodeLine> m_kLines;	// 124 at most
 		bool m_bFaded = false;		// out of use: placed in a row under the others
 		std::string m_kGroup;		// the nodes of a group are side by side when there are more than 4 of them
+		float m_fImage = 0.0f;		// the side of a square under the lines, 0 for none
+		std::function<void(float)> m_pfnImage;	// draws in it, the cursor is at its corner
 	};
 
 	struct SNodeLink
