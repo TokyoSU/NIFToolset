@@ -1974,11 +1974,12 @@ void NiStream::SaveCString(const char* pcString)
 {
     EE_ASSERT(m_pkOstr);
 
-    size_t stLength = (pcString ? strlen(pcString) : 0);
-    NiStreamSaveBinary(*this, stLength);
-    if (stLength > 0)
+    // 32 bits as LoadCString and LoadRTTIString read it, also where size_t has 64.
+    unsigned int uiLength = pcString ? (unsigned int)strlen(pcString) : 0;
+    NiStreamSaveBinary(*this, uiLength);
+    if (uiLength > 0)
     {
-        m_pkOstr->Write(pcString, (unsigned int) stLength);
+        m_pkOstr->Write(pcString, uiLength);
     }
 }
 //--------------------------------------------------------------------------------------------------
