@@ -1,5 +1,7 @@
 #include "NiImGuiNodes.h"
 #include <algorithm>
+#include <cfloat>
+#include <climits>
 #include <imgui-node-editor/imgui_node_editor.h>
 #include <imgui_internal.h>
 
@@ -12,6 +14,11 @@ namespace
 	constexpr float NODE_ROUNDING = 7.0f;
 	constexpr int PINS = 64;		// the numbers of a node: itself, its two arrows, its lines, and the last for the links
 	constexpr size_t MOST_LINES = PINS - 4;
+
+	bool IsArray(const std::string& kType)
+	{
+		return kType.starts_with("[]");
+	}
 }
 
 void CNodeGraph::Shutdown()
@@ -44,14 +51,18 @@ void CNodeGraph::Arrange()
 
 ImU32 CNodeGraph::ColorOf(const std::string& kType) const
 {
+	if (IsArray(kType))
+		return ColorOf(kType.substr(2));
 	for (const SNodeType& kKnown : m_kTypes)
 		if (kKnown.m_kType == kType)
 			return kKnown.m_uiColor;
 	return kType.empty() ? IM_COL32(235, 235, 235, 255) : IM_COL32(160, 165, 175, 255);
 }
 
-const std::string& CNodeGraph::NameOf(const std::string& kType) const
+std::string CNodeGraph::NameOf(const std::string& kType) const
 {
+	if (IsArray(kType))
+		return "Array : " + NameOf(kType.substr(2));
 	for (const SNodeType& kKnown : m_kTypes)
 		if (kKnown.m_kType == kType)
 			return kKnown.m_kName;
@@ -63,7 +74,7 @@ int CNodeGraph::Number(const std::string& kKey)
 	return m_kNumbers.try_emplace(kKey, int(m_kNumbers.size()) + 1).first->second;
 }
 
-// An arrow for what comes next, a point with its tip for a value; full when it is linked.
+// An arrow for what comes next, a point with its tip for a value, a grid for an array; full when it is linked.
 void CNodeGraph::DrawPoint(const std::string& kType, bool bFull) const
 {
 	const float fSize = ImGui::GetTextLineHeight(), fRadius = fSize * 0.27f;
@@ -78,6 +89,16 @@ void CNodeGraph::DrawPoint(const std::string& kType, bool bFull) const
 			{kMiddle.x + f * 0.2f, kMiddle.y + f}, {kMiddle.x - f, kMiddle.y + f}};
 		pkDraw->AddConvexPolyFilled(akArrow, 5, bFull ? uiColor : uiInside);
 		pkDraw->AddPolyline(akArrow, 5, uiColor, ImDrawFlags_Closed, fSize * 0.08f);
+	}
+	else if (IsArray(kType))
+	{
+		const float fStep = fSize * 0.27f, fHalf = fSize * 0.09f;
+		for (int i = 0; i < 9; i++)
+		{
+			const ImVec2 kDot(kMiddle.x + float(i % 3 - 1) * fStep, kMiddle.y + float(i / 3 - 1) * fStep);
+			if (bFull || i != 4)
+				pkDraw->AddRectFilled(ImVec2(kDot.x - fHalf, kDot.y - fHalf), ImVec2(kDot.x + fHalf, kDot.y + fHalf), uiColor);
+		}
 	}
 	else
 	{
@@ -213,6 +234,8 @@ void CNodeGraph::DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNod
 		ImGui::SetCursorPosX(fLeft + kWidths.m_fAll - fPoint);
 		Point(iId + 2, true, "");
 	}
+	if (kNode.m_bFaded)
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
 	for (int iSide = 0; iSide < 2; iSide++)
 	{
 		const bool bOutput = iSide == 1;
@@ -234,12 +257,21 @@ void CNodeGraph::DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNod
 				Point(iPin, true, kLine.m_kType);
 				continue;
 			}
-			if (kLine.m_bPoint)
+			if (kLine.m_bEntry)
+			{
+				const ImVec2 kAt = ImGui::GetCursorScreenPos();
+				ed::BeginPin(iPin, ed::PinKind::Input);
+				ed::PinPivotRect(ImVec2(kAt.x + fPoint * 0.15f, kAt.y + fPoint * 0.5f), ImVec2(kAt.x + fPoint * 0.15f, kAt.y + fPoint * 0.5f));
+				DrawPoint(kLine.m_kType, kLinked.contains(iPin));
+			}
+			else if (kLine.m_bPoint)
 				Point(iPin, false, kLine.m_kType);
 			else
 				ImGui::Dummy(ImVec2(fPoint, fPoint));
 			ImGui::SameLine(0.0f, fGap);
 			ImGui::TextUnformatted(pcName);
+			if (kLine.m_bEntry)
+				ed::EndPin();
 			if (!kLine.m_kValue.empty())
 			{
 				ImGui::SameLine(0.0f, fGap * 2.0f);
@@ -248,6 +280,8 @@ void CNodeGraph::DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNod
 		}
 		ImGui::EndGroup();
 	}
+	if (kNode.m_bFaded)
+		ImGui::PopStyleVar();
 	ed::EndNode();
 	const ImVec2 kMin = ImGui::GetItemRectMin(), kMax = ImGui::GetItemRectMax();
 	if (!ImGui::IsItemVisible())
@@ -264,31 +298,99 @@ void CNodeGraph::DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNod
 		IM_COL32(255, 255, 255, 60));
 }
 
-// In columns, each one centered.
+// In columns. The arrows between two rows of a group need room to go back to the left.
 void CNodeGraph::Place()
 {
-	std::map<int, std::vector<const SNode*>> kColumns;
+	const float fGapX = 48.0f, fGapY = 14.0f, fGapRow = 34.0f;
+	const auto Id = [&](const SNode* pkNode) { return ed::NodeId(Number(pkNode->m_kKey) * PINS); };
+	const auto Size = [&](const SNode* pkNode) { return ed::GetNodeSize(Id(pkNode)); };
+	std::map<int, std::vector<std::vector<const SNode*>>> kColumns;		// the rows of each column
+	std::map<std::string, size_t> kCounts;
 	for (const SNode& kNode : m_kNodes)
-		kColumns[kNode.m_iColumn].push_back(&kNode);
-	const float fGapX = 48.0f, fGapY = 14.0f;
-	float fX = 0.0f;
-	for (const auto& [iColumn, kNodes] : kColumns)
+		if (!kNode.m_bFaded)
+			kCounts[kNode.m_kGroup]++;
+	for (const SNode& kNode : m_kNodes)
 	{
-		float fHeight = -fGapY, fWidth = 0.0f;
-		for (const SNode* pkNode : kNodes)
-		{
-			const ImVec2 kSize = ed::GetNodeSize(Number(pkNode->m_kKey) * PINS);
-			fHeight += kSize.y + fGapY;
-			fWidth = std::max(fWidth, kSize.x);
-		}
-		float fY = -fHeight * 0.5f;
-		for (const SNode* pkNode : kNodes)
-		{
-			ed::SetNodePosition(Number(pkNode->m_kKey) * PINS, ImVec2(fX, fY));
-			fY += ed::GetNodeSize(Number(pkNode->m_kKey) * PINS).y + fGapY;
-		}
-		fX += fWidth + fGapX;
+		if (kNode.m_bFaded)
+			continue;
+		std::vector<std::vector<const SNode*>>& kRows = kColumns[kNode.m_iColumn];
+		if (!kNode.m_kGroup.empty() && kCounts[kNode.m_kGroup] > 4 && !kRows.empty() && kRows.back().size() == 1 && kRows.back()[0]->m_kGroup == kNode.m_kGroup)
+			kRows.back().push_back(&kNode);
+		else
+			kRows.push_back({&kNode});
 	}
+	// The line of the steps goes through the columns that have none: what is there is under it too.
+	int iFirstStep = INT_MAX, iLastStep = INT_MIN;
+	float fUnder = 0.0f;
+	for (const auto& [iColumn, kRows] : kColumns)
+		if (m_eLayout == NODES_STEPS && kRows[0][0]->m_bFlow)
+		{
+			iFirstStep = std::min(iFirstStep, iColumn);
+			iLastStep = std::max(iLastStep, iColumn);
+			fUnder = std::max(fUnder, Size(kRows[0][0]).y * 0.5f + fGapRow);
+		}
+	float fX = 0.0f, fBottom = 0.0f;
+	std::map<int, float> kLefts;
+	for (const auto& [iColumn, kRows] : kColumns)
+	{
+		float fFirst = 0.0f, fSecond = 0.0f, fHeight = 0.0f;
+		std::vector<float> kHeights;
+		const bool bSteps = m_eLayout == NODES_STEPS && kRows[0][0]->m_bFlow;
+		for (size_t ui = 0; ui < kRows.size(); ui++)
+		{
+			const SNode& kNode = *kRows[ui][0];
+			const SNode* const pkNext = ui + 1 < kRows.size() ? kRows[ui + 1][0] : nullptr;
+			float fRow = 0.0f;
+			for (const SNode* pkNode : kRows[ui])
+				fRow = std::max(fRow, Size(pkNode).y);
+			fFirst = std::max(fFirst, Size(&kNode).x);
+			if (kRows[ui].size() > 1)
+				fSecond = std::max(fSecond, Size(kRows[ui][1]).x);
+			const bool bRoom = pkNext && ((kNode.m_bFlow && !kNode.m_kGroup.empty() && !pkNext->m_kGroup.empty()) || (bSteps && kNode.m_bFlow != pkNext->m_bFlow));
+			kHeights.push_back(fRow + (!pkNext ? 0.0f : bRoom ? fGapRow : fGapY));
+			if (!bSteps || kNode.m_bFlow)
+				fHeight += kHeights.back();
+		}
+		float fY = m_eLayout == NODES_TOP ? 0.0f : !bSteps && iColumn > iFirstStep && iColumn < iLastStep ? fUnder : -fHeight * 0.5f;
+		for (size_t ui = 0; ui < kRows.size(); ui++)
+		{
+			ed::SetNodePosition(Id(kRows[ui][0]), ImVec2(fX, fY));
+			if (kRows[ui].size() > 1)
+				ed::SetNodePosition(Id(kRows[ui][1]), ImVec2(fX + fFirst + fGapX, fY));
+			fY += kHeights[ui];
+		}
+		fBottom = std::max(fBottom, fY);
+		kLefts[iColumn] = fX;
+		fX += fFirst + (fSecond > 0.0f ? fGapX + fSecond : 0.0f) + fGapX;
+	}
+	float fFaded = -FLT_MAX;
+	for (const SNode& kNode : m_kNodes)
+		if (kNode.m_bFaded)
+		{
+			const auto it = kLefts.lower_bound(kNode.m_iColumn);
+			fFaded = std::max(fFaded, it == kLefts.end() ? fX : it->second);
+			ed::SetNodePosition(Id(&kNode), ImVec2(fFaded, fBottom + fGapX));
+			fFaded += Size(&kNode).x + fGapX;
+		}
+}
+
+// The links the user takes away. They stay drawn until the program gives the nodes again.
+void CNodeGraph::CutLinks(SNodeEvents& kEvents)
+{
+	if (ed::BeginDelete())
+	{
+		ed::LinkId iLink;
+		while (ed::QueryDeletedLink(&iLink))
+		{
+			ed::RejectDeletedItem();
+			if (const auto it = m_kDrawn.find(int(iLink.Get())); it != m_kDrawn.end())
+				kEvents.m_kUnlinked = it->second;
+		}
+		ed::NodeId iNode;
+		while (ed::QueryDeletedNode(&iNode))
+			ed::RejectDeletedItem();		// m_kRemoved
+	}
+	ed::EndDelete();
 }
 
 void CNodeGraph::DragLinks(const std::function<std::string(const SNodePoint&, const SNodePoint&)>& pfnCheck, SNodeEvents& kEvents)
@@ -313,11 +415,11 @@ void CNodeGraph::DragLinks(const std::function<std::string(const SNodePoint&, co
 				std::swap(kFromType, kToType);
 			}
 			if (!kFrom || !kTo || kFrom->m_kNode == kTo->m_kNode)
-				Refuse("Relie deux nodes différents");
+				Refuse(Say("Relie deux nodes différents"));
 			else if (kFrom->m_bOutput == kTo->m_bOutput)
-				Refuse("Relie une sortie à une entrée");
+				Refuse(Say("Relie une sortie à une entrée"));
 			else if (kFromType != kToType)
-				Refuse(NameOf(kFromType) + " et " + NameOf(kToType) + " ne vont pas ensemble");
+				Refuse(NameOf(kFromType) + Say(" et ") + NameOf(kToType) + Say(" ne vont pas ensemble"));
 			else if (const std::string kWhy = pfnCheck ? pfnCheck(*kFrom, *kTo) : std::string(); !kWhy.empty())
 				Refuse(kWhy);
 			else if (ed::AcceptNewItem(ImGui::ColorConvertU32ToFloat4(ColorOf(kFromType)), 3.0f))
@@ -379,6 +481,7 @@ SNodeEvents CNodeGraph::Draw(const std::function<std::string(const SNodePoint&, 
 	{
 		int m_iFrom, m_iTo;
 		std::string m_kType;
+		const SNodeLink* m_pkLink;
 	};
 	std::vector<SEnds> kEnds;
 	std::set<int> kLinked;
@@ -388,18 +491,23 @@ SNodeEvents CNodeGraph::Draw(const std::function<std::string(const SNodePoint&, 
 		const int iFrom = PinOf(kLink.m_kFrom, kLink.m_kFromTag, true, kFromType), iTo = PinOf(kLink.m_kTo, kLink.m_kToTag, false, kToType);
 		if (!iFrom || !iTo)
 			continue;
-		kEnds.push_back({iFrom, iTo, kFromType});
+		kEnds.push_back({iFrom, iTo, kFromType, &kLink});
 		kLinked.insert({iFrom, iTo});
 	}
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, ImGui::GetFontSize() * 0.42f));
 	for (const SNode& kNode : m_kNodes)
 		DrawNode(kNode, kLinked, kEvents);
 	ImGui::PopStyleVar();
+	m_kDrawn.clear();
 	for (const SEnds& kEnd : kEnds)
-		ed::Link(Number(std::to_string(kEnd.m_iFrom) + ">" + std::to_string(kEnd.m_iTo)) * PINS + PINS - 1, kEnd.m_iFrom, kEnd.m_iTo,
-			ImGui::ColorConvertU32ToFloat4(ColorOf(kEnd.m_kType)), kEnd.m_kType.empty() ? 3.0f : 2.0f);
+	{
+		const int iLink = Number(std::to_string(kEnd.m_iFrom) + ">" + std::to_string(kEnd.m_iTo)) * PINS + PINS - 1;
+		ed::Link(iLink, kEnd.m_iFrom, kEnd.m_iTo, ImGui::ColorConvertU32ToFloat4(ColorOf(kEnd.m_kType)), kEnd.m_kType.empty() ? 3.0f : 2.0f);
+		m_kDrawn[iLink] = *kEnd.m_pkLink;
+	}
 
 	DragLinks(pfnCheck, kEvents);
+	CutLinks(kEvents);
 	if (m_iFramesToPlace > 0)
 	{
 		if (--m_iFramesToPlace == 0)
@@ -428,7 +536,19 @@ SNodeEvents CNodeGraph::Draw(const std::function<std::string(const SNodePoint&, 
 		kEvents.m_kRemoved = m_kSelected;
 
 	ed::Suspend();
-	kEvents.m_bMenu = ed::ShowBackgroundContextMenu();
+	ed::PinId iPin;
+	ed::NodeId iNode;
+	std::string kType;
+	if (ed::ShowPinContextMenu(&iPin))
+		kEvents.m_kContext = PointOf(int(iPin.Get()), kType);
+	else if (ed::ShowNodeContextMenu(&iNode))
+	{
+		for (const SNode& kNode : m_kNodes)
+			if (ed::NodeId(Number(kNode.m_kKey) * PINS) == iNode)
+				kEvents.m_kContext = SNodePoint{kNode.m_kKey, "", false};
+	}
+	else
+		kEvents.m_bMenu = ed::ShowBackgroundContextMenu();
 	if (pfnPopups)
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));

@@ -18,7 +18,8 @@ namespace ax::NodeEditor
 
 namespace NiImGui
 {
-	// What a point carries. Two points go together when they have the same type. The empty type is the arrow of what comes next.
+	// What a point carries. Two points go together when they have the same type. The empty type is the arrow of what comes next;
+	// "[]" before a type is an array of it, with its color and a grid for its point.
 	struct SNodeType
 	{
 		std::string m_kType;
@@ -36,6 +37,7 @@ namespace NiImGui
 		bool m_bOutput = false;
 		bool m_bEditable = false;	// its box can be clicked
 		bool m_bMissing = false;	// its box is orange
+		bool m_bEntry = false;		// its name is part of its point, to be clicked with it: the entry of an array
 	};
 
 	struct SNode
@@ -46,11 +48,20 @@ namespace NiImGui
 		int m_iColumn = 0;
 		bool m_bFlow = false;		// the two arrows under the title, with an empty tag
 		std::vector<SNodeLine> m_kLines;	// 60 at most
+		bool m_bFaded = false;		// out of use: placed in a row under the others
+		std::string m_kGroup;		// the nodes of a group are side by side by two when there are more than 4 of them
 	};
 
 	struct SNodeLink
 	{
 		std::string m_kFrom, m_kFromTag, m_kTo, m_kToTag;
+	};
+
+	enum ENodeLayout
+	{
+		NODES_CENTERED,		// each column
+		NODES_TOP,
+		NODES_STEPS,		// the nodes with arrows on one line, the others of their column under them
 	};
 
 	struct SNodePoint
@@ -67,6 +78,8 @@ namespace NiImGui
 		std::string m_kOpened;					// a node, by a double click
 		std::string m_kRemoved;					// a node, by the key Delete
 		bool m_bMenu = false;					// a right click in the empty
+		std::optional<SNodePoint> m_kContext;	// a right click on a point, or on a node: with an empty tag
+		std::optional<SNodeLink> m_kUnlinked;	// a link, by Alt and a click, or by the key Delete
 	};
 
 	class CNodeGraph
@@ -84,6 +97,9 @@ namespace NiImGui
 		// nodes moved by hand stay where they are, unless there are others than before.
 		void Set(std::vector<SNode> kNodes, std::vector<SNodeLink> kLinks, bool bOther);
 		void Arrange();
+		void SetLayout(ENodeLayout eLayout) { m_eLayout = eLayout; }
+		// For what this class says to the user itself, in French.
+		void SetTranslate(std::function<std::string(const std::string&)> pfnTranslate) { m_pfnTranslate = std::move(pfnTranslate); }
 
 		// Fills what is left of the current window. pfnCheck: why two points of the same type do not go together, empty when they
 		// do. pfnPopups: the place to open and draw popups, for the canvas has its own coordinates.
@@ -99,7 +115,7 @@ namespace NiImGui
 			float m_fLeft = 0.0f, m_fRight = 0.0f, m_fAll = 0.0f;
 		};
 		ImU32 ColorOf(const std::string& kType) const;
-		const std::string& NameOf(const std::string& kType) const;
+		std::string NameOf(const std::string& kType) const;
 		void DrawPoint(const std::string& kType, bool bFull) const;
 		int Number(const std::string& kKey);
 		int PinOf(const std::string& kKey, const std::string& kTag, bool bOutput, std::string& kType);
@@ -107,6 +123,8 @@ namespace NiImGui
 		SWidths Measure(const SNode& kNode) const;
 		void DrawNode(const SNode& kNode, const std::set<int>& kLinked, SNodeEvents& kEvents);
 		void DragLinks(const std::function<std::string(const SNodePoint&, const SNodePoint&)>& pfnCheck, SNodeEvents& kEvents);
+		void CutLinks(SNodeEvents& kEvents);
+		std::string Say(const char* pcText) const { return m_pfnTranslate ? m_pfnTranslate(pcText) : pcText; }
 		void Place();
 
 		ax::NodeEditor::EditorContext* m_pkEditor = nullptr;
@@ -115,6 +133,9 @@ namespace NiImGui
 		std::vector<SNodeLink> m_kLinks;
 		std::map<std::string, int> m_kNumbers;
 		std::string m_kSelected, m_kShape;
+		std::map<int, SNodeLink> m_kDrawn;		// the links by their numbers
+		std::function<std::string(const std::string&)> m_pfnTranslate;
+		ENodeLayout m_eLayout = NODES_CENTERED;
 		int m_iFramesToPlace = 0;
 		bool m_bShow = false;
 		ImVec2 m_kSize;
