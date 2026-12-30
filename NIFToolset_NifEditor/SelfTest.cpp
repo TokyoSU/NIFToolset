@@ -91,21 +91,12 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 	return iFailed;
 }
 
-int TestImport(const std::string& kModel, const std::string& kNif, const std::string& kReport)
+static int WritePlaces(const std::string& kNif, const std::string& kKfmPath, std::ofstream& kOut)
 {
-	std::ofstream kOut(kReport);
-	SImportResult kResult;
 	std::string kError;
-	if (!ImportModel(kModel, kNif, SImportOptions(), [](const std::string&, const std::vector<char>&, const std::string&) { return false; }, kResult, kError))
-	{
-		kOut << "failed " << kError << std::endl;
-		return 1;
-	}
-	for (const std::string& kLost : kResult.m_kLost)
-		kOut << "lost " << kLost << "\n";
 	SKfm kKfm;
 	std::vector<std::string> kMissing;
-	if (!kResult.m_kKfm.empty() && !LoadKfm(kResult.m_kKfm, kKfm, kMissing, kError))
+	if (!kKfmPath.empty() && !LoadKfm(kKfmPath, kKfm, kMissing, kError))
 		return 1;
 	SPlainStreams kPlain;
 	for (int iSequence = -1; iSequence < (int)kKfm.m_kSequences.size(); ++iSequence)
@@ -119,7 +110,7 @@ int TestImport(const std::string& kModel, const std::string& kNif, const std::st
 		float fEnd = 0.0f;
 		if (iSequence >= 0)
 		{
-			if (!ReadBytes(KfmPath(kResult.m_kKfm, kKfm.m_kSequences[iSequence].m_kFile), kData) || !kAnimation.LoadBytes(kData, uiRead))
+			if (!ReadBytes(KfmPath(kKfmPath, kKfm.m_kSequences[iSequence].m_kFile), kData) || !kAnimation.LoadBytes(kData, uiRead))
 				return 1;
 			NiSequenceData* pkSequence = NiVerifyStaticCast(NiSequenceData, kAnimation.GetObjectAt(iSequence));
 			NiControllerManager* pkManager = NiNew NiControllerManager(spRoot);
@@ -193,6 +184,46 @@ int TestImport(const std::string& kModel, const std::string& kNif, const std::st
 		}
 	}
 	return 0;
+}
+
+int TestImport(const std::string& kModel, const std::string& kNif, const std::string& kReport)
+{
+	std::ofstream kOut(kReport);
+	SImportResult kResult;
+	std::string kError;
+	if (!ImportModel(kModel, kNif, SImportOptions(), [](const std::string&, const std::vector<char>&, const std::string&) { return false; }, kResult, kError))
+	{
+		kOut << "failed " << kError << std::endl;
+		return 1;
+	}
+	for (const std::string& kLost : kResult.m_kLost)
+		kOut << "lost " << kLost << "\n";
+	return WritePlaces(kNif, kResult.m_kKfm, kOut);
+}
+
+int TestReplace(const std::string& kNif, const std::string& kModel, const std::string& kCopy, const std::string& kKfm, const std::string& kReport)
+{
+	std::ofstream kOut(kReport);
+	CNifDocument kDocument;
+	std::string kError, kBackup;
+	std::vector<std::string> kLost;
+	if (!kDocument.Open(kNif, kError))
+		return 1;
+	const size_t uiBlocks = kDocument.GetBlocks().size();
+	NiMesh* pkMesh = nullptr;
+	for (const SNifBlock& kBlock : kDocument.GetBlocks())
+		if (!pkMesh)
+			pkMesh = NiDynamicCast(NiMesh, kBlock.m_pkObject);
+	if (!pkMesh || !kDocument.Change("replace", [&](std::string& kWhy) { return ReplaceMesh(pkMesh, kModel, SReplaceOptions(), kLost, kWhy); }, kError) ||
+		!kDocument.Save(kCopy, kError, kBackup))
+	{
+		kOut << "failed " << kError << std::endl;
+		return 1;
+	}
+	kOut << "blocks " << uiBlocks << " " << kDocument.GetBlocks().size() << "\n";
+	for (const std::string& k : kLost)
+		kOut << "lost " << k << "\n";
+	return WritePlaces(kCopy, kKfm, kOut);
 }
 
 bool CScript::Step(CEditor& kEditor)

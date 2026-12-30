@@ -219,6 +219,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	}
 	else if (__argc == 5 && !strcmp(__argv[1], "--import"))
 		iResult = TestImport(__argv[2], __argv[3], __argv[4]);
+	else if (__argc == 7 && !strcmp(__argv[1], "--replace"))
+		iResult = TestReplace(__argv[2], __argv[3], __argv[4], __argv[5], __argv[6]);
 	else
 		iResult = RunEditor(hInstance);
 	NiShutdown();

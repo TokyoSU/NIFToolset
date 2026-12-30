@@ -11,6 +11,8 @@ int TestEdits(const std::string& kPath, const std::string& kReport);
 // Imports a model to a .nif without its textures, and writes to the report where its nodes and its meshes are at each half
 // second of each animation, as read back from the files.
 int TestImport(const std::string& kModel, const std::string& kNif, const std::string& kReport);
+// Replaces the first mesh of a copy of a .nif, and writes the same report with the animations of a .kfm.
+int TestReplace(const std::string& kNif, const std::string& kModel, const std::string& kCopy, const std::string& kKfm, const std::string& kReport);
 
 // Plays a file of commands in the window, a line at a time, without the mouse or the keyboard of the user:
 //   click|right|double <x> <y>, drag <x> <y> <x2> <y2>, wheel <steps>, text <words>, key <letter or name>, ctrl <letter>,

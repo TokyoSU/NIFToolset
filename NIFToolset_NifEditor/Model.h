@@ -109,6 +109,21 @@ using CToDds = std::function<bool(const std::string& kFrom, const std::vector<ch
 // .kfm that were there are kept beside; a texture that is there already is not touched.
 bool ImportModel(const std::string& kPath, const std::string& kNif, const SImportOptions& kOptions, const CToDds& pfnToDds,
 	SImportResult& kResult, std::string& kError);
+// The names of the meshes of a model, once each.
+bool ListMeshes(const std::string& kPath, std::vector<std::string>& kNames, std::string& kError);
+
+struct SReplaceOptions
+{
+	std::string m_kMesh;		// the one to take, empty: all of them together
+	float m_fScale = 1.0f;
+	bool m_bScene = false;		// where the model has it in its scene, instead of at the place of the old one. A skin always is
+};
+// Gives a mesh the triangles of a model. All the rest stays: its name, its place, its material with its effects, its
+// controllers. A skin keeps its bones, found by their names; when the model has none, the weights are those of the nearest
+// vertices of the old mesh. To call in CNifDocument::Change.
+class NiMesh;
+bool ReplaceMesh(NiMesh* pkMesh, const std::string& kPath, const SReplaceOptions& kOptions, std::vector<std::string>& kLost, std::string& kError);
+
 // The same as an object to put in an open file, whose folders receive the textures. Without the animations.
 NiNodePtr ImportNodes(const std::string& kPath, const std::string& kNif, const SImportOptions& kOptions, const CToDds& pfnToDds,
 	SImportResult& kResult, std::string& kError);

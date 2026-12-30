@@ -445,6 +445,22 @@ namespace
 		{"Relie une sortie à une entrée", "Link an output to an input"},
 		{" et ", " and "},
 		{" ne vont pas ensemble", " do not go together"},
+		{"Remplacer le maillage", "Replace the mesh"},
+		{"Maillage remplacé par ", "Mesh replaced by "},
+		{"Maillage remplacé", "Mesh replaced"},
+		{"À la place du maillage choisi, en gardant son matériau et ses effets", "In the place of the chosen mesh, keeping its material and its effects"},
+		{"Tous réunis en un seul", "All together as one"},
+		{"Maillage à prendre", "Mesh to take"},
+		{"Ce maillage a des os : ils sont retrouvés par leur nom dans le modèle.", "This mesh has bones: they are found by their names in the model."},
+		{"À la position du modèle dans sa scène", "Where the model has it in its scene"},
+		{"Remplacer le maillage par un modèle...", "Replace the mesh by a model..."},
+		{"La peau de ce maillage n'a pas pu être lue.", "The skin of this mesh could not be read."},
+		{"Ce maillage a une taille nulle.", "This mesh has a size of zero."},
+		{"Aucun os du modèle n'a le nom d'un os de ce fichier.", "No bone of the model has the name of a bone of this file."},
+		{"Le modificateur ", "The modifier "},
+		{"Ces os ne sont pas dans le fichier, leur parent les remplace : ", "These bones are not in the file, their parent replaces them: "},
+		{"Le modèle n'a pas d'os : ceux de l'ancien maillage lui sont donnés, à vérifier avec une animation", "The model has no bones: it is given those of the old mesh, to be checked with an animation"},
+		{"Les différents matériaux du modèle : l'objet n'en garde qu'un, le sien", "The different materials of the model: the object keeps only one, its own"},
 	};
 }
 

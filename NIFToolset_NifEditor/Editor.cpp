@@ -9,6 +9,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
+#include <NiMesh.h>
+#include <NiSkinningMeshModifier.h>
 #include <algorithm>
 #include <filesystem>
 #include <windows.h>
@@ -135,8 +137,45 @@ void CEditor::ShowImport(const std::string& kPath)
 {
 	m_kImport = kPath;
 	m_kImportTo = std::filesystem::path(kPath).replace_extension(".nif").string();
-	m_bImportInside = false;
+	m_eImport = IMPORT_NEW;
+	m_kReplaceOptions.m_kMesh.clear();
+	m_kImportMeshes.clear();
 	m_bOpenImport = true;
+}
+
+// Only a plain mesh: the particles make their own triangles.
+static bool CanReplace(const NiObject* pkObject)
+{
+	return pkObject && pkObject->GetRTTI() == &NiMesh::ms_RTTI;
+}
+
+void CEditor::AskReplace()
+{
+	const std::string kPath = AskFile(m_hWnd, false, {}, MODEL_TYPES, "gltf");
+	if (kPath.empty() || !IsModel(kPath))
+		return;
+	ShowImport(kPath);
+	m_eImport = IMPORT_REPLACE;
+}
+
+bool CEditor::ImportReplace()
+{
+	if (!CanReplace(GetSelected()))
+		return false;
+	NiMesh* pkMesh = NiVerifyStaticCast(NiMesh, GetSelected());
+	std::vector<std::string> kLost;
+	m_kReplaceOptions.m_fScale = m_kImportOptions.m_fScale;
+	if (!Change(Tr("Remplacer le maillage"), [&](std::string& kError) { return ReplaceMesh(pkMesh, m_kImport, m_kReplaceOptions, kLost, kError); }))
+		return false;
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, Tr("Maillage remplacé par ") + FileName(m_kImport));
+	if (!kLost.empty())
+	{
+		std::string kText;
+		for (const std::string& k : kLost)
+			kText += "- " + k + "\n";
+		Messages::Show(NiImGui::LEVEL_INFO, Tr("Maillage remplacé"), kText);
+	}
+	return true;
 }
 
 void CEditor::Import()
@@ -145,7 +184,12 @@ void CEditor::Import()
 		{ return ToDds(m_kView.GetRenderer()->GetD3DDevice(), kFrom, kBytes, kTo); };
 	SImportResult kResult;
 	std::string kError;
-	if (m_bImportInside)
+	if (m_eImport == IMPORT_REPLACE)
+	{
+		ImportReplace();
+		return;
+	}
+	if (m_eImport == IMPORT_INSIDE)
 	{
 		const NiNodePtr spNew = ImportNodes(m_kImport, m_kDocument.GetPath(), m_kImportOptions, pfnToDds, kResult, kError);
 		if (!spNew)
@@ -217,13 +261,43 @@ void CEditor::DrawImport()
 	ImGui::TextUnformatted(m_kImport.c_str());
 	ImGui::Separator();
 	const bool bInside = m_kDocument.IsOpen() && !m_kDocument.GetPath().empty() && NiIsKindOf(NiNode, GetSelected());
-	if (ImGui::RadioButton(Tr("Dans un nouveau .nif"), !m_bImportInside))
-		m_bImportInside = false;
-	ImGui::BeginDisabled(!bInside);
-	if (ImGui::RadioButton(Tr("Dans le node choisi du fichier ouvert"), m_bImportInside))
-		m_bImportInside = true;
-	ImGui::EndDisabled();
-	if (!m_bImportInside)
+	const auto Mode = [&](const char* pcName, EImport eImport, bool bGood)
+	{
+		ImGui::BeginDisabled(!bGood);
+		if (ImGui::RadioButton(pcName, m_eImport == eImport))
+			m_eImport = eImport;
+		ImGui::EndDisabled();
+	};
+	Mode(Tr("Dans un nouveau .nif"), IMPORT_NEW, true);
+	Mode(Tr("Dans le node choisi du fichier ouvert"), IMPORT_INSIDE, bInside);
+	Mode(Tr("À la place du maillage choisi, en gardant son matériau et ses effets"), IMPORT_REPLACE, CanReplace(GetSelected()));
+	if (m_eImport == IMPORT_REPLACE && CanReplace(GetSelected()))
+	{
+		// Read once, when it is asked for.
+		std::string kError;
+		if (m_kImportMeshes.empty() && !ListMeshes(m_kImport, m_kImportMeshes, kError))
+		{
+			ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
+			Messages::Show(NiImGui::LEVEL_ERROR, Tr("Import impossible"), FileName(m_kImport) + "\n\n" + kError);
+			return;
+		}
+		const char* const pcAll = Tr("Tous réunis en un seul");
+		if (ImGui::BeginCombo(Tr("Maillage à prendre"), m_kReplaceOptions.m_kMesh.empty() ? pcAll : m_kReplaceOptions.m_kMesh.c_str()))
+		{
+			if (ImGui::Selectable(pcAll, m_kReplaceOptions.m_kMesh.empty()))
+				m_kReplaceOptions.m_kMesh.clear();
+			for (const std::string& kName : m_kImportMeshes)
+				if (ImGui::Selectable(kName.c_str(), kName == m_kReplaceOptions.m_kMesh))
+					m_kReplaceOptions.m_kMesh = kName;
+			ImGui::EndCombo();
+		}
+		if (NiGetModifier(NiSkinningMeshModifier, NiVerifyStaticCast(NiMesh, GetSelected())))
+			ImGui::TextDisabled("%s", Tr("Ce maillage a des os : ils sont retrouvés par leur nom dans le modèle."));
+		else
+			ImGui::Checkbox(Tr("À la position du modèle dans sa scène"), &m_kReplaceOptions.m_bScene);
+	}
+	if (m_eImport == IMPORT_NEW)
 	{
 		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 7.0f);
 		ImGui::InputText("##nif", &m_kImportTo);
@@ -241,8 +315,9 @@ void CEditor::DrawImport()
 	}
 	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
 	ImGui::InputFloat(Tr("Échelle"), &m_kImportOptions.m_fScale, 0.0f, 0.0f, "%.4g");
-	ImGui::TextDisabled(Tr("Les textures sont écrites en .dds. Les effets s'ajoutent ensuite dans la vue Matériau."));
-	const bool bGood = m_kImportOptions.m_fScale > 0.0f && (m_bImportInside ? bInside : !m_kImportTo.empty());
+	if (m_eImport != IMPORT_REPLACE)
+		ImGui::TextDisabled(Tr("Les textures sont écrites en .dds. Les effets s'ajoutent ensuite dans la vue Matériau."));
+	const bool bGood = m_kImportOptions.m_fScale > 0.0f && (m_eImport == IMPORT_NEW ? !m_kImportTo.empty() : m_eImport == IMPORT_INSIDE ? bInside : CanReplace(GetSelected()));
 	ImGui::BeginDisabled(!bGood);
 	const bool bImport = ImGui::Button(Tr("Importer"));
 	ImGui::EndDisabled();
@@ -252,7 +327,7 @@ void CEditor::DrawImport()
 	ImGui::EndPopup();
 	if (!bImport)
 		return;
-	if (m_bImportInside)
+	if (m_eImport != IMPORT_NEW)
 		Import();
 	else
 		AskThen([this] { Import(); });
@@ -520,6 +595,8 @@ void CEditor::DrawMenu()
 					ShowAdd((ESlot)i);
 			ImGui::EndMenu();
 		}
+		if (ImGui::MenuItem(Tr("Remplacer le maillage par un modèle..."), nullptr, false, CanReplace(GetSelected())))
+			AskReplace();
 		if (ImGui::MenuItem(Tr("Retirer le bloc choisi"), Tr("Suppr"), false, GetSelected() != nullptr))
 			RemoveSelected();
 		ImGui::EndMenu();
@@ -582,6 +659,8 @@ void CEditor::DrawBlock(unsigned int uiBlock)
 		ImGui::Separator();
 		if (ImGui::MenuItem(Tr("Centrer la vue"), "F"))
 			m_kView.Focus(m_iSelected);
+		if (CanReplace(kBlock.m_pkObject) && ImGui::MenuItem(Tr("Remplacer le maillage par un modèle...")))
+			AskReplace();
 		const bool bRemove = ImGui::MenuItem(Tr("Retirer"), Tr("Suppr"));
 		ImGui::EndPopup();
 		if (bRemove)

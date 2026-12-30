@@ -5,6 +5,7 @@
 #include "NifDocument.h"
 #include <NiAlphaProperty.h>
 #include <NiCommonSemantics.h>
+#include <NiDataStreamElementLock.h>
 #include <NiKFMTool.h>
 #include <NiLinFloatKey.h>
 #include <NiLinPosKey.h>
@@ -311,13 +312,13 @@ namespace
 				std::swap(kMesh.m_kTriangles[ui + 1], kMesh.m_kTriangles[ui + 2]);
 	}
 
-	NiMesh* BuildMesh(SBuild& kBuild, SModelMesh& kMesh)
+	// All that a mesh has of its own: its triangles and its vertices.
+	void FillMesh(NiMesh* pkMesh, SModelMesh& kMesh)
 	{
 		const bool bSkin = !kMesh.m_kBones.empty();
 		if (kMesh.m_kNormals.empty())
 			MakeNormals(kMesh);
 		const std::vector<SPart> kParts = Cut(kMesh);
-		NiMesh* pkMesh = NiNew NiMesh;
 		pkMesh->SetPrimitiveType(NiPrimitiveType::PRIMITIVE_TRIANGLES);
 		pkMesh->SetSubmeshCount((NiUInt32)kParts.size());
 		// The values of the vertices, part after part.
@@ -358,11 +359,18 @@ namespace
 			for (const NiColorA& k : kMesh.m_kColors)
 				kColors.push_back({Byte(k.r), Byte(k.g), Byte(k.b), Byte(k.a)});
 			AddStream(pkMesh, S::COLOR(), 0, E::F_NORMUINT8_4, NiDataStream::USAGE_VERTEX, Values(kColors), 1);
-			pkMesh->AttachProperty(kBuild.m_spVertexColors);
 		}
 		for (size_t ui = 0; ui < kMesh.m_kUvs.size(); ++ui)
 			AddStream(pkMesh, S::TEXCOORD(), (unsigned int)ui, E::F_FLOAT32_2, NiDataStream::USAGE_VERTEX, Values(kMesh.m_kUvs[ui]), 1);
 		pkMesh->SetModelBound(BoundOf(kMesh.m_kPlaces));
+	}
+
+	NiMesh* BuildMesh(SBuild& kBuild, SModelMesh& kMesh)
+	{
+		NiMesh* pkMesh = NiNew NiMesh;
+		FillMesh(pkMesh, kMesh);
+		if (!kMesh.m_kColors.empty())
+			pkMesh->AttachProperty(kBuild.m_spVertexColors);
 		if (kMesh.m_iMaterial >= 0)
 		{
 			const int i = kMesh.m_iMaterial;
@@ -377,36 +385,56 @@ namespace
 		return pkMesh;
 	}
 
-	void AddSkin(SBuild& kBuild, const SModelMesh& kMesh, NiMesh* pkMesh)
+	// kBones and kToBone: by the places in kMesh.m_kBones. False when a bone is stretched, and only approximated.
+	bool SetSkin(NiMesh* pkMesh, const SModelMesh& kMesh, const std::vector<NiAVObject*>& kBones, const std::vector<SAffine>& kToBone,
+		NiAVObject* pkRootParent, const NiTransform& kRootToSkin)
 	{
-		NiSkinningMeshModifier* pkSkin = NiNew NiSkinningMeshModifier((NiUInt32)kMesh.m_kBones.size());
+		bool bExact = true;
+		NiSkinningMeshModifier* pkSkin = NiNew NiSkinningMeshModifier((NiUInt32)kBones.size());
 		pkSkin->SetSoftwareSkinned(false);
 		pkSkin->EnableDynamicBounds();
-		pkSkin->SetRootBoneParent(kBuild.m_spRoot);
-		NiTransform kSame;
-		kSame.MakeIdentity();
-		pkSkin->SetRootBoneParentToSkinTransform(kSame);
-		std::vector<std::vector<NiPoint3>> kHeld(kMesh.m_kBones.size());
-		for (size_t ui = 0; ui < kMesh.m_kBones.size(); ++ui)
+		pkSkin->SetRootBoneParent(pkRootParent);
+		pkSkin->SetRootBoneParentToSkinTransform(kRootToSkin);
+		std::vector<SAffine> kKept;
+		for (size_t ui = 0; ui < kBones.size(); ++ui)
 		{
-			const int iNode = kMesh.m_kBones[ui];
-			const SAffine kToBone = Rest(kBuild.m_kPlaces[iNode], kBuild.m_kModel.m_kNodes[iNode].m_kWorld) * kMesh.m_kToBone[ui];
-			const SPlace kPlace = Nearest(kToBone);
-			if (!IsNear(kPlace.Matrix(), kToBone, kPlace.m_kMove.Length()))
-				kBuild.m_kLost.insert(Tr("Les os étirés ou en miroir sont approchés"));
-			pkSkin->GetBones()[ui] = kBuild.m_kObjects[iNode];
+			const SPlace kPlace = Nearest(kToBone[ui]);
+			bExact &= IsNear(kPlace.Matrix(), kToBone[ui], kPlace.m_kMove.Length());
+			pkSkin->GetBones()[ui] = kBones[ui];
 			NiTransform& kTo = pkSkin->GetSkinToBoneTransforms()[ui];
 			kTo.m_Rotate = kPlace.Rotate();
 			kTo.m_Translate = kPlace.m_kMove;
 			kTo.m_fScale = kPlace.m_fScale;
-			for (size_t uj = 0; uj < kMesh.m_kPlaces.size(); ++uj)
-				for (int i = 0; i < 4; ++i)
-					if (kMesh.m_kWeights[uj][i] > 0.0f && kMesh.m_kWeightBones[uj][i] == (int)ui)
-						kHeld[ui].push_back(kPlace.Matrix() * kMesh.m_kPlaces[uj]);
+			kKept.push_back(kPlace.Matrix());
 		}
+		std::vector<std::vector<NiPoint3>> kHeld(kBones.size());
+		for (size_t uj = 0; uj < kMesh.m_kPlaces.size(); ++uj)
+			for (int i = 0; i < 4; ++i)
+				if (kMesh.m_kWeights[uj][i] > 0.0f)
+				{
+					const int iBone = kMesh.m_kWeightBones[uj][i];
+					kHeld[iBone].push_back(kKept[iBone] * kMesh.m_kPlaces[uj]);
+				}
 		for (size_t ui = 0; ui < kHeld.size(); ++ui)
 			pkSkin->GetBoneBounds()[ui] = BoundOf(kHeld[ui]);
 		pkMesh->AddModifier(pkSkin, false);
+		return bExact;
+	}
+
+	void AddSkin(SBuild& kBuild, const SModelMesh& kMesh, NiMesh* pkMesh)
+	{
+		std::vector<NiAVObject*> kBones;
+		std::vector<SAffine> kToBone;
+		for (size_t ui = 0; ui < kMesh.m_kBones.size(); ++ui)
+		{
+			const int iNode = kMesh.m_kBones[ui];
+			kBones.push_back(kBuild.m_kObjects[iNode]);
+			kToBone.push_back(Rest(kBuild.m_kPlaces[iNode], kBuild.m_kModel.m_kNodes[iNode].m_kWorld) * kMesh.m_kToBone[ui]);
+		}
+		NiTransform kSame;
+		kSame.MakeIdentity();
+		if (!SetSkin(pkMesh, kMesh, kBones, kToBone, kBuild.m_spRoot, kSame))
+			kBuild.m_kLost.insert(Tr("Les os étirés ou en miroir sont approchés"));
 	}
 
 	void BuildMaterials(SBuild& kBuild)
@@ -920,4 +948,334 @@ NiNodePtr ImportNodes(const std::string& kPath, const std::string& kNif, const S
 	}, kError))
 		return nullptr;
 	return spRoot;
+}
+
+// ---- A mesh in the place of another ----
+
+namespace
+{
+	// Without the update of Gamebryo, which would play the animations in the document.
+	SAffine WorldOf(const NiAVObject* pkObject)
+	{
+		SAffine kWorld;
+		for (; pkObject; pkObject = pkObject->GetParent())
+		{
+			SAffine kLocal;
+			for (int i = 0; i < 3; ++i)
+				for (int j = 0; j < 3; ++j)
+					kLocal.m[i][j] = pkObject->GetRotate().GetEntry(i, j) * pkObject->GetScale();
+			kLocal.t = pkObject->GetTranslate();
+			kWorld = kLocal * kWorld;
+		}
+		return kWorld;
+	}
+
+	SAffine FromTransform(const NiTransform& k)
+	{
+		SAffine kOut;
+		for (int i = 0; i < 3; ++i)
+			for (int j = 0; j < 3; ++j)
+				kOut.m[i][j] = k.m_Rotate.GetEntry(i, j) * k.m_fScale;
+		kOut.t = k.m_Translate;
+		return kOut;
+	}
+
+	NiAVObject* FindNode(NiAVObject* pkObject, const std::string& kName)
+	{
+		if (pkObject->GetName().Exists() && kName == (const char*)pkObject->GetName())
+			return pkObject;
+		if (NiNode* pkNode = NiDynamicCast(NiNode, pkObject))
+			for (unsigned int ui = 0; ui < pkNode->GetArrayCount(); ++ui)
+				if (NiAVObject* pkChild = pkNode->GetAt(ui))
+					if (NiAVObject* pkFound = FindNode(pkChild, kName))
+						return pkFound;
+		return nullptr;
+	}
+
+	// The skin a mesh has: where its vertices are and the bones that hold them.
+	struct SOldSkin
+	{
+		std::vector<NiAVObject*> m_kBones;
+		std::vector<SAffine> m_kToBone;
+		SAffine m_kFromScene;		// to the space of the skin
+		std::vector<NiPoint3> m_kPlaces;
+		std::vector<std::array<float, 4>> m_kWeights;
+		std::vector<std::array<int, 4>> m_kWeightBones;
+		NiAVObject* m_pkRootParent = nullptr;
+		NiTransform m_kRootToSkin;
+		int m_iTop = 0;				// the highest bone
+	};
+
+	SOldSkin ReadSkin(NiMesh* pkMesh, NiSkinningMeshModifier* pkSkin)
+	{
+		SOldSkin kOld;
+		if (!pkSkin->GetBoneCount())
+			return kOld;
+		for (NiUInt32 ui = 0; ui < pkSkin->GetBoneCount(); ++ui)
+		{
+			kOld.m_kBones.push_back(pkSkin->GetBones()[ui]);
+			kOld.m_kToBone.push_back(FromTransform(pkSkin->GetSkinToBoneTransforms()[ui]));
+		}
+		kOld.m_pkRootParent = pkSkin->GetRootBoneParent();
+		kOld.m_kRootToSkin = pkSkin->GetRootBoneParentToSkinTransform();
+		// By the highest bone, as BindPlace does for a model: the space of a skin is often not the one of the scene.
+		int iLeast = INT_MAX;
+		for (size_t ui = 0; ui < kOld.m_kBones.size(); ++ui)
+		{
+			int iDepth = 0;
+			for (const NiAVObject* pk = kOld.m_kBones[ui]; pk; pk = pk->GetParent())
+				++iDepth;
+			if (iDepth < iLeast)
+			{
+				iLeast = iDepth;
+				kOld.m_iTop = (int)ui;
+			}
+		}
+		kOld.m_kFromScene = (WorldOf(kOld.m_kBones[kOld.m_iTop]) * kOld.m_kToBone[kOld.m_iTop]).Inverse();
+		using S = NiCommonSemantics;
+		using E = NiDataStreamElement;
+		const NiUInt8 ucRead = NiDataStream::LOCK_TOOL_READ;
+		NiDataStreamElementLock kPlaces(pkMesh, S::POSITION_BP(), 0, E::F_FLOAT32_3, ucRead), kWeights(pkMesh, S::BLENDWEIGHT(), 0, E::F_FLOAT32_3, ucRead),
+			kBlend(pkMesh, S::BLENDINDICES(), 0, E::F_UINT8_4, ucRead), kPalette(pkMesh, S::BONE_PALETTE(), 0, E::F_UINT16_1, ucRead);
+		if (!kPlaces.IsLocked() || !kWeights.IsLocked() || !kBlend.IsLocked())
+			return kOld;
+		for (NiUInt32 uiPart = 0; uiPart < pkMesh->GetSubmeshCount(); ++uiPart)
+		{
+			auto itPlace = kPlaces.begin<NiPoint3>(uiPart);
+			auto itWeight = kWeights.begin<NiPoint3>(uiPart);
+			auto itBlend = kBlend.begin<std::array<NiUInt8, 4>>(uiPart);
+			for (NiUInt32 ui = 0; ui < kPlaces.count(uiPart); ++ui)
+			{
+				const NiPoint3 kWeight = itWeight[ui];
+				std::array<float, 4> af = {kWeight.x, kWeight.y, kWeight.z, (std::max)(0.0f, 1.0f - kWeight.x - kWeight.y - kWeight.z)};
+				std::array<int, 4> ai = {};
+				for (int i = 0; i < 4; ++i)
+				{
+					const NiUInt32 uiPlace = itBlend[ui][i];
+					ai[i] = !kPalette.IsLocked() ? (int)uiPlace : uiPlace < kPalette.count(uiPart) ? (int)kPalette.begin<NiUInt16>(uiPart)[uiPlace] : 0;
+					if (ai[i] >= (int)kOld.m_kBones.size() || af[i] < 1.0e-4f)
+						af[i] = 0.0f, ai[i] = 0;
+				}
+				kOld.m_kPlaces.push_back(itPlace[ui]);
+				kOld.m_kWeights.push_back(af);
+				kOld.m_kWeightBones.push_back(ai);
+			}
+		}
+		return kOld;
+	}
+
+	void Move(SModelMesh& kMesh, const SAffine& k)
+	{
+		if (kMesh.m_kNormals.empty())
+			MakeNormals(kMesh);
+		Bake(kMesh, k);
+	}
+
+	// Where the skin puts the vertices before any animation, by its highest bone.
+	SAffine BindPlace(const SModel& kModel, const SModelMesh& kMesh)
+	{
+		size_t uiTop = 0;
+		for (size_t ui = 1; ui < kMesh.m_kBones.size(); ++ui)
+			if (kMesh.m_kBones[ui] < kMesh.m_kBones[uiTop])
+				uiTop = ui;
+		return kModel.m_kNodes[kMesh.m_kBones[uiTop]].m_kWorld * kMesh.m_kToBone[uiTop];
+	}
+
+	void Join(SModelMesh& kTo, const SModelMesh& kMore)
+	{
+		const size_t uiOld = kTo.m_kPlaces.size(), uiNew = uiOld + kMore.m_kPlaces.size();
+		kTo.m_kPlaces.insert(kTo.m_kPlaces.end(), kMore.m_kPlaces.begin(), kMore.m_kPlaces.end());
+		kTo.m_kNormals.insert(kTo.m_kNormals.end(), kMore.m_kNormals.begin(), kMore.m_kNormals.end());
+		if (!kTo.m_kColors.empty() || !kMore.m_kColors.empty())
+		{
+			kTo.m_kColors.resize(uiOld, NiColorA(1.0f, 1.0f, 1.0f, 1.0f));
+			kTo.m_kColors.insert(kTo.m_kColors.end(), kMore.m_kColors.begin(), kMore.m_kColors.end());
+			kTo.m_kColors.resize(uiNew, NiColorA(1.0f, 1.0f, 1.0f, 1.0f));
+		}
+		kTo.m_kUvs.resize((std::max)(kTo.m_kUvs.size(), kMore.m_kUvs.size()));
+		for (size_t ui = 0; ui < kTo.m_kUvs.size(); ++ui)
+		{
+			kTo.m_kUvs[ui].resize(uiOld, NiPoint2(0.0f, 0.0f));
+			if (ui < kMore.m_kUvs.size())
+				kTo.m_kUvs[ui].insert(kTo.m_kUvs[ui].end(), kMore.m_kUvs[ui].begin(), kMore.m_kUvs[ui].end());
+			kTo.m_kUvs[ui].resize(uiNew, NiPoint2(0.0f, 0.0f));
+		}
+		for (const unsigned int ui : kMore.m_kTriangles)
+			kTo.m_kTriangles.push_back(ui + (unsigned int)uiOld);
+		kTo.m_kWeights.insert(kTo.m_kWeights.end(), kMore.m_kWeights.begin(), kMore.m_kWeights.end());
+		kTo.m_kWeightBones.insert(kTo.m_kWeightBones.end(), kMore.m_kWeightBones.begin(), kMore.m_kWeightBones.end());
+	}
+}
+
+bool ListMeshes(const std::string& kPath, std::vector<std::string>& kNames, std::string& kError)
+{
+	bool bRead = false;
+	SModel kModel;
+	if (!Guard([&] { bRead = LoadModel(kPath, kModel, kError); }, kError) || !bRead)
+		return false;
+	for (const SModelMesh& kMesh : kModel.m_kMeshes)
+		if (std::find(kNames.begin(), kNames.end(), kMesh.m_kName) == kNames.end())
+			kNames.push_back(kMesh.m_kName);
+	return true;
+}
+
+bool ReplaceMesh(NiMesh* pkMesh, const std::string& kPath, const SReplaceOptions& kOptions, std::vector<std::string>& kLost, std::string& kError)
+{
+	SModel kModel;
+	if (!LoadModel(kPath, kModel, kError))
+		return false;
+	Resize(kModel, kOptions.m_fScale);
+	NiSkinningMeshModifier* pkSkin = NiGetModifier(NiSkinningMeshModifier, pkMesh);
+	SOldSkin kOld;
+	if (pkSkin)
+	{
+		kOld = ReadSkin(pkMesh, pkSkin);
+		if (kOld.m_kPlaces.empty())		// without bones neither
+		{
+			kError = Tr("La peau de ce maillage n'a pas pu être lue.");
+			return false;
+		}
+	}
+	const bool bColors = pkMesh->FindStreamRef(NiCommonSemantics::COLOR(), 0) != nullptr;
+	SModelMesh kNew;
+	std::map<NiAVObject*, int> kPlaces;		// in the new list of bones
+	std::vector<NiAVObject*> kBones;
+	std::vector<SAffine> kToBone;
+	std::set<std::string> kUnknown;
+	std::set<int> kMaterials;
+	const SPlace* pkFrame = nullptr;
+	SPlace kFrame;
+	int iLent = 0;
+	const auto AddBone = [&](NiAVObject* pkBone)
+	{
+		const auto [itPlace, bNew] = kPlaces.try_emplace(pkBone, (int)kBones.size());
+		if (bNew)
+		{
+			kBones.push_back(pkBone);
+			const auto itOld = std::find(kOld.m_kBones.begin(), kOld.m_kBones.end(), pkBone);
+			// One the skin did not have: by where it is beside one that it had.
+			kToBone.push_back(itOld != kOld.m_kBones.end() ? kOld.m_kToBone[itOld - kOld.m_kBones.begin()] :
+				WorldOf(pkBone).Inverse() * kOld.m_kFromScene.Inverse());
+		}
+		return itPlace->second;
+	};
+	NiAVObject* pkTop = pkMesh;
+	while (pkTop->GetParent())
+		pkTop = pkTop->GetParent();
+	for (SModelMesh& kMesh : kModel.m_kMeshes)
+	{
+		if (!kOptions.m_kMesh.empty() && kMesh.m_kName != kOptions.m_kMesh)
+			continue;
+		kMaterials.insert(kMesh.m_iMaterial);
+		const bool bFromSkin = !kMesh.m_kBones.empty();
+		const SAffine kScene = bFromSkin ? BindPlace(kModel, kMesh) : kModel.m_kNodes[kMesh.m_iNode].m_kWorld;
+		if (!pkSkin)
+		{
+			// At the place of the old one, or where the file puts it in the scene.
+			if (!pkFrame)
+			{
+				kFrame = Nearest(kOptions.m_bScene || bFromSkin ? WorldOf(pkMesh) : kScene);
+				pkFrame = &kFrame;
+			}
+			if (kFrame.m_fScale <= 0.0f)
+			{
+				kError = Tr("Ce maillage a une taille nulle.");
+				return false;
+			}
+			Move(kMesh, kFrame.Matrix().Inverse() * kScene);
+			kMesh.m_kWeights.clear();
+			kMesh.m_kWeightBones.clear();
+			Join(kNew, kMesh);
+			continue;
+		}
+		Move(kMesh, kOld.m_kFromScene * kScene);
+		if (bFromSkin)
+		{
+			// The bones of the open file, by their names; for one it does not have, the nearest above.
+			std::vector<int> kFound;
+			for (const int iNode : kMesh.m_kBones)
+			{
+				NiAVObject* pkBone = nullptr;
+				for (int i = iNode; i >= 0 && !pkBone; i = kModel.m_kNodes[i].m_iParent)
+				{
+					for (NiAVObject* pk : kOld.m_kBones)
+						if (!pkBone && pk->GetName().Exists() && kModel.m_kNodes[i].m_kName == (const char*)pk->GetName())
+							pkBone = pk;
+					if (!pkBone)
+						pkBone = FindNode(pkTop, kModel.m_kNodes[i].m_kName);
+					if (pkBone == pkMesh)
+						pkBone = nullptr;
+					if (i == iNode && !pkBone)
+						kUnknown.insert(kModel.m_kNodes[i].m_kName);
+				}
+				kFound.push_back(AddBone(pkBone ? pkBone : kOld.m_kBones[kOld.m_iTop]));
+			}
+			if (kUnknown.size() == kMesh.m_kBones.size())
+			{
+				kError = Tr("Aucun os du modèle n'a le nom d'un os de ce fichier.");
+				return false;
+			}
+			for (std::array<int, 4>& ai : kMesh.m_kWeightBones)
+				for (int& i : ai)
+					i = kFound[i];
+		}
+		else
+			for (const NiPoint3& kPoint : kMesh.m_kPlaces)
+			{
+				// Held as the nearest vertex of the old mesh.
+				size_t uiNear = 0;
+				float fNear = FLT_MAX;
+				for (size_t ui = 0; ui < kOld.m_kPlaces.size(); ++ui)
+				{
+					const NiPoint3 k = kOld.m_kPlaces[ui] - kPoint;
+					if (const float f = k.x * k.x + k.y * k.y + k.z * k.z; f < fNear)
+					{
+						fNear = f;
+						uiNear = ui;
+					}
+				}
+				std::array<int, 4> ai = kOld.m_kWeightBones[uiNear];
+				for (int i = 0; i < 4; ++i)
+					ai[i] = kOld.m_kWeights[uiNear][i] > 0.0f ? AddBone(kOld.m_kBones[ai[i]]) : 0;
+				kMesh.m_kWeights.push_back(kOld.m_kWeights[uiNear]);
+				kMesh.m_kWeightBones.push_back(ai);
+				++iLent;
+			}
+		Join(kNew, kMesh);
+	}
+	if (kNew.m_kTriangles.empty())
+	{
+		kError = Tr("Ce fichier n'a pas de maillage.");
+		return false;
+	}
+	// The colors of the vertices are for the material that stays: white changes nothing.
+	if (bColors && kNew.m_kColors.empty())
+		kNew.m_kColors.assign(kNew.m_kPlaces.size(), NiColorA(1.0f, 1.0f, 1.0f, 1.0f));
+	for (size_t ui = 0; ui < kBones.size(); ++ui)
+		kNew.m_kBones.push_back((int)ui);
+
+	while (pkMesh->GetModifierCount())
+	{
+		NiMeshModifier* pkModifier = pkMesh->GetModifierAt(0);
+		if (pkModifier != pkSkin)
+			kLost.push_back(std::string(Tr("Le modificateur ")) + pkModifier->GetRTTI()->GetName());
+		if (!pkMesh->RemoveModifierAt(0))
+			break;
+	}
+	pkMesh->RemoveAllStreamRefs();
+	FillMesh(pkMesh, kNew);
+	if (pkSkin)
+		SetSkin(pkMesh, kNew, kBones, kToBone, kOld.m_pkRootParent, kOld.m_kRootToSkin);
+	if (!kUnknown.empty())
+	{
+		std::string kNames;
+		for (const std::string& kName : kUnknown)
+			kNames += (kNames.empty() ? "" : ", ") + kName;
+		kLost.push_back(Tr("Ces os ne sont pas dans le fichier, leur parent les remplace : ") + kNames);
+	}
+	if (iLent)
+		kLost.push_back(Tr("Le modèle n'a pas d'os : ceux de l'ancien maillage lui sont donnés, à vérifier avec une animation"));
+	if (kMaterials.size() > 1)
+		kLost.push_back(Tr("Les différents matériaux du modèle : l'objet n'en garde qu'un, le sien"));
+	return true;
 }

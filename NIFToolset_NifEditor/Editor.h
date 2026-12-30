@@ -48,6 +48,8 @@ private:
 
 	void DrawImport();
 	void Import();
+	bool ImportReplace();
+	void AskReplace();
 	bool OpenFile(const std::string& kPath);
 	bool SaveAnimations();
 	void AskOpen();
@@ -81,7 +83,15 @@ private:
 
 	std::string m_kImport;				// the model to import, while its window is shown
 	std::string m_kImportTo;
-	bool m_bImportInside = false;
+	enum EImport
+	{
+		IMPORT_NEW,			// to a new .nif
+		IMPORT_INSIDE,		// under the chosen node
+		IMPORT_REPLACE,		// in the place of the chosen mesh
+	};
+	EImport m_eImport = IMPORT_NEW;
+	std::vector<std::string> m_kImportMeshes;
+	SReplaceOptions m_kReplaceOptions;
 	bool m_bOpenImport = false;
 	SImportOptions m_kImportOptions;
 	bool m_bShowAdd = false;
