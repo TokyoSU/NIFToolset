@@ -10,6 +10,7 @@
   <Project Path="NIFToolset_DirectX9/NIFToolset_DirectX9.vcxproj" Id="a7328ddb-f57a-4a04-a6c4-e25d063d4a20" />
   <Project Path="NIFToolset_Efd/NIFToolset_Efd.vcxproj" Id="dc963323-c765-43c7-8c97-d175f264392a" />
   <Project Path="NIFToolset_Floodgate/NIFToolset_Floodgate.vcxproj" Id="7866e746-49f3-4ed5-a4a5-f5277a674909" />
+  <Project Path="NIFToolset_ImGui/NIFToolset_ImGui.vcxproj" Id="5e7b9a34-61c8-4f0d-8b2e-d94c17a3f682" />
   <Project Path="NIFToolset_Main/NIFToolset_Main.vcxproj" Id="41e0625a-504b-4c57-a03b-73e37569053c" />
   <Project Path="NIFToolset_Mesh/NIFToolset_Mesh.vcxproj" Id="3978e468-f320-4b52-bcff-43be4863ea67" />
   <Project Path="NIFToolset_Particle/NIFToolset_Particle.vcxproj" Id="17a952a6-7d88-45f3-a58d-fffe7cc1d494" />

@@ -21,6 +21,7 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 - **Image formats** — Load BMP, TGA, SGI, and DDS textures through the image readers in `NIFToolset_Main`.
 - **Scene queries** — Use collision bounds and picking to query geometry, and rooms and portals to cull scene objects.
 - **Audio** — Play WAV, OGG, MP3, and FLAC files in 2D or 3D with `NiOpenALAudioSystem`, from memory or streamed from disk.
+- **Tool interface** — Draw Dear ImGui windows with docking, notifications and message boxes on Direct3D 9 with `NIFToolset_ImGui`.
 - **Video** — Play MP4 files into a dynamic texture with `NiVideoPlayer`. The pictures follow the audio clock.
 
 ---
@@ -33,6 +34,7 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 | bgfx and bx | The renderer uses bgfx for graphics and bx for math. Its Visual Studio project selects static vcpkg packages. |
 | dxsdk-d3dx | The Direct3D 9 project uses the D3DX9 headers, import library, and matching runtime DLLs from vcpkg. |
 | openal-soft and libsndfile | `NIFToolset_Audio` uses OpenAL Soft for playback and libsndfile to decode files. Both are static vcpkg packages under the LGPL. |
+| Dear ImGui | `NIFToolset_ImGui` uses the docking version of Dear ImGui, a static vcpkg package under the MIT license. |
 | Media Foundation | `NIFToolset_Video` decodes with the Media Foundation of Windows. It needs no package. |
 | bgfx shader compiler | The shader build expects `shaderc.exe` in `NIFToolset_BgfxRenderer/Shaders/` and needs the matching `bgfx_shader.sh` include. |
 
@@ -45,7 +47,7 @@ EFD builds its own adapted copy of **TinyXML 2.5.3**. It includes SAX callbacks 
 1. Install the C++ toolset and Windows SDK listed above. From a terminal where `vcpkg` is available, install the renderer dependencies for your target and enable Visual Studio integration. For an x64 build, run the following commands.
 
    ```bat
-   vcpkg install bgfx:x64-windows-static dxsdk-d3dx:x64-windows-static openal-soft:x64-windows-static libsndfile:x64-windows-static
+   vcpkg install bgfx:x64-windows-static dxsdk-d3dx:x64-windows-static openal-soft:x64-windows-static libsndfile:x64-windows-static "imgui[docking-experimental,dx9-binding,win32-binding,freetype]:x64-windows-static"
    vcpkg integrate install
    ```
 
