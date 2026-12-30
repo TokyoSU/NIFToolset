@@ -1,4 +1,5 @@
 #include "NifFile.h"
+#include "Lang.h"
 #include "Guard.h"
 #include "KfmFile.h"
 #include <NiKFMTool.h>
@@ -236,7 +237,7 @@ bool PutInPlace(const std::string& kNew, const std::string& kPath, std::string& 
 			kCopy = kPath + acDate + "-" + std::to_string(i) + ".bak";
 		if (!CopyFileA(kPath.c_str(), kCopy.c_str(), TRUE))
 		{
-			kError = "La copie de sauvegarde n'a pas pu être faite : le fichier n'a pas été touché.";
+			kError = Tr("La copie de sauvegarde n'a pas pu être faite : le fichier n'a pas été touché.");
 			DeleteFileA(kNew.c_str());
 			return false;
 		}
@@ -244,7 +245,7 @@ bool PutInPlace(const std::string& kNew, const std::string& kPath, std::string& 
 	}
 	if (MoveFileExA(kNew.c_str(), kPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
 		return true;
-	kError = "Le fichier n'a pas pu être remplacé (dossier protégé ou fichier utilisé).";
+	kError = Tr("Le fichier n'a pas pu être remplacé (dossier protégé ou fichier utilisé).");
 	DeleteFileA(kNew.c_str());
 	return false;
 }

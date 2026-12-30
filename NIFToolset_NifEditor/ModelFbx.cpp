@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "Lang.h"
 #include "ufbx/ufbx.h"
 #include <algorithm>
 #include <filesystem>
@@ -58,7 +59,7 @@ namespace
 		kMaterial.m_bBlend = fAlpha < 0.999f || kFrom.pbr.opacity.texture || kFrom.fbx.transparency_color.texture;
 		kMaterial.m_bTwoSided = kFrom.features.double_sided.enabled;
 		if (kFrom.pbr.emission_color.texture)
-			kLost.insert("Les textures d'émission");
+			kLost.insert(Tr("Les textures d'émission"));
 		else if (kFrom.pbr.emission_color.has_value)
 		{
 			const float f = kFrom.pbr.emission_factor.has_value ? (float)kFrom.pbr.emission_factor.value_real : 1.0f;
@@ -66,15 +67,15 @@ namespace
 			kMaterial.m_kEmissive = NiColor((std::min)((float)k.x * f, 1.0f), (std::min)((float)k.y * f, 1.0f), (std::min)((float)k.z * f, 1.0f));
 		}
 		if (kFrom.pbr.normal_map.texture || kFrom.fbx.bump.texture)
-			kLost.insert("Les textures de normales");
+			kLost.insert(Tr("Les textures de normales"));
 		if (kFrom.pbr.metalness.texture || kFrom.pbr.roughness.texture || kFrom.fbx.specular_color.texture)
-			kLost.insert("Les textures de reflets");
+			kLost.insert(Tr("Les textures de reflets"));
 		if (!pkTexture)
 			return kMaterial;
 		kMaterial.m_bRepeatU = pkTexture->wrap_u == UFBX_WRAP_REPEAT;
 		kMaterial.m_bRepeatV = pkTexture->wrap_v == UFBX_WRAP_REPEAT;
 		if (pkTexture->has_uv_transform)
-			kLost.insert("Les déplacements de textures (à refaire dans la vue matériau)");
+			kLost.insert(Tr("Les déplacements de textures (à refaire dans la vue matériau)"));
 		if (pkTexture->content.size)
 			kMaterial.m_kImage.assign((const char*)pkTexture->content.data, (const char*)pkTexture->content.data + pkTexture->content.size);
 		// The path is often the one of another computer: the image may be beside the model.
@@ -196,7 +197,7 @@ namespace
 			if (kHeld.size() > 4)
 			{
 				kHeld.resize(4);
-				kLost.insert("Plus de 4 os par sommet : les 4 plus forts sont gardés");
+				kLost.insert(Tr("Plus de 4 os par sommet : les 4 plus forts sont gardés"));
 			}
 			if (kHeld.empty())
 			{
@@ -240,7 +241,7 @@ bool LoadFbx(const std::string& kPath, SModel& kModel, std::string& kError)
 	const std::shared_ptr<ufbx_scene> spScene(ufbx_load_file((const char*)kUtf8.c_str(), &kOptions, &kProblem), ufbx_free_scene);
 	if (!spScene)
 	{
-		kError = "Ce fichier FBX n'a pas pu être lu :\n" + std::string(kProblem.description.data, kProblem.description.length);
+		kError = Tr("Ce fichier FBX n'a pas pu être lu :\n") + std::string(kProblem.description.data, kProblem.description.length);
 		if (kProblem.info_length)
 			kError += " (" + std::string(kProblem.info, kProblem.info_length) + ")";
 		return false;
@@ -259,11 +260,11 @@ bool LoadFbx(const std::string& kPath, SModel& kModel, std::string& kError)
 		kNode.m_kWorld = Matrix(kNodes[ui]->node_to_world);
 		kModel.m_kNodes.push_back(kNode);
 		if (kNodes[ui]->camera)
-			kLost.insert("Les caméras");
+			kLost.insert(Tr("Les caméras"));
 		if (kNodes[ui]->light)
-			kLost.insert("Les lumières");
+			kLost.insert(Tr("Les lumières"));
 		if (kNodes[ui]->attrib_type == UFBX_ELEMENT_NURBS_SURFACE || kNodes[ui]->attrib_type == UFBX_ELEMENT_NURBS_CURVE || kNodes[ui]->attrib_type == UFBX_ELEMENT_LINE_CURVE)
-			kLost.insert("Les courbes et les surfaces NURBS");
+			kLost.insert(Tr("Les courbes et les surfaces NURBS"));
 	}
 	for (size_t ui = 0; ui < kScene.materials.count; ++ui)
 		kModel.m_kMaterials.push_back(ReadMaterial(*kScene.materials.data[ui], kPath, kLost));
@@ -274,11 +275,11 @@ bool LoadFbx(const std::string& kPath, SModel& kModel, std::string& kError)
 			continue;
 		const ufbx_mesh& kFrom = *kNode.mesh;
 		if (kFrom.blend_deformers.count)
-			kLost.insert("Les formes (morph)");
+			kLost.insert(Tr("Les formes (morph)"));
 		if (kFrom.uv_sets.count > 4)
-			kLost.insert("Les jeux d'UV après le quatrième");
+			kLost.insert(Tr("Les jeux d'UV après le quatrième"));
 		if (kFrom.skin_deformers.count > 1)
-			kLost.insert("La seconde peau d'un maillage");
+			kLost.insert(Tr("La seconde peau d'un maillage"));
 		const SAffine kToNode = Matrix(kNode.geometry_to_node);
 		for (size_t uj = 0; uj < kFrom.material_parts.count; ++uj)
 		{

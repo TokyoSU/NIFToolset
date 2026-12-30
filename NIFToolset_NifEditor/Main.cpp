@@ -4,6 +4,7 @@
 // --script plays the commands of CScript, then leaves.
 //   NifEditor --check <folder> <report> <part> <parts>
 //   NifEditor --test <file.nif> <report>
+#include "Lang.h"
 #include "Editor.h"
 #include "Guard.h"
 #include "Messages.h"
@@ -78,6 +79,14 @@ namespace
 		return kFind.m_kArea;
 	}
 
+	// Without ImGui: before it starts, or after a crash. The texts are in UTF-8.
+	void ShowBox(HWND hWnd, const char* pcText)
+	{
+		std::wstring kWide(MultiByteToWideChar(CP_UTF8, 0, pcText, -1, nullptr, 0), 0);
+		MultiByteToWideChar(CP_UTF8, 0, pcText, -1, kWide.data(), (int)kWide.size());
+		MessageBoxW(hWnd, kWide.c_str(), L"NIF Editor", MB_ICONERROR);
+	}
+
 	int RunEditor(HINSTANCE hInstance)
 	{
 		std::string kFile, kCapture, kScript;
@@ -107,6 +116,9 @@ namespace
 		NiMaterial::SetDefaultWorkingDirectory(kShaders.c_str());
 		NiImageConverter::SetImageConverter(NiNew NiDevImageConverter);
 		NifRules::Init();			// tries every class: what Gamebryo says about it means nothing
+		const std::string kSettings = (std::filesystem::path(acExe).parent_path() / "NifEditor.ini").string();
+		LoadLanguage(kSettings);
+		g_kEditor.SetSettings(kSettings);
 		Messages::Start((std::filesystem::path(acExe).parent_path() / "log").string());
 
 		WNDCLASSEXA kClass = {sizeof(kClass)};
@@ -129,9 +141,9 @@ namespace
 		std::string kError;
 		if (!g_kEditor.Create(hWnd, kClient.right, kClient.bottom, kError))
 		{
-			Messages::Log(NiImGui::LEVEL_ERROR, "Démarrage impossible : " + kError);
+			Messages::Log(NiImGui::LEVEL_ERROR, Tr("Démarrage impossible : ") + kError);
 			if (kCapture.empty())
-				MessageBoxA(hWnd, kError.c_str(), "NIF Editor", MB_ICONERROR);
+				ShowBox(hWnd, kError.c_str());
 			return 1;
 		}
 		g_bReady = true;
@@ -172,10 +184,10 @@ namespace
 			{
 				g_bReady = false;
 				const std::string kRescued = g_kEditor.Rescue();
-				Messages::Log(NiImGui::LEVEL_ERROR, "Plantage : " + kCrash + (kRescued.empty() ? "" : "\nChangements gardés dans : " + kRescued));
+				Messages::Log(NiImGui::LEVEL_ERROR, Tr("Plantage : ") + kCrash + (kRescued.empty() ? "" : Tr("\nChangements gardés dans : ") + kRescued));
 				if (!spScript)
-					MessageBoxA(hWnd, ("L'éditeur doit se fermer.\n\n" + (kRescued.empty() ? "" : "Tes changements sont dans :\n" + kRescued + "\n\n") +
-						kCrash).c_str(), "NIF Editor", MB_ICONERROR);
+					ShowBox(hWnd, (Tr("L'éditeur doit se fermer.\n\n") + (kRescued.empty() ? "" : Tr("Tes changements sont dans :\n") + kRescued + "\n\n") +
+						kCrash).c_str());
 				TerminateProcess(GetCurrentProcess(), 2);	// the state of the engine is not known any more
 			}
 			if (!kCapture.empty() && iFrame == 20)

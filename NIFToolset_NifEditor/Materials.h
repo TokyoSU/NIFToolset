@@ -86,6 +86,7 @@ private:
 	int m_iObject = -1;
 	const void* m_pkLastSelected = nullptr;	// only compared
 	unsigned int m_uiRevision = 0;
+	int m_iLanguage = 0;					// of the nodes shown
 	std::set<int> m_kShown;					// the blocks in the nodes
 	std::string m_kLastNode;
 	CPlace m_kPopup;

@@ -1,4 +1,5 @@
 #include "Animations.h"
+#include "Lang.h"
 #include "Dialogs.h"
 #include "Messages.h"
 #include <NiKFMTool.h>
@@ -10,7 +11,7 @@
 
 namespace
 {
-	const char* const KF_TYPES = "Animations KF\0*.kf\0Tous les fichiers\0*.*\0";
+	const char* const KF_TYPES = "Animations KF|*.kf|Tous les fichiers|*.*";
 
 	bool TransitionType(const char* pcLabel, int& iType, int iMost)
 	{
@@ -44,7 +45,7 @@ bool CAnimations::Open(const std::string& kPath, std::string& kError)
 	kNew.m_kSaved = kNew.m_kKfm;
 	*this = std::move(kNew);
 	if (!kMissing.empty())
-		Messages::Notify(NiImGui::LEVEL_WARNING, std::to_string(kMissing.size()) + " séquence(s) sans fichier .kf, par exemple " + kMissing[0]);
+		Messages::Notify(NiImGui::LEVEL_WARNING, std::to_string(kMissing.size()) + Tr(" séquence(s) sans fichier .kf, par exemple ") + kMissing[0]);
 	return true;
 }
 
@@ -94,8 +95,8 @@ void CAnimations::Play(CNifView& kView, const SKfmSequence& kSequence)
 	const auto kFound = std::find(kFile.m_kNames.begin(), kFile.m_kNames.end(), kSequence.m_kName);
 	if (!kFile.m_kBytes || kFound == kFile.m_kNames.end())
 	{
-		Messages::Notify(NiImGui::LEVEL_ERROR, !kFile.m_kBytes ? "Fichier introuvable : " + kSequence.m_kFile :
-			"« " + kSequence.m_kName + " » n'est pas dans " + kSequence.m_kFile);
+		Messages::Notify(NiImGui::LEVEL_ERROR, !kFile.m_kBytes ? Tr("Fichier introuvable : ") + kSequence.m_kFile :
+			Tr("« ") + kSequence.m_kName + Tr(" » n'est pas dans ") + kSequence.m_kFile);
 		return;
 	}
 	kView.Play(kFile.m_kBytes, (int)(kFound - kFile.m_kNames.begin()));
@@ -106,7 +107,7 @@ void CAnimations::AddFile(const std::string& kPath, SKfm& kKfm)
 	const SFile& kFile = GetFile(kPath);
 	if (kFile.m_kNames.empty())
 	{
-		Messages::Show(NiImGui::LEVEL_ERROR, "Aucune séquence", "Ce fichier ne contient pas de séquence d'animation :\n" + kPath);
+		Messages::Show(NiImGui::LEVEL_ERROR, Tr("Aucune séquence"), Tr("Ce fichier ne contient pas de séquence d'animation :\n") + kPath);
 		return;
 	}
 	std::error_code kCode;
@@ -127,16 +128,16 @@ void CAnimations::AddFile(const std::string& kPath, SKfm& kKfm)
 		m_iSelected = (int)kKfm.m_kSequences.size() - 1;
 		++iAdded;
 	}
-	Messages::Notify(iAdded ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_INFO, iAdded ? std::to_string(iAdded) + " séquence(s) ajoutée(s)" :
-		"Les séquences de ce fichier y sont déjà");
+	Messages::Notify(iAdded ? NiImGui::LEVEL_SUCCESS : NiImGui::LEVEL_INFO, iAdded ? std::to_string(iAdded) + Tr(" séquence(s) ajoutée(s)") :
+		Tr("Les séquences de ce fichier y sont déjà"));
 }
 
 void CAnimations::DrawSequences(HWND hWnd, CNifView& kView, SKfm& kKfm)
 {
 	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
-	ImGui::InputTextWithHint("##filtre", "Chercher une séquence", &m_kFilter);
+	ImGui::InputTextWithHint("##filtre", Tr("Chercher une séquence"), &m_kFilter);
 	ImGui::SameLine();
-	if (ImGui::Button("Ajouter un .kf..."))
+	if (ImGui::Button(Tr("Ajouter un .kf...")))
 	{
 		const std::string kPath = AskFile(hWnd, false, {}, KF_TYPES, "kf");
 		if (!kPath.empty())
@@ -144,7 +145,7 @@ void CAnimations::DrawSequences(HWND hWnd, CNifView& kView, SKfm& kKfm)
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled(m_iSelected < 0);
-	if (ImGui::Button("Retirer") && m_iSelected < (int)kKfm.m_kSequences.size())
+	if (ImGui::Button(Tr("Retirer")) && m_iSelected < (int)kKfm.m_kSequences.size())
 	{
 		// The others do not go to it any more.
 		const unsigned int uiId = kKfm.m_kSequences[m_iSelected].m_uiId;
@@ -162,9 +163,9 @@ void CAnimations::DrawSequences(HWND hWnd, CNifView& kView, SKfm& kKfm)
 	ImGui::EndDisabled();
 	if (!ImGui::BeginTable("sequences", 3, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		return;
-	ImGui::TableSetupColumn("Numéro", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4);
-	ImGui::TableSetupColumn("Nom");
-	ImGui::TableSetupColumn("Fichier");
+	ImGui::TableSetupColumn(Tr("Numéro"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4);
+	ImGui::TableSetupColumn(Tr("Nom"));
+	ImGui::TableSetupColumn(Tr("Fichier"));
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableHeadersRow();
 	for (int i = 0; i < (int)kKfm.m_kSequences.size(); ++i)
@@ -184,7 +185,7 @@ void CAnimations::DrawSequences(HWND hWnd, CNifView& kView, SKfm& kKfm)
 		ImGui::PopID();
 		ImGui::TableNextColumn();
 		if (kSequence.m_kName.empty())
-			ImGui::TextColored(NiImGui::LevelColor(NiImGui::LEVEL_ERROR), "sans nom");
+			ImGui::TextColored(NiImGui::LevelColor(NiImGui::LEVEL_ERROR), Tr("sans nom"));
 		else
 			ImGui::TextUnformatted(kSequence.m_kName.c_str());
 		ImGui::TableNextColumn();
@@ -196,30 +197,30 @@ void CAnimations::DrawSequences(HWND hWnd, CNifView& kView, SKfm& kKfm)
 void CAnimations::DrawSequence(SKfm& kKfm)
 {
 	ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
-	if (ImGui::CollapsingHeader("Modèle et réglages"))
+	if (ImGui::CollapsingHeader(Tr("Modèle et réglages")))
 	{
-		ImGui::InputText("Modèle", &kKfm.m_kModel);
-		ImGui::InputText("Racine", &kKfm.m_kRoot);
-		TransitionType("Transition synchro", kKfm.m_iSyncType, NiKFMTool::TYPE_CHAIN);
-		ImGui::DragFloat("Durée synchro (s)", &kKfm.m_fSyncDuration, 0.01f, 0.0f, 100.0f);
-		TransitionType("Transition sans synchro", kKfm.m_iOtherType, NiKFMTool::TYPE_CHAIN);
-		ImGui::DragFloat("Durée sans synchro (s)", &kKfm.m_fOtherDuration, 0.01f, 0.0f, 100.0f);
-		ImGui::TextDisabled("%zu groupe(s) de séquences", kKfm.m_kGroups.size());
+		ImGui::InputText(Tr("Modèle"), &kKfm.m_kModel);
+		ImGui::InputText(Tr("Racine"), &kKfm.m_kRoot);
+		TransitionType(Tr("Transition synchro"), kKfm.m_iSyncType, NiKFMTool::TYPE_CHAIN);
+		ImGui::DragFloat(Tr("Durée synchro (s)"), &kKfm.m_fSyncDuration, 0.01f, 0.0f, 100.0f);
+		TransitionType(Tr("Transition sans synchro"), kKfm.m_iOtherType, NiKFMTool::TYPE_CHAIN);
+		ImGui::DragFloat(Tr("Durée sans synchro (s)"), &kKfm.m_fOtherDuration, 0.01f, 0.0f, 100.0f);
+		ImGui::TextDisabled(Tr("%zu groupe(s) de séquences"), kKfm.m_kGroups.size());
 	}
 	if (m_iSelected < 0 || m_iSelected >= (int)kKfm.m_kSequences.size())
 	{
 		ImGui::PopItemWidth();
-		ImGui::TextDisabled("Choisis une séquence.");
+		ImGui::TextDisabled(Tr("Choisis une séquence."));
 		return;
 	}
 	SKfmSequence& kSequence = kKfm.m_kSequences[m_iSelected];
-	ImGui::SeparatorText("Séquence");
+	ImGui::SeparatorText(Tr("Séquence"));
 	int iId = (int)kSequence.m_uiId;
-	if (ImGui::InputInt("Numéro", &iId, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && iId >= 0 && iId != (int)kSequence.m_uiId)
+	if (ImGui::InputInt(Tr("Numéro"), &iId, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && iId >= 0 && iId != (int)kSequence.m_uiId)
 	{
 		const unsigned int uiOld = kSequence.m_uiId, uiNew = (unsigned int)iId;
 		if (std::any_of(kKfm.m_kSequences.begin(), kKfm.m_kSequences.end(), [&](const SKfmSequence& k) { return k.m_uiId == uiNew; }))
-			Messages::Notify(NiImGui::LEVEL_ERROR, "Le numéro " + std::to_string(uiNew) + " est déjà pris");
+			Messages::Notify(NiImGui::LEVEL_ERROR, Tr("Le numéro ") + std::to_string(uiNew) + Tr(" est déjà pris"));
 		else
 		{
 			// What pointed to it follows.
@@ -255,11 +256,11 @@ void CAnimations::DrawSequence(SKfm& kKfm)
 			return;
 		}
 	}
-	ImGui::InputText("Nom", &kSequence.m_kName);
-	ImGui::InputText("Fichier", &kSequence.m_kFile);
+	ImGui::InputText(Tr("Nom"), &kSequence.m_kName);
+	ImGui::InputText(Tr("Fichier"), &kSequence.m_kFile);
 	ImGui::PopItemWidth();
-	ImGui::SeparatorText("Transitions");
-	if (ImGui::Button("Ajouter vers..."))
+	ImGui::SeparatorText(Tr("Transitions"));
+	if (ImGui::Button(Tr("Ajouter vers...")))
 		ImGui::OpenPopup("vers");
 	if (ImGui::BeginPopup("vers"))
 	{
@@ -284,9 +285,9 @@ void CAnimations::DrawSequence(SKfm& kKfm)
 	}
 	if (!ImGui::BeginTable("transitions", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV))
 		return;
-	ImGui::TableSetupColumn("Vers", ImGuiTableColumnFlags_WidthStretch, 0.35f);
+	ImGui::TableSetupColumn(Tr("Vers"), ImGuiTableColumnFlags_WidthStretch, 0.35f);
 	ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 0.4f);
-	ImGui::TableSetupColumn("Durée (s)", ImGuiTableColumnFlags_WidthStretch, 0.25f);
+	ImGui::TableSetupColumn(Tr("Durée (s)"), ImGuiTableColumnFlags_WidthStretch, 0.25f);
 	ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.8f);
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableHeadersRow();
@@ -297,7 +298,7 @@ void CAnimations::DrawSequence(SKfm& kKfm)
 		ImGui::PushID(i);
 		ImGui::TableNextRow();
 		ImGui::TableNextColumn();
-		std::string kName = "introuvable";
+		std::string kName = Tr("introuvable");
 		for (const SKfmSequence& kOther : kKfm.m_kSequences)
 			if (kOther.m_uiId == kTransition.m_uiTo)
 				kName = kOther.m_kName;
@@ -306,7 +307,7 @@ void CAnimations::DrawSequence(SKfm& kKfm)
 		ImGui::SetNextItemWidth(-FLT_MIN);
 		// A chain has its own list, which is kept but not changed here.
 		if (kTransition.m_iType == NiKFMTool::TYPE_CHAIN)
-			ImGui::Text("Chaîne (%zu)", kTransition.m_kChain.size());
+			ImGui::Text(Tr("Chaîne (%zu)"), kTransition.m_kChain.size());
 		else
 		{
 			int iType = kTransition.m_iType;
@@ -359,17 +360,17 @@ void CAnimations::DrawFileSequences(const CNifDocument& kDocument, CNifView& kVi
 			kView.Play(kDocument.GetBytes(), iSequence);
 		}
 		ImGui::SameLine();
-		ImGui::TextDisabled("%.2f s, %u courbe(s)", pkSequence->GetDurationDivFreq(), pkSequence->GetNumEvaluators());
+		ImGui::TextDisabled(Tr("%.2f s, %u courbe(s)"), pkSequence->GetDurationDivFreq(), pkSequence->GetNumEvaluators());
 		ImGui::PopID();
 		++iSequence;
 	}
 	if (!iSequence)
-		ImGui::TextWrapped("Ouvre un .kfm ou un .kf, ou dépose-le dans la fenêtre.");
+		ImGui::TextWrapped(Tr("Ouvre un .kfm ou un .kf, ou dépose-le dans la fenêtre."));
 }
 
 void CAnimations::Draw(HWND hWnd, const CNifDocument& kDocument, CNifView& kView)
 {
-	if (!ImGui::Begin("Animations"))
+	if (!ImGui::Begin(Title("Animations").c_str()))
 	{
 		m_bFocused = false;
 		ImGui::End();
@@ -378,7 +379,7 @@ void CAnimations::Draw(HWND hWnd, const CNifDocument& kDocument, CNifView& kView
 	m_bFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
 	if (kView.IsPlaying())
 	{
-		if (ImGui::Button("Arrêter"))
+		if (ImGui::Button(Tr("Arrêter")))
 		{
 			kView.Stop();
 			m_iPlaying = -1;
@@ -387,14 +388,14 @@ void CAnimations::Draw(HWND hWnd, const CNifDocument& kDocument, CNifView& kView
 	}
 	if (!IsOpen())
 	{
-		ImGui::TextDisabled("Clique une séquence pour la jouer.");
+		ImGui::TextDisabled(Tr("Clique une séquence pour la jouer."));
 		DrawFileSequences(kDocument, kView);
 		ImGui::End();
 		return;
 	}
 	ImGui::Text("%s%s", IsDirty() ? "* " : "", std::filesystem::path(m_kPath).filename().string().c_str());
 	ImGui::SameLine();
-	ImGui::TextDisabled("%zu séquences. Clique pour jouer.", m_kKfm.m_kSequences.size());
+	ImGui::TextDisabled(Tr("%zu séquences. Clique pour jouer."), m_kKfm.m_kSequences.size());
 
 	SKfm kKfm = m_kKfm;
 	if (ImGui::BeginTable("cotes", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV, ImGui::GetContentRegionAvail()))

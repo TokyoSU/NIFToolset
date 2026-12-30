@@ -13,6 +13,7 @@
 class CEditor
 {
 public:
+	void SetSettings(const std::string& kFile) { m_kSettings = kFile; }
 	bool Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std::string& kError);
 	void Shutdown();
 	void Frame(float fSeconds);
@@ -69,12 +70,14 @@ private:
 	std::string m_kTitle;
 	std::string m_kViewError;			// what was already said about the 3D view
 	std::vector<std::string> m_kMissing;
+	std::string m_kSettings;			// the file of the language
+	int m_iLanguage = -1;				// the one just chosen
 	std::string m_kCapture;
 	bool m_bCaptureView = false;		// the 3D view only
 	bool m_bQuit = false;
 	bool m_bNewLayout = false;
 	int m_iFramesToFront = 0;			// before this window comes in front
-	const char* m_pcFront = "Matériau";
+	const char* m_pcFront = "###Matériau";
 
 	std::string m_kImport;				// the model to import, while its window is shown
 	std::string m_kImportTo;

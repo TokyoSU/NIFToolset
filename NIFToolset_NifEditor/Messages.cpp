@@ -1,4 +1,5 @@
 #include "Messages.h"
+#include "Lang.h"
 #include <NiLog.h>
 #include <atomic>
 #include <ctime>
@@ -49,7 +50,7 @@ namespace
 		if (!g_spLog || iTimes > MOST_TIMES)
 			return;
 		const spdlog::level::level_enum eTo = eLevel >= NI_LOG_ERROR ? spdlog::level::err : eLevel == NI_LOG_WARNING ? spdlog::level::warn : spdlog::level::info;
-		g_spLog->log(eTo, "[Gamebryo] {}{}", kText, iTimes == MOST_TIMES ? " (ne sera plus répété)" : "");
+		g_spLog->log(eTo, "[Gamebryo] {}{}", kText, iTimes == MOST_TIMES ? Tr(" (ne sera plus répété)") : "");
 	}
 }
 

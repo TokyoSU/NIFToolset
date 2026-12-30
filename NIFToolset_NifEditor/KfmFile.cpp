@@ -1,4 +1,5 @@
 #include "KfmFile.h"
+#include "Lang.h"
 #include "Guard.h"
 #include "NifDocument.h"
 #include <NiKFMTool.h>
@@ -23,7 +24,7 @@ namespace
 const char* KfmTransitionName(int iType)
 {
 	static const char* const s_apcNames[] = {"Mélange", "Morph", "Fondu", "Chaîne", "Par défaut (synchro)", "Par défaut (sans synchro)", "Invalide"};
-	return iType >= 0 && iType < (int)std::size(s_apcNames) ? s_apcNames[iType] : "?";
+	return iType >= 0 && iType < (int)std::size(s_apcNames) ? Tr(s_apcNames[iType]) : "?";
 }
 
 std::string KfmPath(const std::string& kKfmPath, const std::string& kFile)
@@ -131,7 +132,7 @@ bool SaveKfm(const std::string& kPath, const SKfm& kKfm, std::string& kError, st
 	for (const SKfmSequence& kSequence : kKfm.m_kSequences)
 		if (kSequence.m_kName.empty())
 		{
-			kError = "La séquence " + std::to_string(kSequence.m_uiId) + " n'a pas de nom : le jeu ne la trouverait pas.";
+			kError = Tr("La séquence ") + std::to_string(kSequence.m_uiId) + Tr(" n'a pas de nom : le jeu ne la trouverait pas.");
 			return false;
 		}
 	const std::string kTemporary = kPath + ".tmp";
@@ -188,7 +189,7 @@ bool SaveKfm(const std::string& kPath, const SKfm& kKfm, std::string& kError, st
 	if (bWritten && (!LoadKfm(kTemporary, kBack, kMissing, kError) || !(kBack == kKfm)))
 	{
 		if (kError.empty())
-			kError = "Le fichier relu ne correspond pas à ce qui a été écrit.";
+			kError = Tr("Le fichier relu ne correspond pas à ce qui a été écrit.");
 		bWritten = false;
 	}
 	if (bWritten)

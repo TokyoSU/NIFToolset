@@ -1,4 +1,5 @@
 #include "Materials.h"
+#include "Lang.h"
 #include "Dialogs.h"
 #include "Fields.h"
 #include "Messages.h"
@@ -76,7 +77,7 @@ namespace
 
 	std::string MapName(unsigned int uiMap)
 	{
-		return uiMap < std::size(MAP_NAMES) ? MAP_NAMES[uiMap] : "Décalque " + std::to_string(uiMap - std::size(MAP_NAMES) + 1);
+		return uiMap < std::size(MAP_NAMES) ? Tr(MAP_NAMES[uiMap]) : Tr("Décalque ") + std::to_string(uiMap - std::size(MAP_NAMES) + 1);
 	}
 
 	// A bump or parallax map has its own class, and a decal its own count.
@@ -108,9 +109,9 @@ namespace
 	{
 		NiSourceTexture* pkSource = NiDynamicCast(NiSourceTexture, pkTexture);
 		if (!pkSource)
-			return pkTexture ? "(rendu)" : "(aucune)";
+			return pkTexture ? Tr("(rendu)") : Tr("(aucune)");
 		const std::string kFile = Text(pkSource->GetFilename());
-		return kFile.empty() ? "(dans le fichier)" : std::filesystem::path(kFile).filename().string();
+		return kFile.empty() ? Tr("(dans le fichier)") : std::filesystem::path(kFile).filename().string();
 	}
 
 	bool IsManaged(NiTimeController* pkController)
@@ -325,15 +326,15 @@ namespace
 			{
 				ImGui::SameLine();
 				const bool bRemove = ImGui::Button("x");
-				kFields.Done(bRemove, "Retirer une clé", (int)ui, [=](int i) { ResizeKeys(pkController, i, false); });
+				kFields.Done(bRemove, Tr("Retirer une clé"), (int)ui, [=](int i) { ResizeKeys(pkController, i, false); });
 			}
 			ImGui::PopID();
 		}
 		ImGui::EndChild();
 		if (kKeys.CanResize())
 		{
-			const bool bAdd = ImGui::Button("Ajouter une clé");
-			kFields.Done(bAdd, "Ajouter une clé", 0, [=](int) { ResizeKeys(pkController, -1, true); });
+			const bool bAdd = ImGui::Button(Tr("Ajouter une clé"));
+			kFields.Done(bAdd, Tr("Ajouter une clé"), 0, [=](int) { ResizeKeys(pkController, -1, true); });
 		}
 	}
 
@@ -344,12 +345,12 @@ namespace
 		std::string kFile = Text(pkTexture->GetFilename());
 		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 8.0f);
 		const bool bEdited = ImGui::InputText(pcLabel, &kFile);
-		kFields.Done(bEdited, "Fichier", kFile, pfnSet);
+		kFields.Done(bEdited, Tr("Fichier"), kFile, pfnSet);
 		ImGui::SameLine();
-		if (ImGui::Button("Choisir..."))
+		if (ImGui::Button(Tr("Choisir...")))
 		{
-			const std::string kPath = AskFile(GetActiveWindow(), false, {}, "Textures\0*.dds;*.tga;*.png;*.bmp;*.jpg\0Tous les fichiers\0*.*\0", "dds");
-			kFields.Done(!kPath.empty(), "Fichier", std::filesystem::path(kPath).filename().string(), pfnSet);
+			const std::string kPath = AskFile(GetActiveWindow(), false, {}, "Textures|*.dds;*.tga;*.png;*.bmp;*.jpg|Tous les fichiers|*.*", "dds");
+			kFields.Done(!kPath.empty(), Tr("Fichier"), std::filesystem::path(kPath).filename().string(), pfnSet);
 		}
 	}
 
@@ -426,7 +427,7 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	CMap* pkMap = pkProperty->GetMaps().GetAt(uiMap);
 	SNode kNode;
 	kNode.m_kKey = kProperty + "-" + std::to_string(uiMap);
-	kNode.m_kTitle = "Texture : " + MapName(uiMap);
+	kNode.m_kTitle = Tr("Texture : ") + MapName(uiMap);
 	kNode.m_uiColor = IM_COL32(45, 95, 150, 255);
 	kNode.m_iColumn = 1;
 	const std::vector<NiTimeControllerPtr> kControllers = ControllersOf(pkProperty, (int)uiMap);
@@ -449,8 +450,8 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	if (!pkFlip && pkSource)
 	{
 		kFile.m_pfnEdit = [=](CFields& kFields)
-			{ EditFile(kFields, "Fichier", pkSource, [=](const std::string& k) { pkSource->SetFilename(k.c_str()); }); };
-		kFile.m_kAdd = MapName(uiMap) + " : images qui se suivent";
+			{ EditFile(kFields, Tr("Fichier"), pkSource, [=](const std::string& k) { pkSource->SetFilename(k.c_str()); }); };
+		kFile.m_kAdd = MapName(uiMap) + Tr(" : images qui se suivent");
 		kFile.m_pfnAdd = [=](CNifDocument&, std::string&)
 		{
 			NiFlipController* pkNew = NiNew NiFlipController;
@@ -462,19 +463,19 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 			return true;
 		};
 	}
-	AddInput(kNode, "file", "Fichier", IMAGE, pkFlip ? "animé" : FileOf(pkMap->GetTexture()), kFile);
+	AddInput(kNode, "file", Tr("Fichier"), IMAGE, pkFlip ? Tr("animé") : FileOf(pkMap->GetTexture()), kFile);
 	SInput kEdges;
 	kEdges.m_pfnEdit = [=](CFields& kFields)
-		{ kFields.Choice("Bords", pkMap->GetClampMode(), CLAMP_MODES, [=](int i) { pkMap->SetClampMode((NiTexturingProperty::ClampMode)i); }); };
-	AddInput(kNode, "edges", "Bords", nullptr, CLAMP_MODES[pkMap->GetClampMode()], kEdges);
+		{ kFields.Choice(Tr("Bords"), pkMap->GetClampMode(), CLAMP_MODES, [=](int i) { pkMap->SetClampMode((NiTexturingProperty::ClampMode)i); }); };
+	AddInput(kNode, "edges", Tr("Bords"), nullptr, Tr(CLAMP_MODES[pkMap->GetClampMode()]), kEdges);
 	SInput kFilter;
 	kFilter.m_pfnEdit = [=](CFields& kFields)
-		{ kFields.Choice("Filtre", pkMap->GetFilterMode(), FILTER_MODES, [=](int i) { pkMap->SetFilterMode((NiTexturingProperty::FilterMode)i); }); };
-	AddInput(kNode, "filter", "Filtre", nullptr, FILTER_MODES[pkMap->GetFilterMode()], kFilter);
+		{ kFields.Choice(Tr("Filtre"), pkMap->GetFilterMode(), FILTER_MODES, [=](int i) { pkMap->SetFilterMode((NiTexturingProperty::FilterMode)i); }); };
+	AddInput(kNode, "filter", Tr("Filtre"), nullptr, Tr(FILTER_MODES[pkMap->GetFilterMode()]), kFilter);
 	SInput kSet;
 	kSet.m_pfnEdit = [=](CFields& kFields)
-		{ kFields.Int("Jeu d'UV", (int)pkMap->GetTextureIndex(), [=](int i) { pkMap->SetTextureIndex((unsigned int)i); }, 0, 7); };
-	AddInput(kNode, "set", "Jeu d'UV", nullptr, std::to_string(pkMap->GetTextureIndex()), kSet);
+		{ kFields.Int(Tr("Jeu d'UV"), (int)pkMap->GetTextureIndex(), [=](int i) { pkMap->SetTextureIndex((unsigned int)i); }, 0, 7); };
+	AddInput(kNode, "set", Tr("Jeu d'UV"), nullptr, std::to_string(pkMap->GetTextureIndex()), kSet);
 	for (int i = 0; i < 5; ++i)
 	{
 		SInput kInput;
@@ -484,8 +485,8 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 		if (!abAnimated[i])
 		{
 			kInput.m_pfnEdit = [=](CFields& kFields)
-				{ kFields.Float(UV_NAMES[i], GetUv(pkMap, i), [=](float f) { SetUv(pkMap, i, f); }, i == NiTextureTransformController::TT_ROTATE ? 1.0f : 0.01f); };
-			kInput.m_kAdd = MapName(uiMap) + " : " + UV_NAMES[i];
+				{ kFields.Float(Tr(UV_NAMES[i]), GetUv(pkMap, i), [=](float f) { SetUv(pkMap, i, f); }, i == NiTextureTransformController::TT_ROTATE ? 1.0f : 0.01f); };
+			kInput.m_kAdd = MapName(uiMap) + " : " + Tr(UV_NAMES[i]);
 			kInput.m_pfnAdd = [=](CNifDocument&, std::string&)
 			{
 				const float fFrom = GetUv(pkMap, i) / (i == NiTextureTransformController::TT_ROTATE ? DEGREES : 1.0f);
@@ -495,7 +496,7 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 				return true;
 			};
 		}
-		AddInput(kNode, UV_TAGS[i], UV_NAMES[i], UV, abAnimated[i] ? "animé" : Number(GetUv(pkMap, i)), kInput);
+		AddInput(kNode, UV_TAGS[i], Tr(UV_NAMES[i]), UV, abAnimated[i] ? Tr("animé") : Number(GetUv(pkMap, i)), kInput);
 	}
 	SNodeLine kOut;
 	kOut.m_kName = "Texture";
@@ -507,9 +508,9 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	SOutput& kOutput = m_kOutputs[kNode.m_kKey];
 	kOutput.m_iMap = (int)uiMap;
 	kOutput.m_iBlock = kDocument.FindBlock(pkProperty);
-	kOutput.m_kRemove = "Retirer la texture " + MapName(uiMap);
+	kOutput.m_kRemove = Tr("Retirer la texture ") + MapName(uiMap);
 	if (bManaged)
-		kOutput.m_kKept = MANAGED;
+		kOutput.m_kKept = Tr(MANAGED);
 	kOutput.m_pfnRemove = [=](CNifDocument&, std::string&)
 	{
 		for (const NiTimeControllerPtr& spController : ControllersOf(pkProperty, (int)uiMap))
@@ -528,8 +529,8 @@ void CMaterials::BuildTextures(const CNifDocument& kDocument, NiTexturingPropert
 {
 	SInput kApply;
 	kApply.m_pfnEdit = [=](CFields& kFields)
-		{ kFields.Choice("Application", pkProperty->GetApplyMode(), APPLY_MODES, [=](int i) { pkProperty->SetApplyMode((NiTexturingProperty::ApplyMode)i); }); };
-	AddInput(kNode, "apply", "Application", nullptr, APPLY_MODES[pkProperty->GetApplyMode()], kApply);
+		{ kFields.Choice(Tr("Application"), pkProperty->GetApplyMode(), APPLY_MODES, [=](int i) { pkProperty->SetApplyMode((NiTexturingProperty::ApplyMode)i); }); };
+	AddInput(kNode, "apply", Tr("Application"), nullptr, Tr(APPLY_MODES[pkProperty->GetApplyMode()]), kApply);
 	const NiTexturingProperty::NiMapArray& kMaps = pkProperty->GetMaps();
 	for (unsigned int ui = 0; ui < (std::max)(kMaps.GetSize(), (unsigned int)std::size(MAP_NAMES)); ++ui)
 	{
@@ -553,7 +554,7 @@ void CMaterials::BuildTextures(const CNifDocument& kDocument, NiTexturingPropert
 			BuildMap(kDocument, pkProperty, ui, kNode.m_kKey);
 	}
 	if (pkProperty->GetShaderArrayCount())
-		AddInput(kNode, "shader", "Textures de shader", nullptr, std::to_string(pkProperty->GetShaderArrayCount()), {});
+		AddInput(kNode, "shader", Tr("Textures de shader"), nullptr, std::to_string(pkProperty->GetShaderArrayCount()), {});
 }
 
 void CMaterials::BuildMaterial(NiMaterialProperty* pkProperty, SNode& kNode)
@@ -572,8 +573,8 @@ void CMaterials::BuildMaterial(NiMaterialProperty* pkProperty, SNode& kNode)
 		kInput.m_iMember = i;
 		if (!abAnimated[i])
 		{
-			kInput.m_pfnEdit = [=](CFields& kFields) { kFields.Color(COLOR_NAMES[i], GetColor(pkProperty, i), [=](const NiColor& k) { SetColor(pkProperty, i, k); }); };
-			kInput.m_kAdd = std::string("Couleur animée : ") + COLOR_NAMES[i];
+			kInput.m_pfnEdit = [=](CFields& kFields) { kFields.Color(Tr(COLOR_NAMES[i]), GetColor(pkProperty, i), [=](const NiColor& k) { SetColor(pkProperty, i, k); }); };
+			kInput.m_kAdd = std::string(Tr("Couleur animée : ")) + Tr(COLOR_NAMES[i]);
 			kInput.m_pfnAdd = [=](CNifDocument&, std::string&)
 			{
 				NiMaterialColorController* pkNew = NiNew NiMaterialColorController;
@@ -584,15 +585,15 @@ void CMaterials::BuildMaterial(NiMaterialProperty* pkProperty, SNode& kNode)
 				return true;
 			};
 		}
-		AddInput(kNode, COLOR_TAGS[i], COLOR_NAMES[i], COLOR, abAnimated[i] ? "animé" : ColorText(GetColor(pkProperty, i)), kInput);
+		AddInput(kNode, COLOR_TAGS[i], Tr(COLOR_NAMES[i]), COLOR, abAnimated[i] ? Tr("animé") : ColorText(GetColor(pkProperty, i)), kInput);
 	}
 	SInput kAlpha;
 	kAlpha.m_pkTarget = pkProperty;
 	if (!bAlpha)
 	{
 		kAlpha.m_pfnEdit = [=](CFields& kFields)
-			{ kFields.Float("Opacité", pkProperty->GetAlpha(), [=](float f) { pkProperty->SetAlpha(f); }, 0.005f, 0.0f, 1.0f); };
-		kAlpha.m_kAdd = "Opacité animée";
+			{ kFields.Float(Tr("Opacité"), pkProperty->GetAlpha(), [=](float f) { pkProperty->SetAlpha(f); }, 0.005f, 0.0f, 1.0f); };
+		kAlpha.m_kAdd = Tr("Opacité animée");
 		kAlpha.m_pfnAdd = [=](CNifDocument&, std::string&)
 		{
 			NiAlphaController* pkNew = NiNew NiAlphaController;
@@ -602,11 +603,11 @@ void CMaterials::BuildMaterial(NiMaterialProperty* pkProperty, SNode& kNode)
 			return true;
 		};
 	}
-	AddInput(kNode, "alpha", "Opacité", OPACITY, bAlpha ? "animé" : Number(pkProperty->GetAlpha()), kAlpha);
+	AddInput(kNode, "alpha", Tr("Opacité"), OPACITY, bAlpha ? Tr("animé") : Number(pkProperty->GetAlpha()), kAlpha);
 	SInput kShine;
 	kShine.m_pfnEdit = [=](CFields& kFields)
-		{ kFields.Float("Brillance", pkProperty->GetShineness(), [=](float f) { pkProperty->SetShineness(f); }, 0.2f, 0.0f, 1000.0f); };
-	AddInput(kNode, "shine", "Brillance", nullptr, Number(pkProperty->GetShineness()), kShine);
+		{ kFields.Float(Tr("Brillance"), pkProperty->GetShineness(), [=](float f) { pkProperty->SetShineness(f); }, 0.2f, 0.0f, 1000.0f); };
+	AddInput(kNode, "shine", Tr("Brillance"), nullptr, Number(pkProperty->GetShineness()), kShine);
 }
 
 // The other properties: their main settings here, all of them in the panel.
@@ -616,39 +617,39 @@ void CMaterials::BuildSettings(NiProperty* pkProperty, SNode& kNode)
 	{
 		SInput kInput;
 		kInput.m_pfnEdit = [=](CFields& kFields) { kFields.Bool(pcName, b, pfnSet); };
-		AddInput(kNode, pcTag, pcName, nullptr, b ? "Oui" : "Non", kInput);
+		AddInput(kNode, pcTag, pcName, nullptr, b ? Tr("Oui") : Tr("Non"), kInput);
 	};
 	const auto Choice = [&]<size_t N>(const char* pcTag, const char* pcName, int iValue, const char* const (&apcNames)[N], std::function<void(int)> pfnSet)
 	{
 		const char* const* ppcNames = apcNames;
 		SInput kInput;
 		kInput.m_pfnEdit = [=](CFields& kFields) { kFields.Choice(pcName, iValue, *(const char* const (*)[N])ppcNames, pfnSet); };
-		AddInput(kNode, pcTag, pcName, nullptr, iValue >= 0 && iValue < (int)N ? apcNames[iValue] : "?", kInput);
+		AddInput(kNode, pcTag, pcName, nullptr, iValue >= 0 && iValue < (int)N ? Tr(apcNames[iValue]) : "?", kInput);
 	};
 	if (auto* pk = NiDynamicCast(NiAlphaProperty, pkProperty))
 	{
-		Bool("blend", "Mélange", pk->GetAlphaBlending(), [=](bool b) { pk->SetAlphaBlending(b); });
+		Bool("blend", Tr("Mélange"), pk->GetAlphaBlending(), [=](bool b) { pk->SetAlphaBlending(b); });
 		Choice("source", "Source", pk->GetSrcBlendMode(), ALPHA_MODES, [=](int i) { pk->SetSrcBlendMode((NiAlphaProperty::AlphaFunction)i); });
 		Choice("destination", "Destination", pk->GetDestBlendMode(), ALPHA_MODES, [=](int i) { pk->SetDestBlendMode((NiAlphaProperty::AlphaFunction)i); });
-		Bool("test", "Test alpha", pk->GetAlphaTesting(), [=](bool b) { pk->SetAlphaTesting(b); });
+		Bool("test", Tr("Test alpha"), pk->GetAlphaTesting(), [=](bool b) { pk->SetAlphaTesting(b); });
 		SInput kLimit;
-		kLimit.m_pfnEdit = [=](CFields& kFields) { kFields.Int("Seuil", pk->GetTestRef(), [=](int i) { pk->SetTestRef((unsigned char)i); }, 0, 255); };
-		AddInput(kNode, "limit", "Seuil", nullptr, std::to_string(pk->GetTestRef()), kLimit);
+		kLimit.m_pfnEdit = [=](CFields& kFields) { kFields.Int(Tr("Seuil"), pk->GetTestRef(), [=](int i) { pk->SetTestRef((unsigned char)i); }, 0, 255); };
+		AddInput(kNode, "limit", Tr("Seuil"), nullptr, std::to_string(pk->GetTestRef()), kLimit);
 	}
 	else if (auto* pk = NiDynamicCast(NiZBufferProperty, pkProperty))
 	{
 		Bool("test", "Test", pk->GetZBufferTest(), [=](bool b) { pk->SetZBufferTest(b); });
-		Bool("write", "Écriture", pk->GetZBufferWrite(), [=](bool b) { pk->SetZBufferWrite(b); });
+		Bool("write", Tr("Écriture"), pk->GetZBufferWrite(), [=](bool b) { pk->SetZBufferWrite(b); });
 	}
 	else if (auto* pk = NiDynamicCast(NiStencilProperty, pkProperty))
 	{
-		Choice("faces", "Faces dessinées", pk->GetDrawMode(), DRAW_MODES, [=](int i) { pk->SetDrawMode((NiStencilProperty::DrawMode)i); });
+		Choice("faces", Tr("Faces dessinées"), pk->GetDrawMode(), DRAW_MODES, [=](int i) { pk->SetDrawMode((NiStencilProperty::DrawMode)i); });
 		Bool("stencil", "Stencil", pk->GetStencilOn(), [=](bool b) { pk->SetStencilOn(b); });
 	}
 	else if (auto* pk = NiDynamicCast(NiVertexColorProperty, pkProperty))
 	{
-		Choice("source", "Utilisées pour", pk->GetSourceMode(), VERTEX_SOURCES, [=](int i) { pk->SetSourceMode((NiVertexColorProperty::SourceVertexMode)i); });
-		Choice("light", "Éclairage", pk->GetLightingMode(), LIGHTING_MODES, [=](int i) { pk->SetLightingMode((NiVertexColorProperty::LightingMode)i); });
+		Choice("source", Tr("Utilisées pour"), pk->GetSourceMode(), VERTEX_SOURCES, [=](int i) { pk->SetSourceMode((NiVertexColorProperty::SourceVertexMode)i); });
+		Choice("light", Tr("Éclairage"), pk->GetLightingMode(), LIGHTING_MODES, [=](int i) { pk->SetLightingMode((NiVertexColorProperty::LightingMode)i); });
 	}
 }
 
@@ -666,7 +667,7 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 	NiFlipController* pkFlip = NiDynamicCast(NiFlipController, pkController);
 	if (NiTextureTransformController* pk = NiDynamicCast(NiTextureTransformController, pkController))
 	{
-		kNode.m_kTitle = UV_NAMES[pk->GetAffectedMember()];
+		kNode.m_kTitle = Tr(UV_NAMES[pk->GetAffectedMember()]);
 		pcType = UV;
 		kTo = kProperty + "-" + std::to_string(SUvAccess::Map(pk));
 		kTag = UV_TAGS[pk->GetAffectedMember()];
@@ -675,21 +676,21 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 	}
 	else if (pkFlip)
 	{
-		kNode.m_kTitle = "Images qui se suivent";
+		kNode.m_kTitle = Tr("Images qui se suivent");
 		pcType = IMAGE;
 		kTo = kProperty + "-" + std::to_string(SFlipAccess::Map(pkFlip));
 		kTag = "file";
 	}
 	else if (NiMaterialColorController* pk = NiDynamicCast(NiMaterialColorController, pkController))
 	{
-		kNode.m_kTitle = std::string("Couleur animée : ") + COLOR_NAMES[pk->GetType()];
+		kNode.m_kTitle = std::string(Tr("Couleur animée : ")) + Tr(COLOR_NAMES[pk->GetType()]);
 		kNode.m_iColumn = 1;
 		pcType = COLOR;
 		kTag = COLOR_TAGS[pk->GetType()];
 	}
 	else if (NiIsKindOf(NiAlphaController, pkController))
 	{
-		kNode.m_kTitle = "Opacité animée";
+		kNode.m_kTitle = Tr("Opacité animée");
 		kNode.m_iColumn = 1;
 		pcType = OPACITY;
 		kTag = "alpha";
@@ -724,8 +725,8 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 				if (k.m_pkFloatKeys && k.m_uiCount == 2)
 					k.m_pkFloatKeys->GetKeyAt(1, k.m_ucSize)->SetValue(k.GetFloat(1) + (float)uiNew - (float)uiCount);
 			};
-			const bool bAdd = ImGui::Button("Ajouter une image");
-			kFields.Done(bAdd, "Ajouter une image", 0, [=](int)
+			const bool bAdd = ImGui::Button(Tr("Ajouter une image"));
+			kFields.Done(bAdd, Tr("Ajouter une image"), 0, [=](int)
 			{
 				NiSourceTexture* pkLast = NiDynamicCast(NiSourceTexture, pkFlip->GetTextureAt(uiCount - 1));
 				pkFlip->AttachTexture(NiSourceTexture::Create(pkLast ? pkLast->GetFilename() : NiFixedString("texture.dds")), uiCount);
@@ -733,8 +734,8 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 			});
 			ImGui::SameLine();
 			ImGui::BeginDisabled(uiCount < 2);
-			const bool bLess = ImGui::Button("Retirer la dernière");
-			kFields.Done(bLess, "Retirer une image", 0, [=](int)
+			const bool bLess = ImGui::Button(Tr("Retirer la dernière"));
+			kFields.Done(bLess, Tr("Retirer une image"), 0, [=](int)
 			{
 				pkFlip->DetachTexture(uiCount - 1);
 				SetCount(uiCount - 1);
@@ -744,39 +745,39 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 		AddInput(kNode, "images", "Images", nullptr, std::to_string(pkFlip->GetTextureArraySize()), kImages);
 	}
 	if (bManaged)
-		AddInput(kNode, "managed", "Jouée par", nullptr, "une séquence", {});
+		AddInput(kNode, "managed", Tr("Jouée par"), nullptr, Tr("une séquence"), {});
 	else
 	{
 		SInput kLength;
 		kLength.m_pfnEdit = [=](CFields& kFields)
-			{ kFields.Float("Durée (s)", pkController->GetEndKeyTime() - pkController->GetBeginKeyTime(), [=](float f) { SetLength(pkController, f); }, 0.02f, 0.01f, 10000.0f); };
-		AddInput(kNode, "length", "Durée (s)", nullptr, Number(pkController->GetEndKeyTime() - pkController->GetBeginKeyTime()), kLength);
+			{ kFields.Float(Tr("Durée (s)"), pkController->GetEndKeyTime() - pkController->GetBeginKeyTime(), [=](float f) { SetLength(pkController, f); }, 0.02f, 0.01f, 10000.0f); };
+		AddInput(kNode, "length", Tr("Durée (s)"), nullptr, Number(pkController->GetEndKeyTime() - pkController->GetBeginKeyTime()), kLength);
 		SInput kSpeed;
 		kSpeed.m_pfnEdit = [=](CFields& kFields)
-			{ kFields.Float("Vitesse", pkController->GetFrequency(), [=](float f) { pkController->SetFrequency(f); }, 0.01f, 0.001f, 1000.0f); };
-		AddInput(kNode, "speed", "Vitesse", nullptr, Number(pkController->GetFrequency()), kSpeed);
+			{ kFields.Float(Tr("Vitesse"), pkController->GetFrequency(), [=](float f) { pkController->SetFrequency(f); }, 0.01f, 0.001f, 1000.0f); };
+		AddInput(kNode, "speed", Tr("Vitesse"), nullptr, Number(pkController->GetFrequency()), kSpeed);
 		SInput kCycle;
 		kCycle.m_pfnEdit = [=](CFields& kFields)
-			{ kFields.Choice("Répétition", pkController->GetCycleType(), CYCLE_MODES, [=](int i) { pkController->SetCycleType((NiTimeController::CycleType)i); }); };
-		AddInput(kNode, "cycle", "Répétition", nullptr, CYCLE_MODES[pkController->GetCycleType()], kCycle);
+			{ kFields.Choice(Tr("Répétition"), pkController->GetCycleType(), CYCLE_MODES, [=](int i) { pkController->SetCycleType((NiTimeController::CycleType)i); }); };
+		AddInput(kNode, "cycle", Tr("Répétition"), nullptr, Tr(CYCLE_MODES[pkController->GetCycleType()]), kCycle);
 		if (kKeys.m_uiCount)
 		{
 			if (!pkFlip)
 				for (int i = 0; i < 2; ++i)
 				{
 					const unsigned int ui = i ? kKeys.m_uiCount - 1 : 0;
-					const char* const pcName = i ? "À" : "De";
+					const char* const pcName = i ? Tr("À") : Tr("De");
 					SInput kEnd;
 					kEnd.m_pfnEdit = [=](CFields& kFields) { EditKey(kFields, pkController, ui, pcName, fScale); };
 					AddInput(kNode, i ? "to" : "from", pcName, nullptr, kKeys.m_pkFloats ? Number(kKeys.GetFloat(ui) * fScale) : ColorText(kKeys.GetColor(ui)), kEnd);
 				}
 			SInput kCurve;
 			kCurve.m_pfnEdit = [=](CFields& kFields) { EditKeys(kFields, pkController, fScale); };
-			AddInput(kNode, "keys", "Courbe", nullptr, std::to_string(kKeys.m_uiCount) + " clés", kCurve);
+			AddInput(kNode, "keys", Tr("Courbe"), nullptr, std::to_string(kKeys.m_uiCount) + Tr(" clés"), kCurve);
 		}
 	}
 	SNodeLine kOut;
-	kOut.m_kName = "Valeur";
+	kOut.m_kName = Tr("Valeur");
 	kOut.m_kTag = "out";
 	kOut.m_kType = pcType;
 	kOut.m_bOutput = true;
@@ -785,9 +786,9 @@ void CMaterials::BuildController(const CNifDocument& kDocument, NiTimeController
 	SOutput& kOutput = m_kOutputs[kNode.m_kKey];
 	kOutput.m_pkController = pkController;
 	kOutput.m_iBlock = iBlock;
-	kOutput.m_kRemove = "Retirer « " + kNode.m_kTitle + " »";
+	kOutput.m_kRemove = Tr("Retirer « ") + kNode.m_kTitle + Tr(" »");
 	if (bManaged)
-		kOutput.m_kKept = MANAGED;
+		kOutput.m_kKept = Tr(MANAGED);
 	kOutput.m_pfnRemove = [=](CNifDocument&, std::string&)
 	{
 		pkController->GetTarget()->RemoveController(pkController);
@@ -844,26 +845,26 @@ void CMaterials::Build(const CNifDocument& kDocument)
 			std::string kReason;
 			if (NifRules::Check(pkObject, SLOT_PROPERTY, kKind.m_pcClass, kReason) != VERDICT_REFUSED)
 			{
-				kInput.m_kAdd = kKind.m_pcName;
+				kInput.m_kAdd = Tr(kKind.m_pcName);
 				kInput.m_pfnAdd = [pkObject, pcClass = kKind.m_pcClass](CNifDocument&, std::string& kError) { return AddTo(pkObject, pcClass, kError); };
 			}
 		}
-		AddInput(kObject, kKind.m_pcClass, kKind.m_pcName, kKind.m_pcClass, "", kInput);
+		AddInput(kObject, kKind.m_pcClass, Tr(kKind.m_pcName), kKind.m_pcClass, "", kInput);
 		if (!pkFound)
 			continue;
 
 		const int iBlock = kDocument.FindBlock(pkFound);
 		SNode kNode;
 		kNode.m_kKey = "b" + std::to_string(iBlock);
-		kNode.m_kTitle = kKind.m_pcName;
+		kNode.m_kTitle = Tr(kKind.m_pcName);
 		if (pkHolder != pkObject)
-			kNode.m_kTitle += "  (de " + (pkHolder->GetName().Exists() ? Text(pkHolder->GetName()) : std::string("un node au-dessus")) + ")";
+			kNode.m_kTitle += Tr("  (de ") + (pkHolder->GetName().Exists() ? Text(pkHolder->GetName()) : std::string(Tr("un node au-dessus"))) + ")";
 		int iUsers = 0;
 		for (const SNifBlock& kBlock : kBlocks)
 			if (NiIsKindOf(NiAVObject, kBlock.m_pkObject))
 				iUsers += (int)std::count(kBlock.m_kLinks.begin(), kBlock.m_kLinks.end(), (unsigned int)iBlock);
 		if (iUsers > 1)
-			kNode.m_kTitle += "  (partagé par " + std::to_string(iUsers) + ")";
+			kNode.m_kTitle += Tr("  (partagé par ") + std::to_string(iUsers) + ")";
 		kNode.m_uiColor = kKind.m_uiColor;
 		kNode.m_iColumn = 2;
 		if (NiTexturingProperty* pk = NiDynamicCast(NiTexturingProperty, pkFound))
@@ -879,22 +880,22 @@ void CMaterials::Build(const CNifDocument& kDocument)
 			bOther |= m_kLinks.back().m_kToTag == "other";
 		}
 		if (bOther)
-			AddInput(kNode, "other", "Autres animations", OTHER, "", {});
+			AddInput(kNode, "other", Tr("Autres animations"), OTHER, "", {});
 		SNodeLine kOut;
-		kOut.m_kName = kKind.m_pcName;
+		kOut.m_kName = Tr(kKind.m_pcName);
 		kOut.m_kTag = "out";
 		kOut.m_kType = kKind.m_pcClass;
 		kOut.m_bOutput = true;
 		kNode.m_kLines.push_back(kOut);
 		SOutput& kOutput = m_kOutputs[kNode.m_kKey];
 		kOutput.m_iBlock = iBlock;
-		kOutput.m_kRemove = std::string("Retirer ") + kKind.m_pcClass;
+		kOutput.m_kRemove = std::string(Tr("Retirer ")) + kKind.m_pcClass;
 		if (pkHolder != pkObject)
-			kOutput.m_kKept = "Cette propriété vient d'un node au-dessus : sélectionne ce node pour la retirer";
+			kOutput.m_kKept = Tr("Cette propriété vient d'un node au-dessus : sélectionne ce node pour la retirer");
 		else
 			for (NiTimeController* pk = pkFound->GetControllers(); pk; pk = pk->GetNext())
 				if (IsManaged(pk))
-					kOutput.m_kKept = MANAGED;
+					kOutput.m_kKept = Tr(MANAGED);
 		kOutput.m_pfnRemove = [pkObject, pkFound](CNifDocument& kDocument, std::string& kError) { return NifRules::Remove(kDocument, pkObject, pkFound, kError); };
 		Link(kNode.m_kKey, "out", kObject.m_kKey, kKind.m_pcClass);
 		m_kShown.insert(iBlock);
@@ -908,18 +909,18 @@ std::string CMaterials::Connect(const SNodePoint& kFrom, const SNodePoint& kTo, 
 	const auto kOutput = m_kOutputs.find(kFrom.m_kNode);
 	const auto kInput = m_kInputs.find({kTo.m_kNode, kTo.m_kTag});
 	if (kOutput == m_kOutputs.end() || kInput == m_kInputs.end())
-		return "Ce lien ne peut pas changer";
+		return Tr("Ce lien ne peut pas changer");
 	for (const SNodeLink& kLink : m_kLinks)
 		if (kLink.m_kTo == kTo.m_kNode && kLink.m_kToTag == kTo.m_kTag)
-			return kLink.m_kFrom == kFrom.m_kNode ? "Déjà relié" : "Cette entrée est déjà prise : retire d'abord son node";
+			return kLink.m_kFrom == kFrom.m_kNode ? Tr("Déjà relié") : Tr("Cette entrée est déjà prise : retire d'abord son node");
 	const SInput& kPlace = kInput->second;
 	NiTimeController* pkController = kOutput->second.m_pkController;
 	if (pkController)
 	{
 		if (IsManaged(pkController))
-			return MANAGED;
+			return Tr(MANAGED);
 		if (pkController->GetTarget() != kPlace.m_pkTarget)
-			return "Une animation reste dans sa propriété";
+			return Tr("Une animation reste dans sa propriété");
 		if (NiTextureTransformController* pk = NiDynamicCast(NiTextureTransformController, pkController))
 		{
 			if (bApply)
@@ -941,13 +942,13 @@ std::string CMaterials::Connect(const SNodePoint& kFrom, const SNodePoint& kTo, 
 				pk->SetType((NiMaterialColorController::Field)kPlace.m_iMember);
 			return {};
 		}
-		return "Ce lien ne peut pas changer";
+		return Tr("Ce lien ne peut pas changer");
 	}
 	const int iOld = kOutput->second.m_iMap, iNew = kPlace.m_iMap;
 	if (iOld < 0)
-		return "Ce lien ne peut pas changer";
+		return Tr("Ce lien ne peut pas changer");
 	if (!IsPlainMap(iOld) || !IsPlainMap(iNew))
-		return "Les textures de relief, de parallaxe et les décalques restent à leur place";
+		return Tr("Les textures de relief, de parallaxe et les décalques restent à leur place");
 	if (!kOutput->second.m_kKept.empty())
 		return kOutput->second.m_kKept;
 	if (bApply)
@@ -980,9 +981,9 @@ void CMaterials::Popups(const SNodeEvents& kEvents, std::optional<SMaterialChang
 		// A link let go in the empty makes what can go there.
 		const auto kInput = m_kInputs.find({kEvents.m_kDropped->m_kNode, kEvents.m_kDropped->m_kTag});
 		if (kInput != m_kInputs.end() && kInput->second.m_pfnAdd)
-			kChange = SMaterialChange{"Ajouter : " + kInput->second.m_kAdd, {}, kInput->second.m_pfnAdd};
+			kChange = SMaterialChange{Tr("Ajouter : ") + kInput->second.m_kAdd, {}, kInput->second.m_pfnAdd};
 		else
-			Messages::Notify(LEVEL_INFO, "Rien à ajouter ici");
+			Messages::Notify(LEVEL_INFO, Tr("Rien à ajouter ici"));
 	}
 	else if (kEvents.m_bMenu)
 		ImGui::OpenPopup("ajouter");
@@ -1007,7 +1008,7 @@ void CMaterials::Popups(const SNodeEvents& kEvents, std::optional<SMaterialChang
 	}
 	if (ImGui::BeginPopup("ajouter"))
 	{
-		ImGui::TextDisabled("Ajouter");
+		ImGui::TextDisabled(Tr("Ajouter"));
 		bool bAny = false;
 		for (const SNode& kNode : m_kNodes)
 			for (const SNodeLine& kLine : kNode.m_kLines)
@@ -1017,10 +1018,10 @@ void CMaterials::Popups(const SNodeEvents& kEvents, std::optional<SMaterialChang
 					continue;
 				bAny = true;
 				if (ImGui::MenuItem(kInput->second.m_kAdd.c_str()))
-					kChange = SMaterialChange{"Ajouter : " + kInput->second.m_kAdd, {}, kInput->second.m_pfnAdd};
+					kChange = SMaterialChange{Tr("Ajouter : ") + kInput->second.m_kAdd, {}, kInput->second.m_pfnAdd};
 			}
 		if (!bAny)
-			ImGui::TextUnformatted("Tout y est déjà");
+			ImGui::TextUnformatted(Tr("Tout y est déjà"));
 		ImGui::EndPopup();
 	}
 }
@@ -1039,14 +1040,15 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 	if (m_bToFront)
 		ImGui::SetNextWindowFocus();
 	m_bToFront = false;
-	if (!ImGui::Begin(m_bLarge ? "Matériau##grand" : "Matériau", nullptr, iFlags) || !kDocument.IsOpen())
+	if (!ImGui::Begin(m_bLarge ? (std::string(Tr("Matériau")) + "###grand").c_str() : Title("Matériau").c_str(), nullptr, iFlags) || !kDocument.IsOpen())
 	{
 		m_bFocused = false;
 		ImGui::End();
 		return kChange;
 	}
 	m_bFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
-	const bool bChanged = m_uiRevision != kDocument.GetRevision();
+	const bool bChanged = m_uiRevision != kDocument.GetRevision() || m_iLanguage != Language();
+	m_iLanguage = Language();
 	const int iBefore = m_iObject;
 	bool bOther = false;
 	if (bChanged && m_iObject >= 0)
@@ -1071,30 +1073,31 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 	{
 		m_uiRevision = kDocument.GetRevision();
 		Build(kDocument);
-		static const std::vector<SNodeType> s_kTypes = []
+		const std::vector<SNodeType> kTypes = []
 		{
 			std::vector<SNodeType> kTypes = {{MAP, "Texture", IM_COL32(70, 150, 255, 255)}, {IMAGE, "Image", IM_COL32(245, 110, 200, 255)},
-				{UV, "Mouvement des UV", IM_COL32(150, 235, 80, 255)}, {COLOR, "Couleur", IM_COL32(250, 200, 50, 255)},
-				{OPACITY, "Opacité", IM_COL32(40, 205, 190, 255)}, {OTHER, "Autre animation", IM_COL32(160, 165, 175, 255)}};
+				{UV, Tr("Mouvement des UV"), IM_COL32(150, 235, 80, 255)}, {COLOR, Tr("Couleur"), IM_COL32(250, 200, 50, 255)},
+				{OPACITY, Tr("Opacité"), IM_COL32(40, 205, 190, 255)}, {OTHER, Tr("Autre animation"), IM_COL32(160, 165, 175, 255)}};
 			for (const SKind& kKind : KINDS)
 			{
 				// Lighter than the title.
 				const ImVec4 k = ImGui::ColorConvertU32ToFloat4(kKind.m_uiColor);
-				kTypes.push_back({kKind.m_pcClass, kKind.m_pcName, ImGui::ColorConvertFloat4ToU32(ImVec4((std::min)(k.x * 1.4f, 1.0f), (std::min)(k.y * 1.4f, 1.0f),
+				kTypes.push_back({kKind.m_pcClass, Tr(kKind.m_pcName), ImGui::ColorConvertFloat4ToU32(ImVec4((std::min)(k.x * 1.4f, 1.0f), (std::min)(k.y * 1.4f, 1.0f),
 					(std::min)(k.z * 1.4f, 1.0f), 1.0f))});
 			}
 			return kTypes;
 		}();
-		m_kGraph.SetTypes(s_kTypes);
+		m_kGraph.SetTypes(kTypes);
+		m_kGraph.SetTranslate([](const std::string& kText) { return std::string(Tr(kText.c_str())); });
 		m_kGraph.Set(m_kNodes, m_kLinks, bOther);
 	}
 	if (m_kNodes.empty())
 	{
-		ImGui::TextDisabled("Choisis un maillage ou un node pour voir son matériau.");
+		ImGui::TextDisabled(Tr("Choisis un maillage ou un node pour voir son matériau."));
 		ImGui::End();
 		return kChange;
 	}
-	if (ImGui::Button(m_bLarge ? "Réduire" : "Agrandir"))
+	if (ImGui::Button(m_bLarge ? Tr("Réduire") : Tr("Agrandir")))
 	{
 		m_bLarge = !m_bLarge;
 		m_bToFront = true;
@@ -1108,22 +1111,22 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 		}
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Ranger"))
+	if (ImGui::Button(Tr("Ranger")))
 		m_kGraph.Arrange();
 	ImGui::SameLine();
-	ImGui::Button("Couleurs");
+	ImGui::Button(Tr("Couleurs"));
 	if (ImGui::BeginItemTooltip())
 	{
 		m_kGraph.DrawLegend();
 		ImGui::EndTooltip();
 	}
 	ImGui::SameLine();
-	ImGui::TextDisabled("Clic : modifier.  Tire un point dans le vide ou clic droit : ajouter.  Suppr ou Alt+clic sur un lien : retirer.  Molette : zoom.");
+	ImGui::TextDisabled(Tr("Clic : modifier.  Tire un point dans le vide ou clic droit : ajouter.  Suppr ou Alt+clic sur un lien : retirer.  Molette : zoom."));
 
 	const SNodeEvents kEvents = m_kGraph.Draw([this](const SNodePoint& kFrom, const SNodePoint& kTo) { return Connect(kFrom, kTo, false); },
 		[&](const SNodeEvents& k) { Popups(k, kChange); });
 	if (kEvents.m_kLinked)
-		kChange = SMaterialChange{"Relier", {}, [this, kEnds = *kEvents.m_kLinked](CNifDocument&, std::string& kError)
+		kChange = SMaterialChange{Tr("Relier"), {}, [this, kEnds = *kEvents.m_kLinked](CNifDocument&, std::string& kError)
 		{
 			kError = Connect(kEnds.first, kEnds.second, true);
 			return kError.empty();

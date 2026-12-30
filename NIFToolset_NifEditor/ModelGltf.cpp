@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "Lang.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -184,7 +185,7 @@ namespace
 			pkView = &kFrom.pbr_metallic_roughness.base_color_texture;
 			pfColor = kFrom.pbr_metallic_roughness.base_color_factor;
 			if (kFrom.pbr_metallic_roughness.metallic_roughness_texture.texture)
-				kLost.insert("Les textures de métal et de rugosité");
+				kLost.insert(Tr("Les textures de métal et de rugosité"));
 		}
 		else if (kFrom.has_pbr_specular_glossiness)
 		{
@@ -200,12 +201,12 @@ namespace
 		{
 			// The factor alone would light the whole object.
 			kMaterial.m_kEmissive = NiColor(0.0f, 0.0f, 0.0f);
-			kLost.insert("Les textures d'émission");
+			kLost.insert(Tr("Les textures d'émission"));
 		}
 		if (kFrom.normal_texture.texture)
-			kLost.insert("Les textures de normales");
+			kLost.insert(Tr("Les textures de normales"));
 		if (kFrom.occlusion_texture.texture)
-			kLost.insert("Les textures d'occlusion");
+			kLost.insert(Tr("Les textures d'occlusion"));
 		kMaterial.m_bBlend = kFrom.alpha_mode == cgltf_alpha_mode_blend;
 		kMaterial.m_bTest = kFrom.alpha_mode == cgltf_alpha_mode_mask;
 		kMaterial.m_fTest = kFrom.alpha_cutoff;
@@ -214,9 +215,9 @@ namespace
 		{
 			const cgltf_image& kImage = *pkView->texture->image;
 			if (pkView->has_transform)
-				kLost.insert("Les déplacements de textures (à refaire dans la vue matériau)");
+				kLost.insert(Tr("Les déplacements de textures (à refaire dans la vue matériau)"));
 			if (pkView->texcoord)
-				kLost.insert("Le second jeu d'UV pour la texture de base (à choisir dans la vue matériau)");
+				kLost.insert(Tr("Le second jeu d'UV pour la texture de base (à choisir dans la vue matériau)"));
 			if (const cgltf_sampler* pk = pkView->texture->sampler)
 			{
 				kMaterial.m_bRepeatU = pk->wrap_s != cgltf_wrap_mode_clamp_to_edge;
@@ -263,11 +264,11 @@ namespace
 	{
 		if (kFrom.type != cgltf_primitive_type_triangles && kFrom.type != cgltf_primitive_type_triangle_strip && kFrom.type != cgltf_primitive_type_triangle_fan)
 		{
-			kLost.insert("Les points et les lignes");
+			kLost.insert(Tr("Les points et les lignes"));
 			return false;
 		}
 		if (kFrom.targets_count)
-			kLost.insert("Les formes (morph)");
+			kLost.insert(Tr("Les formes (morph)"));
 		const cgltf_accessor* pkJoints = nullptr;
 		const cgltf_accessor* pkWeights = nullptr;
 		for (cgltf_size ui = 0; ui < kFrom.attributes_count; ++ui)
@@ -316,7 +317,7 @@ namespace
 				if (kAttribute.index == 0)
 					pkJoints = &kData;
 				else
-					kLost.insert("Plus de 4 os par sommet");
+					kLost.insert(Tr("Plus de 4 os par sommet"));
 			}
 			else if (kAttribute.type == cgltf_attribute_type_weights && kAttribute.index == 0)
 				pkWeights = &kData;
@@ -392,8 +393,8 @@ bool LoadGltf(const std::string& kPath, SModel& kModel, std::string& kError)
 		eResult = cgltf_validate(spFile->m_pk);
 	if (eResult != cgltf_result_success)
 	{
-		kError = eResult == cgltf_result_file_not_found ? "Un fichier manque : le .gltf, ou le .bin qui va avec." :
-			eResult == cgltf_result_legacy_gltf ? "C'est un ancien glTF 1.0 : exporte-le en glTF 2.0." : "Ce fichier glTF est abîmé ou incomplet.";
+		kError = eResult == cgltf_result_file_not_found ? Tr("Un fichier manque : le .gltf, ou le .bin qui va avec.") :
+			eResult == cgltf_result_legacy_gltf ? Tr("C'est un ancien glTF 1.0 : exporte-le en glTF 2.0.") : Tr("Ce fichier glTF est abîmé ou incomplet.");
 		return false;
 	}
 	const cgltf_data& kData = *spFile->m_pk;
@@ -403,7 +404,7 @@ bool LoadGltf(const std::string& kPath, SModel& kModel, std::string& kError)
 		const std::string kNeeds = kData.extensions_required[ui];
 		if (kNeeds == "KHR_draco_mesh_compression" || kNeeds == "EXT_meshopt_compression" || kNeeds == "KHR_texture_basisu")
 		{
-			kError = "Ce fichier est compressé (" + kNeeds + ") : exporte-le sans compression.";
+			kError = Tr("Ce fichier est compressé (") + kNeeds + Tr(") : exporte-le sans compression.");
 			return false;
 		}
 	}
@@ -427,9 +428,9 @@ bool LoadGltf(const std::string& kPath, SModel& kModel, std::string& kError)
 		kNode.m_kWorld = kWorld[ui];
 		kModel.m_kNodes.push_back(kNode);
 		if (kFrom.camera)
-			kLost.insert("Les caméras");
+			kLost.insert(Tr("Les caméras"));
 		if (kFrom.light)
-			kLost.insert("Les lumières");
+			kLost.insert(Tr("Les lumières"));
 	}
 	for (cgltf_size ui = 0; ui < kData.materials_count; ++ui)
 		ReadMaterial(kData.materials[ui], ui, kData.images, kPath, kModel, kLost);
@@ -465,7 +466,7 @@ bool LoadGltf(const std::string& kPath, SModel& kModel, std::string& kError)
 		for (cgltf_size uj = 0; uj < kFrom.channels_count; ++uj)
 		{
 			if (kFrom.channels[uj].target_path == cgltf_animation_path_type_weights)
-				kLost.insert("Les formes (morph)");
+				kLost.insert(Tr("Les formes (morph)"));
 			float fLast = 0.0f;
 			if (const cgltf_animation_sampler* pk = kFrom.channels[uj].sampler; pk && pk->input->count)
 				cgltf_accessor_read_float(pk->input, pk->input->count - 1, &fLast, 1);

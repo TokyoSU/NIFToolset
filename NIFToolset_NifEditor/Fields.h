@@ -1,5 +1,6 @@
 #pragma once
 // The widgets that change a value, and the names of the choices of Gamebryo.
+#include "Lang.h"
 #include "NifProperties.h"
 #include <NiColor.h>
 #include <NiFixedString.h>
@@ -79,7 +80,10 @@ public:
 	template <size_t N, class SETTER>
 	void Choice(const char* pcLabel, int iValue, const char* const (&apcNames)[N], SETTER pfnSet)
 	{
-		const bool bEdited = ImGui::Combo(pcLabel, &iValue, apcNames, (int)N);
+		const char* apcShown[N];
+		for (size_t ui = 0; ui < N; ++ui)
+			apcShown[ui] = Tr(apcNames[ui]);
+		const bool bEdited = ImGui::Combo(pcLabel, &iValue, apcShown, (int)N);
 		Done(bEdited, pcLabel, iValue, pfnSet);
 	}
 

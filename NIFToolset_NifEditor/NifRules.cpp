@@ -1,4 +1,5 @@
 #include "NifRules.h"
+#include "Lang.h"
 #include "Guard.h"
 #include <NiCamera.h>
 #include <NiLight.h>
@@ -76,7 +77,7 @@ const char* SlotName(ESlot eSlot)
 {
 	static const char* const s_apcNames[] = {"Enfant", "Propriété", "Extra data", "Contrôleur", "Effet (lumière)",
 		"Modificateur de mesh", "Collision", "Racine", ""};
-	return s_apcNames[eSlot];
+	return *s_apcNames[eSlot] ? Tr(s_apcNames[eSlot]) : "";
 }
 
 void NifRules::Init()
@@ -121,12 +122,12 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 	kReason.clear();
 	if (!HasSlot(pkParent, eSlot) || !Is(kClass, BaseOf(eSlot)))
 	{
-		kReason = "Ce bloc n'est pas du type attendu ici.";
+		kReason = Tr("Ce bloc n'est pas du type attendu ici.");
 		return VERDICT_REFUSED;
 	}
 	if (NEVER_EMPTY.count(kClass))
 	{
-		kReason = "Ce bloc ne peut pas exister vide : il vient avec un import.";
+		kReason = Tr("Ce bloc ne peut pas exister vide : il vient avec un import.");
 		return VERDICT_REFUSED;
 	}
 	switch (eSlot)
@@ -134,17 +135,17 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 	case SLOT_CHILD:
 		if (Is(kClass, "NiGeometry") || kClass == "NiScreenPolygon")
 		{
-			kReason = "Ancien type : NIFToolset le convertit en NiMesh à la lecture.";
+			kReason = Tr("Ancien type : NIFToolset le convertit en NiMesh à la lecture.");
 			return VERDICT_REFUSED;
 		}
 		if (Is(kClass, "NiRenderObject"))
 		{
-			kReason = "Il serait vide : une géométrie ou des particules viennent d'un import.";
+			kReason = Tr("Il serait vide : une géométrie ou des particules viennent d'un import.");
 			return VERDICT_REFUSED;
 		}
 		if (Is(kClass, "NiLight"))
 		{
-			kReason = "N'éclaire rien ainsi : ajoute-la plutôt comme effet.";
+			kReason = Tr("N'éclaire rien ainsi : ajoute-la plutôt comme effet.");
 			return VERDICT_WARNING;
 		}
 		break;
@@ -155,18 +156,18 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 		NiAVObject* pkObject = NiVerifyStaticCast(NiAVObject, pkParent);
 		if (NiProperty* pkOther = pkObject->GetProperty(iType))
 		{
-			kReason = std::string("L'objet a déjà un ") + pkOther->GetRTTI()->GetName() + " : un seul de chaque type est permis.";
+			kReason = std::string(Tr("L'objet a déjà un ")) + pkOther->GetRTTI()->GetName() + Tr(" : un seul de chaque type est permis.");
 			return VERDICT_REFUSED;
 		}
 		if (NiIsKindOf(NiDynamicEffect, pkObject) || NiIsKindOf(NiCamera, pkObject))
 		{
-			kReason = "Une lumière ou une caméra n'est pas dessinée : la propriété n'aurait aucun effet.";
+			kReason = Tr("Une lumière ou une caméra n'est pas dessinée : la propriété n'aurait aucun effet.");
 			return VERDICT_WARNING;
 		}
 		for (NiNode* pkNode = pkObject->GetParent(); pkNode; pkNode = pkNode->GetParent())
 			if (pkNode->GetProperty(iType))
 			{
-				kReason = std::string("Remplacera ici celle de « ") + (pkNode->GetName().Exists() ? (const char*)pkNode->GetName() : "?") + " ».";
+				kReason = std::string(Tr("Remplacera ici celle de « ")) + (pkNode->GetName().Exists() ? (const char*)pkNode->GetName() : "?") + Tr(" ».");
 				return VERDICT_WARNING;
 			}
 		break;
@@ -176,12 +177,12 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 		NiObjectPtr spObject = CNifStream::CreateByName(kClass.c_str());
 		if (!ControllerAccepts(NiVerifyStaticCast(NiTimeController, (NiObject*)spObject), NiVerifyStaticCast(NiObjectNET, pkParent)))
 		{
-			kReason = std::string("Ce contrôleur ne peut pas animer un ") + pkParent->GetRTTI()->GetName() + ".";
+			kReason = std::string(Tr("Ce contrôleur ne peut pas animer un ")) + pkParent->GetRTTI()->GetName() + ".";
 			return VERDICT_REFUSED;
 		}
 		if (Is(kClass, "NiInterpController"))
 		{
-			kReason = "Sans courbe d'animation, il ne fera rien.";
+			kReason = Tr("Sans courbe d'animation, il ne fera rien.");
 			return VERDICT_WARNING;
 		}
 		break;
@@ -192,7 +193,7 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 		NiObjectPtr spObject = CNifStream::CreateByName(kClass.c_str());
 		if (pkMesh->GetModifierByType(spObject->GetRTTI()))
 		{
-			kReason = "Le mesh a déjà ce modificateur.";
+			kReason = Tr("Le mesh a déjà ce modificateur.");
 			return VERDICT_REFUSED;
 		}
 		std::string kError;
@@ -200,7 +201,7 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 		if (!Guard([&] { bMet = NiVerifyStaticCast(NiMeshModifier, (NiObject*)spObject)->AreRequirementsMet(pkMesh, NiSystemDesc::RENDERER_DX9); },
 			kError) || !bMet)
 		{
-			kReason = "Le mesh n'a pas les données que ce modificateur demande (os, morphs, particules...).";
+			kReason = Tr("Le mesh n'a pas les données que ce modificateur demande (os, morphs, particules...).");
 			return VERDICT_REFUSED;
 		}
 		break;
@@ -208,7 +209,7 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 	case SLOT_COLLISION:
 		if (NiVerifyStaticCast(NiAVObject, pkParent)->GetCollisionObject())
 		{
-			kReason = "L'objet a déjà une collision.";
+			kReason = Tr("L'objet a déjà une collision.");
 			return VERDICT_REFUSED;
 		}
 		break;
@@ -246,7 +247,7 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 	NiObject* pkNew = spObject;
 	if (!pkNew)
 	{
-		kError = "NIFToolset n'a pas pu créer un " + kClass + ".";
+		kError = Tr("NIFToolset n'a pas pu créer un ") + kClass + ".";
 		return nullptr;
 	}
 	if (NiAVObject* pkObject = NiDynamicCast(NiAVObject, pkNew))
@@ -264,7 +265,7 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 		NiObjectNET* pkObject = NiVerifyStaticCast(NiObjectNET, pkParent);
 		if (!pkObject->AddExtraData(FreeName(pkObject, kClass.substr(2)).c_str(), NiVerifyStaticCast(NiExtraData, pkNew)))
 		{
-			kError = "Gamebryo a refusé cette extra data.";
+			kError = Tr("Gamebryo a refusé cette extra data.");
 			return nullptr;
 		}
 		break;
@@ -283,7 +284,7 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 	case SLOT_MODIFIER:
 		if (!NiVerifyStaticCast(NiMesh, pkParent)->AddModifier(NiVerifyStaticCast(NiMeshModifier, pkNew)))
 		{
-			kError = "Le mesh a refusé ce modificateur.";
+			kError = Tr("Le mesh a refusé ce modificateur.");
 			return nullptr;
 		}
 		break;
@@ -291,7 +292,7 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 		NiVerifyStaticCast(NiAVObject, pkParent)->SetCollisionObject(NiVerifyStaticCast(NiCollisionObject, pkNew));
 		break;
 	default:
-		kError = "Rien ne peut être ajouté ici.";
+		kError = Tr("Rien ne peut être ajouté ici.");
 		return nullptr;
 	}
 	return pkNew;
@@ -347,7 +348,7 @@ bool NifRules::Remove(CNifDocument& kDocument, NiObject* pkParent, NiObject* pkB
 		std::vector<NiObjectPtr>& kRoots = kDocument.GetRoots();
 		if (kRoots.size() < 2)
 		{
-			kError = "C'est la seule racine du fichier.";
+			kError = Tr("C'est la seule racine du fichier.");
 			return false;
 		}
 		kRoots.erase(std::remove(kRoots.begin(), kRoots.end(), spKeep), kRoots.end());
@@ -393,7 +394,7 @@ bool NifRules::Remove(CNifDocument& kDocument, NiObject* pkParent, NiObject* pkB
 	case SLOT_MODIFIER:
 		return NiVerifyStaticCast(NiMesh, pkParent)->RemoveModifier(NiVerifyStaticCast(NiMeshModifier, pkBlock));
 	default:
-		kError = std::string("Le ") + pkParent->GetRTTI()->GetName() + " a besoin de ce bloc : retire plutôt le parent.";
+		kError = std::string(Tr("Le ")) + pkParent->GetRTTI()->GetName() + Tr(" a besoin de ce bloc : retire plutôt le parent.");
 		return false;
 	}
 }

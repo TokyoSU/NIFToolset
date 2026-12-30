@@ -1,4 +1,5 @@
 #include "NifDocument.h"
+#include "Lang.h"
 #include "Guard.h"
 #include <NiDataStream.h>
 #include <NiEvaluator.h>
@@ -50,7 +51,7 @@ bool CNifDocument::Write(CBytes& kBytes, std::string& kError)
 	}, kError))
 		return false;
 	if (!bWritten)
-		kError = "NiStream n'a pas pu écrire le fichier.";
+		kError = Tr("NiStream n'a pas pu écrire le fichier.");
 	kBytes = spBytes;
 	return bWritten;
 }
@@ -126,21 +127,21 @@ bool CNifDocument::Open(const std::string& kPath, std::string& kError)
 	kNew.m_kPath = kPath;
 	if (!ReadBytes(kPath, kNew.m_kOriginal))
 	{
-		kError = "Le fichier ne peut pas être ouvert.";
+		kError = Tr("Le fichier ne peut pas être ouvert.");
 		return false;
 	}
 	if (!ReadNifHeader(kNew.m_kOriginal, kNew.m_kHeader))
 	{
 		kError = kNew.m_kHeader.m_uiVersion ?
-			"L'en-tête du fichier (version " + kNew.m_kHeader.VersionText() + ") n'est pas lisible par NIFToolset." :
-			"Ce n'est pas un fichier NIF ou KF.";
+			Tr("L'en-tête du fichier (version ") + kNew.m_kHeader.VersionText() + Tr(") n'est pas lisible par NIFToolset.") :
+			Tr("Ce n'est pas un fichier NIF ou KF.");
 		return false;
 	}
 	CBytes kBytes;
 	if (!kNew.Load(kNew.m_kOriginal, kNew.m_kRoots, kError) || !kNew.Write(kBytes, kError))
 	{
 		if (kError.empty())
-			kError = "NIFToolset n'a pas pu lire le fichier.";
+			kError = Tr("NIFToolset n'a pas pu lire le fichier.");
 		return false;
 	}
 	kNew.Adopt(kBytes);
@@ -177,7 +178,7 @@ bool CNifDocument::Save(const std::string& kPath, std::string& kError, std::stri
 	const std::string kTemporary = kPath + ".tmp";
 	if (!WriteBytes(kTemporary, kData))
 	{
-		kError = "Le fichier n'a pas pu être écrit (dossier protégé, disque plein ou fichier utilisé).";
+		kError = Tr("Le fichier n'a pas pu être écrit (dossier protégé, disque plein ou fichier utilisé).");
 		return false;
 	}
 	if (!PutInPlace(kTemporary, kPath, kError, kBackup))
@@ -185,7 +186,7 @@ bool CNifDocument::Save(const std::string& kPath, std::string& kError, std::stri
 	std::vector<char> kBack;
 	if (!ReadBytes(kPath, kBack) || kBack != kData)
 	{
-		kError = "Le fichier relu ne correspond pas à ce qui a été écrit.";
+		kError = Tr("Le fichier relu ne correspond pas à ce qui a été écrit.");
 		return false;
 	}
 	m_kPath = kPath;
@@ -214,7 +215,7 @@ bool CNifDocument::Change(const std::string& kLabel, const std::function<bool(st
 		std::vector<NiObjectPtr> kRead;
 		bDone = Load(*kAfter, kRead, kError);
 		if (!bDone)
-			kError = "Le fichier ne serait plus lisible après ce changement. " + kError;
+			kError = Tr("Le fichier ne serait plus lisible après ce changement. ") + kError;
 	}
 	if (!bDone)
 	{

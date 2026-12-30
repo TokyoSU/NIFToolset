@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "Lang.h"
 #include "Guard.h"
 #include "KfmFile.h"
 #include "NifDocument.h"
@@ -392,7 +393,7 @@ namespace
 			const SAffine kToBone = Rest(kBuild.m_kPlaces[iNode], kBuild.m_kModel.m_kNodes[iNode].m_kWorld) * kMesh.m_kToBone[ui];
 			const SPlace kPlace = Nearest(kToBone);
 			if (!IsNear(kPlace.Matrix(), kToBone, kPlace.m_kMove.Length()))
-				kBuild.m_kLost.insert("Les os étirés ou en miroir sont approchés");
+				kBuild.m_kLost.insert(Tr("Les os étirés ou en miroir sont approchés"));
 			pkSkin->GetBones()[ui] = kBuild.m_kObjects[iNode];
 			NiTransform& kTo = pkSkin->GetSkinToBoneTransforms()[ui];
 			kTo.m_Rotate = kPlace.Rotate();
@@ -747,7 +748,7 @@ namespace
 			}
 			if (kMaterial.m_kImage.empty() && !fs::is_regular_file(kMaterial.m_kTextureFile, kCode))
 			{
-				kResult.m_kLost.push_back("Texture introuvable : " + kMaterial.m_kTextureFile);
+				kResult.m_kLost.push_back(Tr("Texture introuvable : ") + kMaterial.m_kTextureFile);
 				continue;
 			}
 			fs::create_directories(kFolder, kCode);
@@ -758,7 +759,7 @@ namespace
 			else
 			{
 				fs::remove(kTemporary, kCode);
-				kResult.m_kLost.push_back("Texture illisible : " + kMaterial.m_kTexture);
+				kResult.m_kLost.push_back(Tr("Texture illisible : ") + kMaterial.m_kTexture);
 			}
 		}
 	}
@@ -769,7 +770,7 @@ namespace
 			return false;
 		if (kBuild.m_kModel.m_kMeshes.empty() && kBuild.m_kModel.m_kAnimations.empty())
 		{
-			kError = "Ce fichier n'a ni maillage ni animation.";
+			kError = Tr("Ce fichier n'a ni maillage ni animation.");
 			return false;
 		}
 		Resize(kBuild.m_kModel, kOptions.m_fScale);
@@ -786,7 +787,7 @@ namespace
 		CNifStream kBack;
 		if (!kStream.SaveBytes(kBytes) || !kBack.LoadBytes(kBytes, uiRead) || uiRead != kBytes.size())
 		{
-			kError = "Ce qui a été écrit n'a pas pu être relu.";
+			kError = Tr("Ce qui a été écrit n'a pas pu être relu.");
 			return false;
 		}
 		std::error_code kCode;
@@ -794,7 +795,7 @@ namespace
 		std::string kBackup;
 		if (!WriteBytes(kPath + ".tmp", kBytes))
 		{
-			kError = "Le fichier n'a pas pu être écrit :\n" + kPath;
+			kError = Tr("Le fichier n'a pas pu être écrit :\n") + kPath;
 			return false;
 		}
 		if (!PutInPlace(kPath + ".tmp", kPath, kError, kBackup))
@@ -825,7 +826,7 @@ bool LoadModel(const std::string& kPath, SModel& kModel, std::string& kError)
 		return LoadGltf(kPath, kModel, kError);
 	if (kExtension == ".fbx")
 		return LoadFbx(kPath, kModel, kError);
-	kError = "Ce type de fichier n'est pas pris en charge : " + kExtension;
+	kError = Tr("Ce type de fichier n'est pas pris en charge : ") + kExtension;
 	return false;
 }
 
@@ -906,13 +907,13 @@ NiNodePtr ImportNodes(const std::string& kPath, const std::string& kNif, const S
 			return;
 		if (kBuild.m_kModel.m_kMeshes.empty())
 		{
-			kError = "Ce fichier n'a pas de maillage.";
+			kError = Tr("Ce fichier n'a pas de maillage.");
 			return;
 		}
 		WriteTextures(kBuild.m_kModel, kNif, pfnToDds, kResult);
 		BuildScene(kBuild, std::filesystem::path(kPath).stem().string());
 		if (!kBuild.m_kModel.m_kAnimations.empty())
-			kBuild.m_kLost.insert("Les animations (importe le modèle dans un nouveau fichier pour les avoir)");
+			kBuild.m_kLost.insert(Tr("Les animations (importe le modèle dans un nouveau fichier pour les avoir)"));
 		kBuild.m_kLost.insert(kBuild.m_kModel.m_kLost.begin(), kBuild.m_kModel.m_kLost.end());
 		kResult.m_kLost.insert(kResult.m_kLost.end(), kBuild.m_kLost.begin(), kBuild.m_kLost.end());
 		spRoot = kBuild.m_spRoot;
