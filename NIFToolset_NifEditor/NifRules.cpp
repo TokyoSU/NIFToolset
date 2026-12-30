@@ -297,6 +297,84 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 	return pkNew;
 }
 
+EVerdict NifRules::CheckLink(NiObject* pkParent, ESlot eSlot, NiObject* pkBlock, std::string& kReason)
+{
+	kReason.clear();
+	auto pfnRefuse = [&](const std::string& kWhy)
+	{
+		kReason = kWhy;
+		return VERDICT_REFUSED;
+	};
+	bool bType = false;
+	for (const NiRTTI* pkType = pkBlock->GetRTTI(); pkType; pkType = pkType->GetBaseRTTI())
+		bType |= !strcmp(pkType->GetName(), BaseOf(eSlot));
+	if (!HasSlot(pkParent, eSlot) || !bType)
+		return pfnRefuse(std::string("Un ") + pkBlock->GetRTTI()->GetName() + " ne va pas ici.");
+	if (pkParent == pkBlock)
+		return pfnRefuse("Un bloc ne peut pas se contenir.");
+	if (FindSlot(pkParent, pkBlock) == eSlot)
+		return pfnRefuse("Ce lien existe déjà.");
+	switch (eSlot)
+	{
+	case SLOT_CHILD:
+		for (NiAVObject* pkAbove = NiVerifyStaticCast(NiAVObject, pkParent); pkAbove; pkAbove = pkAbove->GetParent())
+			if (pkAbove == pkBlock)
+				return pfnRefuse("Ce bloc est au-dessus : il ne peut pas devenir son propre descendant.");
+		if (!NiVerifyStaticCast(NiAVObject, pkBlock)->GetParent())
+			return pfnRefuse("C'est une racine du fichier.");
+		kReason = "Déplacer ici. La position reste relative au parent.";
+		return VERDICT_WARNING;
+	case SLOT_PROPERTY:
+		if (NiProperty* pkOther = NiVerifyStaticCast(NiAVObject, pkParent)->GetProperty(NiVerifyStaticCast(NiProperty, pkBlock)->Type()))
+			return pfnRefuse(std::string("L'objet a déjà un ") + pkOther->GetRTTI()->GetName() + " : un seul de chaque type est permis.");
+		kReason = "Partager cette propriété entre les deux objets.";
+		return VERDICT_GOOD;
+	case SLOT_EXTRA_DATA:
+		if (NiVerifyStaticCast(NiObjectNET, pkParent)->GetExtraData(NiVerifyStaticCast(NiExtraData, pkBlock)->GetName()))
+			return pfnRefuse("L'objet a déjà une extra data de ce nom.");
+		kReason = "Partager cette extra data.";
+		return VERDICT_GOOD;
+	case SLOT_EFFECT:
+		kReason = "Cette lumière éclairera ce node et ses enfants.";
+		return VERDICT_GOOD;
+	case SLOT_CONTROLLER:
+		return pfnRefuse("Un contrôleur n'anime qu'un seul objet : ajoutes-en un nouveau.");
+	case SLOT_MODIFIER:
+		return pfnRefuse("Un modificateur n'appartient qu'à un seul mesh.");
+	case SLOT_COLLISION:
+		return pfnRefuse("Une collision n'appartient qu'à un seul objet.");
+	default:
+		return pfnRefuse("Rien ne peut être relié ici.");
+	}
+}
+
+bool NifRules::Link(NiObject* pkParent, ESlot eSlot, NiObject* pkBlock, std::string& kError)
+{
+	if (CheckLink(pkParent, eSlot, pkBlock, kError) == VERDICT_REFUSED)
+		return false;
+	kError.clear();
+	const NiObjectPtr spKeep = pkBlock;
+	switch (eSlot)
+	{
+	case SLOT_CHILD:
+	{
+		NiAVObject* pkObject = NiVerifyStaticCast(NiAVObject, pkBlock);
+		pkObject->GetParent()->DetachChild(pkObject);
+		NiVerifyStaticCast(NiNode, pkParent)->AttachChild(pkObject, true);
+		return true;
+	}
+	case SLOT_PROPERTY:
+		NiVerifyStaticCast(NiAVObject, pkParent)->AttachProperty(NiVerifyStaticCast(NiProperty, pkBlock));
+		return true;
+	case SLOT_EXTRA_DATA:
+		return NiVerifyStaticCast(NiObjectNET, pkParent)->AddExtraData(NiVerifyStaticCast(NiExtraData, pkBlock));
+	case SLOT_EFFECT:
+		return NiVerifyStaticCast(NiNode, pkParent)->AttachEffect(NiVerifyStaticCast(NiDynamicEffect, pkBlock));
+	default:
+		return false;
+	}
+}
+
 ESlot NifRules::FindSlot(NiObject* pkParent, NiObject* pkBlock)
 {
 	if (!pkParent)

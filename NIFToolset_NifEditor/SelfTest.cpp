@@ -65,6 +65,32 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 					pfnFail(kCase + "undo");
 			}
 	}
+	// The links the rules allow between the blocks of the file, 300 at most.
+	int iLinked = 0;
+	const size_t uiBlocks = kDocument.GetBlocks().size();
+	for (size_t uiFrom = 0; uiFrom < uiBlocks && iLinked < 300; ++uiFrom)
+		for (int iSlot = 0; iSlot < SLOT_COUNT; ++iSlot)
+			for (size_t uiTo = 0; uiTo < uiBlocks && iLinked < 300; ++uiTo)
+			{
+				std::string kWhy;
+				if (NifRules::CheckLink(kDocument.GetBlocks()[uiFrom].m_pkObject, (ESlot)iSlot, kDocument.GetBlocks()[uiTo].m_pkObject, kWhy) == VERDICT_REFUSED)
+					continue;
+				++iLinked;
+				const CBytes kBefore = kDocument.GetBytes();
+				const std::string kCase = "link " + std::to_string(uiFrom) + " " + SlotName((ESlot)iSlot) + " " + std::to_string(uiTo) + ": ";
+				kError.clear();
+				if (!kDocument.Change("link", [&](std::string& kText)
+				{
+					NiObject* pkFrom = kDocument.GetBlocks()[uiFrom].m_pkObject;
+					NiObject* pkTo = kDocument.GetBlocks()[uiTo].m_pkObject;
+					return NifRules::Link(pkFrom, (ESlot)iSlot, pkTo, kText) && NifRules::FindSlot(pkFrom, pkTo) == (ESlot)iSlot;
+				}, kError))
+					pfnFail(kCase + kError);
+				while (kDocument.GetBytes() != kBefore && kDocument.Undo())
+					;
+				if (*kDocument.GetBytes() != *kBefore)
+					pfnFail(kCase + "undo");
+			}
 	// An unchanged file is saved as it was, and the one it replaces is kept.
 	const std::string kCopy = kReport + ".copy.nif";
 	std::vector<char> kOriginal, kSaved;
@@ -78,7 +104,7 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 		pfnFail("backup " + kError);
 	std::filesystem::remove(kBackup, kCode);
 	std::filesystem::remove(kCopy, kCode);
-	kOut << kPath << "\tdone: " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
+	kOut << kPath << "\tdone: " << iAdded << " added, " << iRefused << " refused, " << iLinked << " linked, " << iFailed << " failed" << std::endl;
 	return iFailed;
 }
 
