@@ -51,6 +51,8 @@ public:
 	// The block of the mesh under the mouse, -1 when there is none.
 	int Pick(float fX, float fY);
 
+	// The copy of a block of the document, nullptr when it has none.
+	NiObject* GetObject(int iBlock) const { return iBlock >= 0 && iBlock < (int)m_kObjects.size() ? (NiObject*)m_kObjects[iBlock] : nullptr; }
 	const std::vector<std::string>& GetMissingTextures() const { return m_kMissing; }
 	const std::string& GetError() const { return m_kError; }
 	float GetEndTime() const { return m_fEndTime; }

@@ -1,4 +1,5 @@
 #include "NifProperties.h"
+#include "Preview.h"
 #include "Lang.h"
 #include "Fields.h"
 #include <NiAlphaProperty.h>
@@ -113,6 +114,7 @@ namespace
 		{
 			if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkMap->GetTexture()))
 				kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
+			Preview::Draw(pkMap->GetTexture(), ImGui::GetFontSize() * 6.0f);
 			kFields.Choice(Tr("Bords"), pkMap->GetClampMode(), CLAMP_MODES, [=](int i) { pkMap->SetClampMode((NiTexturingProperty::ClampMode)i); });
 			kFields.Choice(Tr("Filtre"), pkMap->GetFilterMode(), FILTER_MODES, [=](int i) { pkMap->SetFilterMode((NiTexturingProperty::FilterMode)i); });
 			kFields.Int(Tr("Jeu d'UV"), (int)pkMap->GetTextureIndex(), [=](int i) { pkMap->SetTextureIndex((unsigned int)i); }, 0, 7);
@@ -378,7 +380,10 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 	if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 		DrawController(kFields, pkController);
 	if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject))
+	{
 		kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
+		Preview::Draw(pkTexture, ImGui::GetFontSize() * 14.0f);
+	}
 	ImGui::PopItemWidth();
 	ImGui::Spacing();
 	if (ImGui::CollapsingHeader(Tr("Tous les champs (lecture seule)"), ImGuiTreeNodeFlags_DefaultOpen))

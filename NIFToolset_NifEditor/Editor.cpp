@@ -4,6 +4,7 @@
 #include "KfmFile.h"
 #include "Messages.h"
 #include "NifClipboard.h"
+#include "Preview.h"
 #include <NiImGuiRenderer.h>
 #include <NiNode.h>
 #include <dxsdk-d3dx/d3dx9.h>
@@ -64,12 +65,14 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 		kError = "Dear ImGui";
 		return false;
 	}
+	Preview::Start(&m_kDocument, &m_kView);
 	return true;
 }
 
 void CEditor::Shutdown()
 {
 	m_kMaterials.Shutdown();
+	Preview::Stop();
 	NiImGui::Shutdown(m_kView.GetRenderer());
 	m_kView.Shutdown();
 	m_kDocument = CNifDocument();
@@ -703,6 +706,7 @@ void CEditor::DrawBlock(unsigned int uiBlock)
 	ImGui::PushStyleColor(ImGuiCol_Text, TypeColor(kBlock.m_pkObject));
 	const bool bOpen = ImGui::TreeNodeEx("##bloc", uiFlags, "%u  %s", uiBlock, kBlock.m_kType.c_str());
 	ImGui::PopStyleColor();
+	Preview::DrawTooltip(kBlock.m_pkObject);
 	if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
 	{
 		m_iSelected = (int)uiBlock;

@@ -1,4 +1,5 @@
 #include "Materials.h"
+#include "Preview.h"
 #include "Lang.h"
 #include "Dialogs.h"
 #include "Fields.h"
@@ -342,6 +343,7 @@ namespace
 	template <class SETTER>
 	void EditFile(CFields& kFields, const char* pcLabel, NiSourceTexture* pkTexture, SETTER pfnSet)
 	{
+		Preview::Draw(pkTexture, ImGui::GetFontSize() * 3.0f);
 		std::string kFile = Text(pkTexture->GetFilename());
 		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 8.0f);
 		const bool bEdited = ImGui::InputText(pcLabel, &kFile);
