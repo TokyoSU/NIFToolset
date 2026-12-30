@@ -4,6 +4,7 @@
 #include "NifDocument.h"
 #include <NiCamera.h>
 #include <NiDX9Renderer.h>
+#include <NiMesh.h>
 #include <NiMeshCullingProcess.h>
 #include <NiNode.h>
 #include <NiVisibleArray.h>
@@ -51,6 +52,7 @@ private:
 	void FindTextures(const std::string& kPath);
 	void Prepare(NiAVObject* pkObject);
 	void PlaceCamera();
+	void DrawGrid();
 	NiAVObject* GetViewObject(int iBlock) const;
 	NiBound GetBound(NiAVObject* pkObject) const;
 	bool Project(const NiPoint3& kPoint, ImVec2& kScreen) const;
@@ -59,6 +61,8 @@ private:
 	NiDX9RendererPtr m_spRenderer;
 	NiCameraPtr m_spCamera;
 	NiNodePtr m_spScene;				// the light of the editor, then the roots of the file
+	NiMeshPtr m_spGrid;
+	ImVec4 m_kGridBackground = ImVec4(0, 0, 0, 0);
 	std::vector<NiObjectPtr> m_kObjects;	// by block
 	std::vector<std::string> m_kMissing;
 	std::string m_kError;

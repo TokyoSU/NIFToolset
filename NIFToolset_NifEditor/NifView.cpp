@@ -1,6 +1,7 @@
 #include "NifView.h"
 #include "Guard.h"
 #include <NiAmbientLight.h>
+#include <NiCommonSemantics.h>
 #include <NiDataStreamFactory.h>
 #include <NiDirectionalLight.h>
 #include <NiDrawSceneUtility.h>
@@ -8,7 +9,9 @@
 #include <NiPick.h>
 #include <NiSourceTexture.h>
 #include <NiTimeController.h>
+#include <NiVertexColorProperty.h>
 #include <NiWireframeProperty.h>
+#include <NiZBufferProperty.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -47,6 +50,7 @@ void CNifView::Shutdown()
 {
 	m_kObjects.clear();
 	m_spScene = nullptr;
+	m_spGrid = nullptr;
 	m_spCamera = nullptr;
 	NiDelete m_pkCuller;
 	m_pkCuller = nullptr;
@@ -228,6 +232,57 @@ void CNifView::PlaceCamera()
 	m_spCamera->Update(0.0f);
 }
 
+// Lines in the scene, for the model to hide them and to be hidden by them. Their colours are mixed with the background
+// instead of being transparent: a transparent line would be drawn after the model.
+void CNifView::DrawGrid()
+{
+	const float fCell = std::pow(10.0f, std::floor(std::log10(m_fDistance * 0.5f)));
+	if (!m_spGrid || memcmp(&m_kGridBackground, &m_kBackground, sizeof(m_kBackground)))
+	{
+		m_kGridBackground = m_kBackground;
+		std::vector<NiPoint3> kPlaces;
+		std::vector<NiColorA> kColors;
+		auto pfnLine = [&](const NiPoint3& kFrom, const NiPoint3& kTo, const NiColor& kColor, float fPart)
+		{
+			const NiColorA kMixed(m_kBackground.x + (kColor.r - m_kBackground.x) * fPart, m_kBackground.y + (kColor.g - m_kBackground.y) * fPart,
+				m_kBackground.z + (kColor.b - m_kBackground.z) * fPart, 1.0f);
+			kPlaces.push_back(kFrom);
+			kPlaces.push_back(kTo);
+			kColors.insert(kColors.end(), 2, kMixed);
+		};
+		for (int i = -10; i <= 10; ++i)
+		{
+			pfnLine(NiPoint3((float)i, -10, 0), NiPoint3((float)i, 10, 0), i ? NiColor(1, 1, 1) : NiColor(0.35f, 0.8f, 0.35f), i ? 0.13f : 0.6f);
+			pfnLine(NiPoint3(-10, (float)i, 0), NiPoint3(10, (float)i, 0), i ? NiColor(1, 1, 1) : NiColor(0.85f, 0.35f, 0.35f), i ? 0.13f : 0.6f);
+		}
+		const NiUInt8 uiAccess = NiDataStream::ACCESS_GPU_READ | NiDataStream::ACCESS_CPU_WRITE_STATIC;
+		m_spGrid = NiNew NiMesh;
+		m_spGrid->SetPrimitiveType(NiPrimitiveType::PRIMITIVE_LINES);
+		m_spGrid->SetSubmeshCount(1);
+		m_spGrid->AddStream(NiCommonSemantics::POSITION(), 0, NiDataStreamElement::F_FLOAT32_3, (NiUInt32)kPlaces.size(), uiAccess,
+			NiDataStream::USAGE_VERTEX, kPlaces.data());
+		m_spGrid->AddStream(NiCommonSemantics::COLOR(), 0, NiDataStreamElement::F_FLOAT32_4, (NiUInt32)kColors.size(), uiAccess,
+			NiDataStream::USAGE_VERTEX, kColors.data());
+		NiBound kBound;
+		kBound.SetCenterAndRadius(NiPoint3::ZERO, 15.0f);
+		m_spGrid->SetModelBound(kBound);
+		NiVertexColorProperty* pkColors = NiNew NiVertexColorProperty;
+		pkColors->SetSourceMode(NiVertexColorProperty::SOURCE_EMISSIVE);
+		pkColors->SetLightingMode(NiVertexColorProperty::LIGHTING_E);
+		m_spGrid->AttachProperty(pkColors);
+		NiZBufferProperty* pkDepth = NiNew NiZBufferProperty;
+		pkDepth->SetZBufferTest(true);
+		pkDepth->SetZBufferWrite(true);
+		m_spGrid->AttachProperty(pkDepth);
+		m_spGrid->ApplyAndSetActiveMaterial(m_spRenderer->GetDefaultMaterial());
+		m_spGrid->UpdateProperties();
+		m_spGrid->UpdateEffects();
+	}
+	m_spGrid->SetScale(fCell);
+	m_spGrid->Update(0.0f);
+	NiDrawScene(m_spCamera, m_spGrid, *m_pkCuller);
+}
+
 void CNifView::Draw(const ImVec4& kArea)
 {
 	m_kArea = kArea;
@@ -235,6 +290,9 @@ void CNifView::Draw(const ImVec4& kArea)
 		Focus(-1);
 	PlaceCamera();
 	m_spRenderer->SetBackgroundColor(NiColor(m_kBackground.x, m_kBackground.y, m_kBackground.z));
+	std::string kError;
+	if (m_bGrid && !Guard([&] { DrawGrid(); }, kError))
+		m_bGrid = false;
 	if (m_spScene && !Guard([&] { NiDrawScene(m_spCamera, m_spScene, *m_pkCuller); }, m_kError))
 		m_spScene = nullptr;
 }
@@ -340,16 +398,6 @@ void CNifView::DrawOverlay(ImDrawList* pkList, int iSelected)
 	if (!m_spScene)
 		return;
 	pkList->PushClipRect(ImVec2(m_kArea.x, m_kArea.y), ImVec2(m_kArea.z, m_kArea.w));
-	if (m_bGrid)
-	{
-		const float fCell = std::pow(10.0f, std::floor(std::log10(m_fDistance * 0.5f)));
-		for (int i = -10; i <= 10; ++i)
-		{
-			const float f = i * fCell, fEnd = 10.0f * fCell;
-			Line(pkList, NiPoint3(f, -fEnd, 0.0f), NiPoint3(f, fEnd, 0.0f), i ? IM_COL32(255, 255, 255, 26) : IM_COL32(90, 200, 90, 120));
-			Line(pkList, NiPoint3(-fEnd, f, 0.0f), NiPoint3(fEnd, f, 0.0f), i ? IM_COL32(255, 255, 255, 26) : IM_COL32(220, 90, 90, 120));
-		}
-	}
 	if (m_bBones)
 		for (NiObject* pkObject : m_kObjects)
 			if (NiNode* pkNode = NiDynamicCast(NiNode, pkObject); pkNode && pkNode->GetParent() && pkNode->GetParent() != m_spScene)

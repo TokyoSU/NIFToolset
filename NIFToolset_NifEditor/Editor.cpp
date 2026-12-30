@@ -155,19 +155,6 @@ void CEditor::Save(bool bAsk, std::function<void()> pfnNext)
 		kPath = AskFile(m_hWnd, true, kPath);
 	if (kPath.empty())
 		return;
-	const unsigned int uiNewest = NiStream::GetVersion(NIF_MAJOR_VERSION, NIF_MINOR_VERSION, NIF_PATCH_VERSION, NIF_INTERNAL_VERSION);
-	const unsigned int uiVersion = m_kDocument.GetHeader().m_uiVersion;
-	if (m_kDocument.IsDirty() && uiVersion && uiVersion != uiNewest)
-	{
-		NiImGui::ShowMessage(NiImGui::LEVEL_WARNING, "Changement de version", "Ce fichier est en version " + m_kDocument.GetHeader().VersionText() +
-			". NIFToolset écrit en version " GAMEBRYO_NIF_VERSION_STRING " : l'ancien client du jeu ne pourra plus le lire.\n\n"
-			"Le fichier remplacé est gardé à côté.", {"Enregistrer", "Annuler"}, [this, kPath, pfnNext](int iButton)
-		{
-			if (iButton == 0)
-				SaveTo(kPath, pfnNext);
-		});
-		return;
-	}
 	SaveTo(kPath, pfnNext);
 }
 
