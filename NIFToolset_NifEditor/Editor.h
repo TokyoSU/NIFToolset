@@ -1,0 +1,66 @@
+#pragma once
+#include "NifDocument.h"
+#include "NifProperties.h"
+#include "NifRules.h"
+#include "NifView.h"
+#include <functional>
+#include <string>
+
+// The windows of the editor.
+class CEditor
+{
+public:
+	bool Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std::string& kError);
+	void Shutdown();
+	void Frame(float fSeconds);
+	void Resize(unsigned int uiWidth, unsigned int uiHeight) { m_kView.Resize(uiWidth, uiHeight); }
+
+	bool Open(const std::string& kPath);
+	// After a crash: the changes not saved, in a file beside the first. Empty when there is nothing to keep.
+	std::string Rescue() const;
+	// Asks first when there are changes to lose, then calls pfnNext.
+	void AskThen(std::function<void()> pfnNext);
+	bool WantsQuit() const { return m_bQuit; }
+	void Quit() { AskThen([this] { m_bQuit = true; }); }
+	void Select(int iBlock);
+	// The next frame goes to a .png file too.
+	void Capture(const std::string& kPath) { m_kCapture = kPath; }
+	void ShowAdd(ESlot eSlot);
+
+private:
+	void DrawMenu();
+	void DrawTree();
+	void DrawBlock(unsigned int uiBlock);
+	void DrawPanel();
+	void DrawAdd();
+	void DrawStatus();
+	void DrawViewOptions();
+	void HandleView(const ImVec4& kArea);
+	void HandleKeys();
+
+	void AskOpen();
+	void Save(bool bAsk, std::function<void()> pfnNext = nullptr);
+	void SaveTo(const std::string& kPath, const std::function<void()>& pfnNext);
+	bool Change(const std::string& kLabel, const std::function<bool(std::string&)>& pfnChange, const std::string& kMerge = {});
+	void Undo(bool bRedo);
+	void RemoveSelected();
+	NiObject* GetSelected() const;
+	void SetTitle();
+
+	HWND m_hWnd = nullptr;
+	CNifDocument m_kDocument;
+	CNifView m_kView;
+	int m_iSelected = -1;
+	bool m_bScrollToSelected = false;
+	std::string m_kFilter;
+	std::string m_kTitle;
+	std::string m_kCapture;
+	bool m_bQuit = false;
+	bool m_bNewLayout = false;
+
+	bool m_bShowAdd = false;
+	ESlot m_eAddSlot = SLOT_PROPERTY;
+	std::string m_kAddFilter;
+	std::string m_kAddClass;
+	std::vector<SChoice> m_kChoices;
+};

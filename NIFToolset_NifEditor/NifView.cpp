@@ -1,0 +1,383 @@
+#include "NifView.h"
+#include "Guard.h"
+#include <NiAmbientLight.h>
+#include <NiDataStreamFactory.h>
+#include <NiDirectionalLight.h>
+#include <NiDrawSceneUtility.h>
+#include <NiMesh.h>
+#include <NiPick.h>
+#include <NiSourceTexture.h>
+#include <NiTimeController.h>
+#include <NiWireframeProperty.h>
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <set>
+
+bool CNifView::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std::string& kError)
+{
+	m_uiWidth = uiWidth;
+	m_uiHeight = uiHeight;
+	// Four samples a pixel, or one where the card refuses.
+	for (const unsigned int uiMode : {(unsigned int)NiDX9Renderer::FBMODE_MULTISAMPLES_4, (unsigned int)NiDX9Renderer::FBMODE_DEFAULT})
+	{
+		m_spRenderer = NiDX9Renderer::Create(uiWidth, uiHeight, NiDX9Renderer::USE_NOFLAGS, hWnd, hWnd, D3DADAPTER_DEFAULT,
+			NiDX9Renderer::DEVDESC_PURE, NiDX9Renderer::FBFMT_UNKNOWN, NiDX9Renderer::DSFMT_UNKNOWN,
+			NiDX9Renderer::PRESENT_INTERVAL_ONE, NiDX9Renderer::SWAPEFFECT_DEFAULT, uiMode);
+		if (m_spRenderer)
+			break;
+	}
+	if (!m_spRenderer)
+	{
+		const char* pcError = NiRenderer::GetLastErrorString();
+		kError = pcError ? pcError : "Direct3D 9";
+		return false;
+	}
+	// The picking reads the vertices back. This scene is never saved, so its access may differ from the file.
+	if (NiDataStreamFactory* pkFactory = NiDataStream::GetFactory())
+		pkFactory->SetCallback(NiDataStreamFactory::ForceCPUReadAccessCallback);
+	NiMesh::SetUsePreloading(false);			// the renderer would take the plain streams of the document for its own
+	NiSourceTexture::SetUsePreloading(false);	// their files are looked for after the reading
+	m_spCamera = NiNew NiCamera;
+	m_pkCuller = NiNew NiMeshCullingProcess(&m_kVisible, nullptr);
+	return true;
+}
+
+void CNifView::Shutdown()
+{
+	m_kObjects.clear();
+	m_spScene = nullptr;
+	m_spCamera = nullptr;
+	NiDelete m_pkCuller;
+	m_pkCuller = nullptr;
+	m_kVisible.RemoveAll();
+	m_spRenderer = nullptr;
+}
+
+void CNifView::Resize(unsigned int uiWidth, unsigned int uiHeight)
+{
+	if (!m_spRenderer || !uiWidth || !uiHeight || (uiWidth == m_uiWidth && uiHeight == m_uiHeight))
+		return;
+	m_uiWidth = uiWidth;
+	m_uiHeight = uiHeight;
+	m_spRenderer->Recreate(uiWidth, uiHeight);
+}
+
+void CNifView::Sync(const CNifDocument& kDocument, bool bNewFile)
+{
+	if (!bNewFile && !m_bStale && m_uiRevision == kDocument.GetRevision())
+		return;
+	m_uiRevision = kDocument.GetRevision();
+	m_bStale = false;
+	m_kError.clear();
+	if (!Guard([&] { ReadScene(kDocument); }, m_kError))
+	{
+		m_kObjects.clear();
+		m_spScene = nullptr;
+	}
+	if (bNewFile)
+	{
+		m_fTime = 0.0f;
+		m_iFramesToFocus = 3;	// a skinned mesh knows its bound once it has been drawn
+	}
+}
+
+void CNifView::ReadScene(const CNifDocument& kDocument)
+{
+	m_kObjects.clear();
+	m_kMissing.clear();
+	m_spScene = nullptr;
+	m_fEndTime = 0.0f;
+	if (!kDocument.IsOpen())
+		return;
+	CNifStream kStream;
+	unsigned int uiRead = 0;
+	if (!kStream.LoadBytes(*kDocument.GetBytes(), uiRead))
+	{
+		m_kError = kStream.GetLastErrorMessage();
+		return;
+	}
+	for (NiObject* pkObject : kStream.ListObjects())
+		m_kObjects.push_back(pkObject);
+	FindTextures(kDocument.GetPath());
+
+	m_spScene = NiNew NiNode;
+	NiAmbientLight* pkAmbient = NiNew NiAmbientLight;
+	pkAmbient->SetAmbientColor(NiColor(0.35f, 0.35f, 0.35f));
+	m_spScene->AttachChild(pkAmbient);
+	m_spScene->AttachEffect(pkAmbient);
+	NiDirectionalLight* pkSun = NiNew NiDirectionalLight;
+	pkSun->SetDiffuseColor(NiColor(0.65f, 0.65f, 0.63f));
+	pkSun->SetSpecularColor(NiColor(0.4f, 0.4f, 0.4f));
+	pkSun->SetRotate(NiMatrix3(NiPoint3(-0.45f, -0.55f, -0.70f), NiPoint3(-0.44f, -0.54f, 0.71f), NiPoint3(-0.77f, 0.63f, 0.0f)));
+	m_spScene->AttachChild(pkSun);
+	m_spScene->AttachEffect(pkSun);
+	for (unsigned int ui = 0; ui < kStream.GetObjectCount(); ++ui)
+		if (NiAVObject* pkRoot = NiDynamicCast(NiAVObject, kStream.GetObjectAt(ui)))
+			m_spScene->AttachChild(pkRoot);
+	Prepare(m_spScene);
+	NiTimeController::StartAnimations(m_spScene, 0.0f);
+	for (NiObject* pkObject : m_kObjects)
+		if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
+			if (pkController->GetEndKeyTime() < 1.0e6f)
+				m_fEndTime = (std::max)(m_fEndTime, pkController->GetEndKeyTime());
+	m_spScene->UpdateProperties();
+	m_spScene->UpdateEffects();
+	m_spScene->Update(m_fTime);
+}
+
+// What the options of the view change on its copy.
+void CNifView::Prepare(NiAVObject* pkObject)
+{
+	if (m_bHidden)
+		pkObject->SetAppCulled(false);
+	if (m_bWireframe && NiIsKindOf(NiRenderObject, pkObject))
+	{
+		pkObject->RemoveProperty(NiProperty::WIREFRAME);
+		NiWireframeProperty* pkWireframe = NiNew NiWireframeProperty;
+		pkWireframe->SetWireframe(true);
+		pkObject->AttachProperty(pkWireframe);
+	}
+	if (NiNode* pkNode = NiDynamicCast(NiNode, pkObject))
+		for (unsigned int ui = 0; ui < pkNode->GetArrayCount(); ++ui)
+			if (NiAVObject* pkChild = pkNode->GetAt(ui))
+				Prepare(pkChild);
+}
+
+// The files of the game say "name.tga" and have a name.dds in a texture folder beside the one of the models.
+void CNifView::FindTextures(const std::string& kPath)
+{
+	namespace fs = std::filesystem;
+	std::error_code kCode;
+	std::vector<fs::path> kFolders;
+	fs::path kFolder = fs::path(kPath).parent_path();
+	for (int i = 0; i < 4 && !kFolder.empty(); ++i)
+	{
+		kFolders.push_back(kFolder);
+		kFolders.push_back(kFolder / "texture");
+		kFolders.push_back(kFolder / "textures");
+		if (kFolder == kFolder.root_path())
+			break;
+		kFolder = kFolder.parent_path();
+	}
+	for (const std::string& kMore : m_kTextureFolders)
+		kFolders.push_back(kMore);
+
+	std::set<std::string> kMissing;
+	for (NiObject* pkObject : m_kObjects)
+	{
+		NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject);
+		if (!pkTexture || !pkTexture->GetFilename().Exists() || pkTexture->GetSourcePixelData())
+			continue;
+		const fs::path kName = (const char*)pkTexture->GetFilename();
+		fs::path kFound;
+		auto pfnTry = [&](const fs::path& kBase)
+		{
+			for (const char* pcExtension : {"", ".dds", ".tga", ".bmp", ".sgi"})
+			{
+				fs::path kTry = kBase;
+				if (*pcExtension)
+					kTry.replace_extension(pcExtension);
+				if (fs::is_regular_file(kTry, kCode))
+				{
+					kFound = kTry;
+					return true;
+				}
+			}
+			return false;
+		};
+		if (!kName.is_absolute() || !pfnTry(kName))
+			for (const fs::path& kIn : kFolders)
+				if ((!kName.is_absolute() && pfnTry(kIn / kName)) || pfnTry(kIn / kName.filename()))
+					break;
+		if (kFound.empty())
+			kMissing.insert(kName.string());
+		else
+			pkTexture->SetFilename(kFound.string().c_str());
+	}
+	m_kMissing.assign(kMissing.begin(), kMissing.end());
+}
+
+void CNifView::Advance(float fSeconds)
+{
+	if (!m_spScene)
+		return;
+	if (m_bPlaying)
+		m_fTime += fSeconds;
+	if (!Guard([&] { m_spScene->Update(m_fTime); }, m_kError))
+		m_spScene = nullptr;
+}
+
+void CNifView::PlaceCamera()
+{
+	const float fWidth = (std::max)(1.0f, m_kArea.z - m_kArea.x), fHeight = (std::max)(1.0f, m_kArea.w - m_kArea.y);
+	const float fTop = std::tan(0.4f);
+	const float fRight = fTop * fWidth / fHeight;
+	const float fFar = m_fDistance * 50.0f + 1000.0f;
+	m_spCamera->SetMinNearPlaneDist(0.001f);
+	m_spCamera->SetMaxFarNearRatio(1.0e6f);
+	m_spCamera->SetViewFrustum(NiFrustum(-fRight, fRight, fTop, -fTop, (std::max)(m_fDistance * 0.01f, fFar * 2.0e-5f), fFar, false));
+	m_spCamera->SetViewPort(NiRect<float>(m_kArea.x / m_uiWidth, m_kArea.z / m_uiWidth,
+		1.0f - m_kArea.y / m_uiHeight, 1.0f - m_kArea.w / m_uiHeight));
+	// Gamebryo has Z up; the columns of a camera are its direction, its up and its right.
+	const NiPoint3 kDirection(-std::cos(m_fPitch) * std::cos(m_fHeading), -std::cos(m_fPitch) * std::sin(m_fHeading), -std::sin(m_fPitch));
+	const NiPoint3 kRight(-std::sin(m_fHeading), std::cos(m_fHeading), 0.0f);
+	const NiPoint3 kUp = kRight.Cross(kDirection);
+	m_spCamera->SetRotate(NiMatrix3(kDirection, kUp, kRight));
+	m_spCamera->SetTranslate(m_kCenter - kDirection * m_fDistance);
+	m_spCamera->Update(0.0f);
+}
+
+void CNifView::Draw(const ImVec4& kArea)
+{
+	m_kArea = kArea;
+	if (m_iFramesToFocus > 0 && m_iFramesToFocus--)
+		Focus(-1);
+	PlaceCamera();
+	m_spRenderer->SetBackgroundColor(NiColor(m_kBackground.x, m_kBackground.y, m_kBackground.z));
+	if (m_spScene && !Guard([&] { NiDrawScene(m_spCamera, m_spScene, *m_pkCuller); }, m_kError))
+		m_spScene = nullptr;
+}
+
+NiAVObject* CNifView::GetViewObject(int iBlock) const
+{
+	return iBlock >= 0 && iBlock < (int)m_kObjects.size() ? NiDynamicCast(NiAVObject, (NiObject*)m_kObjects[iBlock]) : nullptr;
+}
+
+NiBound CNifView::GetBound(NiAVObject* pkObject) const
+{
+	NiBound kBound = pkObject->GetWorldBound();
+	if (kBound.GetRadius() <= 0.0f)
+		kBound.SetCenterAndRadius(pkObject->GetWorldTranslate(), 0.0f);
+	return kBound;
+}
+
+void CNifView::Focus(int iBlock)
+{
+	NiAVObject* pkObject = iBlock < 0 ? (NiAVObject*)m_spScene : GetViewObject(iBlock);
+	if (!pkObject)
+		return;
+	const NiBound kBound = GetBound(pkObject);
+	m_kCenter = kBound.GetCenter();
+	if (kBound.GetRadius() > 0.0f)
+		m_fDistance = kBound.GetRadius() / std::sin(0.4f);
+}
+
+void CNifView::Orbit(float fX, float fY)
+{
+	m_fHeading -= fX * 0.008f;
+	m_fPitch = std::clamp(m_fPitch + fY * 0.008f, -1.55f, 1.55f);
+}
+
+void CNifView::Pan(float fX, float fY)
+{
+	const float fUnit = 2.0f * m_fDistance * std::tan(0.4f) / (std::max)(1.0f, m_kArea.w - m_kArea.y);
+	m_kCenter += m_spCamera->GetWorldUpVector() * (fY * fUnit) - m_spCamera->GetWorldRightVector() * (fX * fUnit);
+}
+
+void CNifView::Zoom(float fSteps)
+{
+	m_fDistance = std::clamp(m_fDistance * std::pow(0.87f, fSteps), 0.001f, 1.0e6f);
+}
+
+int CNifView::Pick(float fX, float fY)
+{
+	int iBlock = -1;
+	std::string kError;
+	NiPoint3 kOrigin, kDirection;
+	if (!m_spScene || !m_spCamera->WindowPointToRay((long)fX, (long)fY, kOrigin, kDirection))
+		return -1;
+	Guard([&]
+	{
+		NiPick::PickObjectPolicy* pkPolicy = NiNew SimpleSkinPickObjectPolicy;		// a skinned mesh by the bounds of its bones, the others by their triangles
+		NiPick kPick;
+		kPick.SetPickObjectPolicy(pkPolicy);
+		kPick.SetIntersectType(NiPick::INTERSECT_TRIANGLE);
+		kPick.SetFrontOnly(false);
+		kPick.SetObserveAppCullFlag(true);
+		kPick.SetTarget(m_spScene);
+		if (!kPick.PickObjects(kOrigin, kDirection))
+			return;
+		const NiObject* pkHit = kPick.GetResults().GetAt(0)->GetAVObject();
+		for (size_t ui = 0; ui < m_kObjects.size(); ++ui)
+			if (m_kObjects[ui] == pkHit)
+				iBlock = (int)ui;
+	}, kError);
+	return iBlock;
+}
+
+bool CNifView::Project(const NiPoint3& kPoint, ImVec2& kScreen) const
+{
+	float fX = 0.0f, fY = 0.0f;
+	if ((kPoint - m_spCamera->GetWorldLocation()).Dot(m_spCamera->GetWorldDirection()) < m_spCamera->GetViewFrustum().m_fNear)
+		return false;
+	m_spCamera->WorldPtToScreenPt(kPoint, fX, fY);
+	kScreen = ImVec2(fX * m_uiWidth, (1.0f - fY) * m_uiHeight);
+	return true;
+}
+
+void CNifView::Line(ImDrawList* pkList, const NiPoint3& kFrom, const NiPoint3& kTo, ImU32 uiColor, float fWidth) const
+{
+	// Cut at the near plane.
+	const NiPoint3& kEye = m_spCamera->GetWorldLocation();
+	const NiPoint3 kDirection = m_spCamera->GetWorldDirection();
+	const float fNear = m_spCamera->GetViewFrustum().m_fNear * 1.01f;
+	NiPoint3 kA = kFrom, kB = kTo;
+	const float fA = (kA - kEye).Dot(kDirection) - fNear, fB = (kB - kEye).Dot(kDirection) - fNear;
+	if (fA < 0.0f && fB < 0.0f)
+		return;
+	if (fA < 0.0f)
+		kA += (kB - kA) * (fA / (fA - fB));
+	else if (fB < 0.0f)
+		kB += (kA - kB) * (fB / (fB - fA));
+	ImVec2 kStart, kEnd;
+	if (Project(kA, kStart) && Project(kB, kEnd))
+		pkList->AddLine(kStart, kEnd, uiColor, fWidth);
+}
+
+void CNifView::DrawOverlay(ImDrawList* pkList, int iSelected)
+{
+	if (!m_spScene)
+		return;
+	pkList->PushClipRect(ImVec2(m_kArea.x, m_kArea.y), ImVec2(m_kArea.z, m_kArea.w));
+	if (m_bGrid)
+	{
+		const float fCell = std::pow(10.0f, std::floor(std::log10(m_fDistance * 0.5f)));
+		for (int i = -10; i <= 10; ++i)
+		{
+			const float f = i * fCell, fEnd = 10.0f * fCell;
+			Line(pkList, NiPoint3(f, -fEnd, 0.0f), NiPoint3(f, fEnd, 0.0f), i ? IM_COL32(255, 255, 255, 26) : IM_COL32(90, 200, 90, 120));
+			Line(pkList, NiPoint3(-fEnd, f, 0.0f), NiPoint3(fEnd, f, 0.0f), i ? IM_COL32(255, 255, 255, 26) : IM_COL32(220, 90, 90, 120));
+		}
+	}
+	if (m_bBones)
+		for (NiObject* pkObject : m_kObjects)
+			if (NiNode* pkNode = NiDynamicCast(NiNode, pkObject); pkNode && pkNode->GetParent() && pkNode->GetParent() != m_spScene)
+				Line(pkList, pkNode->GetParent()->GetWorldTranslate(), pkNode->GetWorldTranslate(), IM_COL32(255, 210, 90, 200), 1.5f);
+	if (NiAVObject* pkObject = GetViewObject(iSelected))
+	{
+		const NiBound kBound = GetBound(pkObject);
+		const NiPoint3& kC = kBound.GetCenter();
+		const float fR = kBound.GetRadius();
+		// The sphere Gamebryo culls it with, as three circles.
+		for (int iAxis = 0; fR > 0.0f && iAxis < 3; ++iAxis)
+			for (int i = 0; i < 48; ++i)
+			{
+				const float f0 = i * NI_TWO_PI / 48.0f, f1 = (i + 1) * NI_TWO_PI / 48.0f;
+				NiPoint3 k0(0, 0, 0), k1(0, 0, 0);
+				k0[iAxis] = std::cos(f0) * fR; k0[(iAxis + 1) % 3] = std::sin(f0) * fR;
+				k1[iAxis] = std::cos(f1) * fR; k1[(iAxis + 1) % 3] = std::sin(f1) * fR;
+				Line(pkList, kC + k0, kC + k1, IM_COL32(90, 170, 255, 150));
+			}
+		const NiPoint3& kOrigin = pkObject->GetWorldTranslate();
+		const float fAxis = m_fDistance * 0.12f;
+		const ImU32 auiColors[] = {IM_COL32(240, 80, 80, 255), IM_COL32(100, 220, 100, 255), IM_COL32(90, 140, 255, 255)};
+		for (int iAxis = 0; iAxis < 3; ++iAxis)
+		{
+			NiPoint3 kAxis;
+			pkObject->GetWorldRotate().GetCol(iAxis, kAxis);
+			Line(pkList, kOrigin, kOrigin + kAxis * fAxis, auiColors[iAxis], 2.5f);
+		}
+	}
+	pkList->PopClipRect();
+}
