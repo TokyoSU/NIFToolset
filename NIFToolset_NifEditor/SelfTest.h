@@ -8,6 +8,10 @@ class CEditor;
 // touched must come back byte for byte. The report has a line for each failure. Returns their number.
 int TestEdits(const std::string& kPath, const std::string& kReport);
 
+// Imports a model to a .nif without its textures, and writes to the report where its nodes and its meshes are at each half
+// second of each animation, as read back from the files.
+int TestImport(const std::string& kModel, const std::string& kNif, const std::string& kReport);
+
 // Plays a file of commands in the window, a line at a time, without the mouse or the keyboard of the user:
 //   click|right|double <x> <y>, drag <x> <y> <x2> <y2>, wheel <steps>, text <words>, key <letter or name>, ctrl <letter>,
 //   select <block>, open <file>, wait <frames>, shot <file.png>, quit

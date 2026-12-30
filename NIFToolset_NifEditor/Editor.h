@@ -1,6 +1,7 @@
 #pragma once
 #include "Animations.h"
 #include "Materials.h"
+#include "Model.h"
 #include "NifDocument.h"
 #include "NifProperties.h"
 #include "NifRules.h"
@@ -28,6 +29,7 @@ public:
 	// The next frame goes to a .png file too.
 	void Capture(const std::string& kPath) { m_kCapture = kPath; }
 	void ShowAdd(ESlot eSlot);
+	void ShowImport(const std::string& kPath);
 	void ShowFront(const char* pcWindow) { m_pcFront = pcWindow; m_iFramesToFront = 3; }
 
 private:
@@ -42,6 +44,8 @@ private:
 	void HandleView(const ImVec4& kArea);
 	void HandleKeys();
 
+	void DrawImport();
+	void Import();
 	bool OpenFile(const std::string& kPath);
 	bool SaveAnimations();
 	void AskOpen();
@@ -69,6 +73,11 @@ private:
 	int m_iFramesToFront = 0;			// before this window comes in front
 	const char* m_pcFront = "Matériau";
 
+	std::string m_kImport;				// the model to import, while its window is shown
+	std::string m_kImportTo;
+	bool m_bImportInside = false;
+	bool m_bOpenImport = false;
+	SImportOptions m_kImportOptions;
 	bool m_bShowAdd = false;
 	ESlot m_eAddSlot = SLOT_PROPERTY;
 	std::string m_kAddFilter;

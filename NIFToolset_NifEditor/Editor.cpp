@@ -80,6 +80,159 @@ void CEditor::Select(int iBlock)
 	m_bShowAdd = false;
 }
 
+namespace
+{
+	const char* const MODEL_TYPES = "Modèles 3D\0*.gltf;*.glb;*.fbx\0Tous les fichiers\0*.*\0";
+
+	// With all its mipmaps, and with an alpha only when the image uses one.
+	bool ToDds(IDirect3DDevice9* pkDevice, const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo)
+	{
+		const auto Load = [&](D3DFORMAT eFormat, UINT uiLevels, IDirect3DTexture9** ppkTexture)
+		{
+			return SUCCEEDED(kBytes.empty() ?
+				D3DXCreateTextureFromFileExA(pkDevice, kFrom.c_str(), D3DX_DEFAULT, D3DX_DEFAULT, uiLevels, 0, eFormat, D3DPOOL_SYSTEMMEM,
+					D3DX_DEFAULT, D3DX_DEFAULT, 0, nullptr, nullptr, ppkTexture) :
+				D3DXCreateTextureFromFileInMemoryEx(pkDevice, kBytes.data(), (UINT)kBytes.size(), D3DX_DEFAULT, D3DX_DEFAULT, uiLevels, 0, eFormat,
+					D3DPOOL_SYSTEMMEM, D3DX_DEFAULT, D3DX_DEFAULT, 0, nullptr, nullptr, ppkTexture));
+		};
+		IDirect3DTexture9* pkTexture = nullptr;
+		if (!Load(D3DFMT_A8R8G8B8, 1, &pkTexture))
+			return false;
+		bool bAlpha = false;
+		D3DSURFACE_DESC kSize;
+		D3DLOCKED_RECT kLock;
+		pkTexture->GetLevelDesc(0, &kSize);
+		if (SUCCEEDED(pkTexture->LockRect(0, &kLock, nullptr, D3DLOCK_READONLY)))
+		{
+			for (UINT uiY = 0; uiY < kSize.Height && !bAlpha; ++uiY)
+				for (UINT uiX = 0; uiX < kSize.Width && !bAlpha; ++uiX)
+					bAlpha = ((const unsigned char*)kLock.pBits)[uiY * kLock.Pitch + uiX * 4 + 3] < 250;
+			pkTexture->UnlockRect(0);
+		}
+		pkTexture->Release();
+		pkTexture = nullptr;
+		if (!Load(bAlpha ? D3DFMT_DXT5 : D3DFMT_DXT1, D3DX_DEFAULT, &pkTexture))
+			return false;
+		const bool bSaved = SUCCEEDED(D3DXSaveTextureToFileA(kTo.c_str(), D3DXIFF_DDS, pkTexture, nullptr));
+		pkTexture->Release();
+		return bSaved;
+	}
+
+	bool IsModel(const std::string& kPath)
+	{
+		std::string kExtension = std::filesystem::path(kPath).extension().string();
+		for (char& c : kExtension)
+			c = (char)tolower((unsigned char)c);
+		return kExtension == ".gltf" || kExtension == ".glb" || kExtension == ".fbx";
+	}
+}
+
+void CEditor::ShowImport(const std::string& kPath)
+{
+	m_kImport = kPath;
+	m_kImportTo = std::filesystem::path(kPath).replace_extension(".nif").string();
+	m_bImportInside = false;
+	m_bOpenImport = true;
+}
+
+void CEditor::Import()
+{
+	const CToDds pfnToDds = [this](const std::string& kFrom, const std::vector<char>& kBytes, const std::string& kTo)
+		{ return ToDds(m_kView.GetRenderer()->GetD3DDevice(), kFrom, kBytes, kTo); };
+	SImportResult kResult;
+	std::string kError;
+	if (m_bImportInside)
+	{
+		const NiNodePtr spNew = ImportNodes(m_kImport, m_kDocument.GetPath(), m_kImportOptions, pfnToDds, kResult, kError);
+		if (!spNew)
+		{
+			NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
+			return;
+		}
+		NiNode* pkParent = NiDynamicCast(NiNode, GetSelected());
+		if (!pkParent || !Change("Importer " + FileName(m_kImport), [&](std::string&) { pkParent->AttachChild(spNew); return true; }))
+			return;
+		Select(m_kDocument.FindBlock(spNew));
+	}
+	else if (!ImportModel(m_kImport, m_kImportTo, m_kImportOptions, pfnToDds, kResult, kError))
+	{
+		NiImGui::ShowMessage(NiImGui::LEVEL_ERROR, "Import impossible", FileName(m_kImport) + "\n\n" + kError);
+		return;
+	}
+	else if (!Open(kResult.m_kKfm.empty() ? m_kImportTo : kResult.m_kKfm))
+		return;
+	std::string kText = FileName(m_kImport) + " importé";
+	for (const std::string& kFile : kResult.m_kWritten)
+		kText += "\nÉcrit : " + FileName(kFile);
+	NiImGui::Notify(NiImGui::LEVEL_SUCCESS, kText);
+	if (!kResult.m_kKept.empty() || !kResult.m_kLost.empty())
+	{
+		kText.clear();
+		if (!kResult.m_kLost.empty())
+			kText += "N'a pas été repris :\n";
+		for (const std::string& kLost : kResult.m_kLost)
+			kText += "- " + kLost + "\n";
+		if (!kResult.m_kKept.empty())
+			kText += std::string(kText.empty() ? "" : "\n") + "Ces textures existaient déjà et n'ont pas été remplacées :\n";
+		for (const std::string& kFile : kResult.m_kKept)
+			kText += "- " + kFile + "\n";
+		NiImGui::ShowMessage(NiImGui::LEVEL_INFO, "Modèle importé", kText);
+	}
+}
+
+void CEditor::DrawImport()
+{
+	if (m_bOpenImport)
+		ImGui::OpenPopup("Importer un modèle");
+	m_bOpenImport = false;
+	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 44.0f, 0.0f));
+	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	if (!ImGui::BeginPopupModal("Importer un modèle", nullptr, ImGuiWindowFlags_NoSavedSettings))
+		return;
+	ImGui::TextUnformatted(m_kImport.c_str());
+	ImGui::Separator();
+	const bool bInside = m_kDocument.IsOpen() && !m_kDocument.GetPath().empty() && NiIsKindOf(NiNode, GetSelected());
+	if (ImGui::RadioButton("Dans un nouveau .nif", !m_bImportInside))
+		m_bImportInside = false;
+	ImGui::BeginDisabled(!bInside);
+	if (ImGui::RadioButton("Dans le node choisi du fichier ouvert", m_bImportInside))
+		m_bImportInside = true;
+	ImGui::EndDisabled();
+	if (!m_bImportInside)
+	{
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 7.0f);
+		ImGui::InputText("##nif", &m_kImportTo);
+		ImGui::SameLine();
+		if (ImGui::Button("Choisir..."))
+		{
+			const std::string kTo = AskFile(m_hWnd, true, m_kImportTo, "Modèle NIF\0*.nif\0", "nif");
+			if (!kTo.empty())
+				m_kImportTo = kTo;
+		}
+		ImGui::Checkbox("Avec les animations (.kf et .kfm)", &m_kImportOptions.m_bAnimations);
+		std::error_code kCode;
+		if (std::filesystem::exists(m_kImportTo, kCode))
+			ImGui::TextColored(NiImGui::LevelColor(NiImGui::LEVEL_WARNING), "Ce fichier existe : une copie en sera gardée.");
+	}
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+	ImGui::InputFloat("Échelle", &m_kImportOptions.m_fScale, 0.0f, 0.0f, "%.4g");
+	ImGui::TextDisabled("Les textures sont écrites en .dds. Les effets s'ajoutent ensuite dans la vue Matériau.");
+	const bool bGood = m_kImportOptions.m_fScale > 0.0f && (m_bImportInside ? bInside : !m_kImportTo.empty());
+	ImGui::BeginDisabled(!bGood);
+	const bool bImport = ImGui::Button("Importer");
+	ImGui::EndDisabled();
+	ImGui::SameLine();
+	if (ImGui::Button("Annuler") || bImport)
+		ImGui::CloseCurrentPopup();
+	ImGui::EndPopup();
+	if (!bImport)
+		return;
+	if (m_bImportInside)
+		Import();
+	else
+		AskThen([this] { Import(); });
+}
+
 // A .kfm opens its model; a .nif has the animations of the .kfm of its name, and a .kf shows itself on the model of its name.
 bool CEditor::Open(const std::string& kPath)
 {
@@ -88,6 +241,11 @@ bool CEditor::Open(const std::string& kPath)
 	std::string kExtension = fs::path(kPath).extension().string();
 	for (char& c : kExtension)
 		c = (char)tolower(c);
+	if (IsModel(kPath))
+	{
+		ShowImport(kPath);
+		return true;
+	}
 	const std::string kStem = fs::path(kPath).stem().string();
 	const fs::path kFolder = fs::path(kPath).parent_path();
 	if (kExtension == ".kfm")
@@ -307,6 +465,12 @@ void CEditor::DrawMenu()
 			AskThen([this] { m_kDocument.New(); m_kAnimations.Reset(); Select(0); m_kView.Sync(m_kDocument, true); });
 		if (ImGui::MenuItem("Ouvrir...", "Ctrl+O"))
 			AskThen([this] { AskOpen(); });
+		if (ImGui::MenuItem("Importer un modèle 3D..."))
+		{
+			const std::string kPath = AskFile(m_hWnd, false, {}, MODEL_TYPES, "gltf");
+			if (!kPath.empty())
+				ShowImport(kPath);
+		}
 		ImGui::Separator();
 		if (ImGui::MenuItem("Enregistrer", "Ctrl+S", false, m_kDocument.IsDirty() || m_kAnimations.IsDirty()))
 			Save(false);
@@ -810,6 +974,7 @@ void CEditor::Frame(float fSeconds)
 		Change(kMaterial->m_kLabel, [&](std::string& kError) { return kMaterial->m_pfnApply(m_kDocument, kError); }, kMaterial->m_kMerge);
 	DrawFile();
 	DrawAdd();
+	DrawImport();
 	if (m_iFramesToFront > 0 && --m_iFramesToFront == 0)
 		ImGui::SetWindowFocus(m_pcFront);
 	HandleView(kArea);

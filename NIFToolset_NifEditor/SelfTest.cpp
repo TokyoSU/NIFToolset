@@ -1,5 +1,11 @@
 #include "SelfTest.h"
 #include "Editor.h"
+#include <NiCommonSemantics.h>
+#include <NiControllerManager.h>
+#include <NiDataStreamElementLock.h>
+#include <NiMesh.h>
+#include <NiSequenceData.h>
+#include <NiSkinningMeshModifier.h>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -83,6 +89,110 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 		iMaterial = CMaterials().Test(kDocument, pfnFail);
 	kOut << kPath << "\tdone: " << iMaterial << " in materials, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
 	return iFailed;
+}
+
+int TestImport(const std::string& kModel, const std::string& kNif, const std::string& kReport)
+{
+	std::ofstream kOut(kReport);
+	SImportResult kResult;
+	std::string kError;
+	if (!ImportModel(kModel, kNif, SImportOptions(), [](const std::string&, const std::vector<char>&, const std::string&) { return false; }, kResult, kError))
+	{
+		kOut << "failed " << kError << std::endl;
+		return 1;
+	}
+	for (const std::string& kLost : kResult.m_kLost)
+		kOut << "lost " << kLost << "\n";
+	SKfm kKfm;
+	std::vector<std::string> kMissing;
+	if (!kResult.m_kKfm.empty() && !LoadKfm(kResult.m_kKfm, kKfm, kMissing, kError))
+		return 1;
+	SPlainStreams kPlain;
+	for (int iSequence = -1; iSequence < (int)kKfm.m_kSequences.size(); ++iSequence)
+	{
+		std::vector<char> kData;
+		unsigned int uiRead = 0;
+		CNifStream kStream, kAnimation;
+		if (!ReadBytes(kNif, kData) || !kStream.LoadBytes(kData, uiRead))
+			return 1;
+		NiNodePtr spRoot = NiVerifyStaticCast(NiNode, kStream.GetObjectAt(0));
+		float fEnd = 0.0f;
+		if (iSequence >= 0)
+		{
+			if (!ReadBytes(KfmPath(kResult.m_kKfm, kKfm.m_kSequences[iSequence].m_kFile), kData) || !kAnimation.LoadBytes(kData, uiRead))
+				return 1;
+			NiSequenceData* pkSequence = NiVerifyStaticCast(NiSequenceData, kAnimation.GetObjectAt(iSequence));
+			NiControllerManager* pkManager = NiNew NiControllerManager(spRoot);
+			pkManager->AddSequenceData(pkSequence);
+			pkManager->ActivateSequence(pkSequence);
+			fEnd = pkSequence->GetDuration();
+		}
+		for (float fTime = 0.0f; fTime < fEnd || fTime == 0.0f; fTime += 0.5f)
+		{
+			spRoot->Update(fTime);
+			const std::string kAt = (iSequence < 0 ? "rest" : kKfm.m_kSequences[iSequence].m_kName) + "\t" + std::to_string(fTime) + "\t";
+			for (NiObject* pkObject : kStream.ListObjects())
+				if (NiAVObject* pk = NiDynamicCast(NiAVObject, pkObject))
+				{
+					const NiPoint3& k = pk->GetWorldTranslate();
+					kOut << "node\t" << kAt << (const char*)pk->GetName() << "\t" << k.x << " " << k.y << " " << k.z << "\n";
+				}
+			for (NiObject* pkObject : kStream.ListObjects())
+			{
+				NiMesh* pkMesh = NiDynamicCast(NiMesh, pkObject);
+				if (!pkMesh)
+					continue;
+				NiPoint3 kMin(1.0e9f, 1.0e9f, 1.0e9f), kMax = -kMin;
+				const auto Take = [&](const NiPoint3& k)
+				{
+					for (int i = 0; i < 3; ++i)
+					{
+						kMin[i] = (std::min)(kMin[i], k[i]);
+						kMax[i] = (std::max)(kMax[i], k[i]);
+					}
+				};
+				using S = NiCommonSemantics;
+				const NiUInt8 ucRead = NiDataStream::LOCK_TOOL_READ;
+				if (NiSkinningMeshModifier* pkSkin = NiGetModifier(NiSkinningMeshModifier, pkMesh))
+				{
+					NiDataStreamElementLock kPlaces(pkMesh, S::POSITION_BP(), 0, NiDataStreamElement::F_FLOAT32_3, ucRead), kWeights(pkMesh, S::BLENDWEIGHT(), 0,
+						NiDataStreamElement::F_FLOAT32_3, ucRead), kBlend(pkMesh, S::BLENDINDICES(), 0, NiDataStreamElement::F_UINT8_4, ucRead),
+						kBones(pkMesh, S::BONE_PALETTE(), 0, NiDataStreamElement::F_UINT16_1, ucRead);
+					for (unsigned int uiPart = 0; uiPart < pkMesh->GetSubmeshCount(); ++uiPart)
+					{
+						auto itPlace = kPlaces.begin<NiPoint3>(uiPart);
+						auto itWeight = kWeights.begin<NiPoint3>(uiPart);
+						auto itBlend = kBlend.begin<std::array<NiUInt8, 4>>(uiPart);
+						auto itBone = kBones.begin<NiUInt16>(uiPart);
+						for (unsigned int ui = 0; ui < kPlaces.count(uiPart); ++ui)
+						{
+							const float af[4] = {itWeight[ui].x, itWeight[ui].y, itWeight[ui].z, 1.0f - itWeight[ui].x - itWeight[ui].y - itWeight[ui].z};
+							NiPoint3 kSum(0.0f, 0.0f, 0.0f);
+							for (int i = 0; i < 4; ++i)
+							{
+								const int iBone = itBone[itBlend[ui][i]];
+								if (af[i] > 0.0f)
+									kSum += (pkSkin->GetBones()[iBone]->GetWorldTransform() * (pkSkin->GetSkinToBoneTransforms()[iBone] * itPlace[ui])) * af[i];
+							}
+							Take(kSum);
+						}
+					}
+				}
+				else
+				{
+					NiDataStreamElementLock kPlaces(pkMesh, S::POSITION(), 0, NiDataStreamElement::F_FLOAT32_3, ucRead);
+					for (unsigned int uiPart = 0; uiPart < pkMesh->GetSubmeshCount(); ++uiPart)
+					{
+						auto itPlace = kPlaces.begin<NiPoint3>(uiPart);
+						for (unsigned int ui = 0; ui < kPlaces.count(uiPart); ++ui)
+							Take(pkMesh->GetWorldTransform() * itPlace[ui]);
+					}
+				}
+				kOut << "box\t" << kAt << (const char*)pkMesh->GetName() << "\t" << kMin.x << " " << kMin.y << " " << kMin.z << "\t" << kMax.x << " " << kMax.y << " " << kMax.z << "\n";
+			}
+		}
+	}
+	return 0;
 }
 
 bool CScript::Step(CEditor& kEditor)

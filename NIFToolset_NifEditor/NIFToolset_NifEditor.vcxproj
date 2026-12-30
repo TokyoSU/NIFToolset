@@ -20,6 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="*.cpp" />
+    <!-- Reads the .fbx files. Version 0.25.0 of github.com/ufbx/ufbx, MIT license. -->
+    <ClCompile Include="ufbx\ufbx.c"><WarningLevel>TurnOffAllWarnings</WarningLevel></ClCompile>
     <ClInclude Include="*.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">

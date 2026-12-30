@@ -201,6 +201,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		NifRules::Init();
 		iResult = TestEdits(__argv[2], __argv[3]);
 	}
+	else if (__argc == 5 && !strcmp(__argv[1], "--import"))
+		iResult = TestImport(__argv[2], __argv[3], __argv[4]);
 	else
 		iResult = RunEditor(hInstance);
 	NiShutdown();

@@ -22,7 +22,7 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 - **Scene queries** — Use collision bounds and picking to query geometry, and rooms and portals to cull scene objects.
 - **Audio** — Play WAV, OGG, MP3, and FLAC files in 2D or 3D with `NiOpenALAudioSystem`, from memory or streamed from disk.
 - **Tool interface** — Draw Dear ImGui windows with docking, notifications and message boxes on Direct3D 9 with `NIFToolset_ImGui`.
-- **NIF editor** — Open `.nif` and `.kf` files with `NIFToolset_NifEditor`, see them in 3D, change their properties, and add or remove blocks with a compatibility check.
+- **NIF editor** — Open `.nif`, `.kf` and `.kfm` files with `NIFToolset_NifEditor`, see them in 3D with their animations, change their properties and their materials in nodes, add or remove blocks with a compatibility check, and import `.gltf`, `.glb` and `.fbx` models.
 - **Video** — Play MP4 files into a dynamic texture with `NiVideoPlayer`. The pictures follow the audio clock.
 
 ---

@@ -13,24 +13,6 @@
 
 namespace
 {
-	// Without the factory of the renderer the meshes get plain memory, and keep the access written in the file. They are
-	// not given the default material of the renderer either.
-	struct SPlainStreams
-	{
-		NiDataStreamFactory* m_pkFactory = NiDataStream::GetFactory();
-		bool m_bMaterial = NiRenderObject::GetStreamingAppliesDefaultMaterial();
-		SPlainStreams()
-		{
-			NiDataStream::SetFactory(nullptr);
-			NiRenderObject::SetStreamingAppliesDefaultMaterial(false);
-		}
-		~SPlainStreams()
-		{
-			NiDataStream::SetFactory(m_pkFactory);
-			NiRenderObject::SetStreamingAppliesDefaultMaterial(m_bMaterial);
-		}
-	};
-
 	constexpr size_t MAX_STEPS = 100;
 	constexpr size_t MAX_STEP_BYTES = 512u << 20;
 }

@@ -1058,12 +1058,15 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 			m_iObject = -1;
 		m_pkObject = m_iObject < 0 ? nullptr : NiDynamicCast(NiAVObject, kDocument.GetBlocks()[m_iObject].m_pkObject);
 	}
-	if (m_iObject < 0 || (iSelected != m_iLastSelected && !bChanged && !m_kShown.count(iSelected)))
+	if (bChanged)
+		Build(kDocument);		// for the numbers of the blocks shown
+	const void* pkSelected = iSelected >= 0 && iSelected < (int)kDocument.GetBlocks().size() ? kDocument.GetBlocks()[iSelected].m_pkObject : nullptr;
+	if (m_iObject < 0 || (pkSelected != m_pkLastSelected && !m_kShown.count(iSelected)))
 	{
 		FindObject(kDocument, iSelected);
 		bOther = m_iObject != iBefore;
 	}
-	m_iLastSelected = iSelected;
+	m_pkLastSelected = pkSelected;
 	if (bChanged || bOther)
 	{
 		m_uiRevision = kDocument.GetRevision();

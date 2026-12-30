@@ -84,7 +84,7 @@ private:
 	std::map<std::string, SOutput> m_kOutputs;
 	NiAVObject* m_pkObject = nullptr;		// only to find it in the document
 	int m_iObject = -1;
-	int m_iLastSelected = -2;
+	const void* m_pkLastSelected = nullptr;	// only compared
 	unsigned int m_uiRevision = 0;
 	std::set<int> m_kShown;					// the blocks in the nodes
 	std::string m_kLastNode;

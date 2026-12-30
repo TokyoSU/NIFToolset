@@ -1,12 +1,33 @@
 #pragma once
-// An open file: its objects, kept with plain data streams that can always be read and written, and its bytes after each
-// change. The 3D view reads those bytes, so what is seen is what will be saved.
 #include "NifFile.h"
 #include <NiAVObject.h>
+#include <NiDataStream.h>
+#include <NiRenderObject.h>
 #include <deque>
 #include <functional>
 #include <map>
 #include <memory>
+
+// Without the factory of the renderer the meshes get plain memory, and keep the access written in the file. They are
+// not given the default material of the renderer either.
+struct SPlainStreams
+{
+	NiDataStreamFactory* m_pkFactory = NiDataStream::GetFactory();
+	bool m_bMaterial = NiRenderObject::GetStreamingAppliesDefaultMaterial();
+	SPlainStreams()
+	{
+		NiDataStream::SetFactory(nullptr);
+		NiRenderObject::SetStreamingAppliesDefaultMaterial(false);
+	}
+	~SPlainStreams()
+	{
+		NiDataStream::SetFactory(m_pkFactory);
+		NiRenderObject::SetStreamingAppliesDefaultMaterial(m_bMaterial);
+	}
+};
+
+// An open file: its objects, kept with plain data streams that can always be read and written, and its bytes after each
+// change. The 3D view reads those bytes, so what is seen is what will be saved.
 
 using CBytes = std::shared_ptr<const std::vector<char>>;
 
