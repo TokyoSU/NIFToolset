@@ -19,6 +19,9 @@ bool CopyBlock(const CNifDocument& kDocument, int iBlock, SNifCopy& kCopy, std::
 // kUndo: the name of the change. Returns the new block, -1 when it is refused.
 int PasteBlock(CNifDocument& kDocument, int iTarget, const SNifCopy& kCopy, const std::string& kUndo, std::string& kError);
 
+// The same block under another one, without a copy: what points to it still does. An object stays where it is in the scene.
+bool MoveBlock(CNifDocument& kDocument, int iBlock, int iTarget, const std::string& kUndo, std::string& kError);
+
 // The clipboard of Windows.
 bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy);
 bool IsInClipboard();

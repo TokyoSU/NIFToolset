@@ -574,6 +574,20 @@ void CEditor::Paste()
 	Messages::Notify(NiImGui::LEVEL_SUCCESS, m_kDocument.GetBlocks()[iNew].m_kType + Tr(" collé"));
 }
 
+void CEditor::Move(int iBlock, int iTarget)
+{
+	std::string kError;
+	const std::string kName = m_kDocument.GetBlocks()[iBlock].m_kType;
+	NiObject* pkBlock = m_kDocument.GetBlocks()[iBlock].m_pkObject;
+	if (!MoveBlock(m_kDocument, iBlock, iTarget, Tr("Changer de parent"), kError))
+	{
+		Messages::Show(NiImGui::LEVEL_ERROR, Tr("Changement refusé"), kError);
+		return;
+	}
+	Select(m_kDocument.FindBlock(pkBlock));
+	Messages::Notify(NiImGui::LEVEL_SUCCESS, kName + Tr(" déplacé"));
+}
+
 // Beside the chosen one, without the clipboard.
 void CEditor::Duplicate()
 {
@@ -737,8 +751,24 @@ void CEditor::DrawBlock(unsigned int uiBlock)
 	ImGui::PushStyleColor(ImGuiCol_Text, TypeColor(kBlock.m_pkObject));
 	const bool bOpen = ImGui::TreeNodeEx("##bloc", uiFlags, "%u  %s", uiBlock, kBlock.m_kType.c_str());
 	ImGui::PopStyleColor();
-	Preview::DrawTooltip(kBlock.m_pkObject);
-	if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+	if (kBlock.m_iParent >= 0 && ImGui::BeginDragDropSource())
+	{
+		ImGui::SetDragDropPayload("bloc", &uiBlock, sizeof(uiBlock));
+		ImGui::Text("%u  %s  %s", uiBlock, kBlock.m_kType.c_str(), kBlock.m_kName.c_str());
+		ImGui::EndDragDropSource();
+	}
+	else
+		Preview::DrawTooltip(kBlock.m_pkObject);
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* pkDropped = ImGui::AcceptDragDropPayload("bloc"))
+		{
+			m_iMoved = (int)*(const unsigned int*)pkDropped->Data;
+			m_iMovedTo = (int)uiBlock;
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemDeactivated() && !ImGui::IsItemToggledOpen())
 	{
 		m_iSelected = (int)uiBlock;
 		m_bShowAdd = false;
@@ -830,6 +860,10 @@ void CEditor::DrawTree()
 			}
 		m_bScrollToSelected = false;
 		ImGui::EndChild();
+		// Once the tree is drawn, for its blocks change.
+		if (m_iMoved >= 0 && uiRevision == m_kDocument.GetRevision())
+			Move(m_iMoved, m_iMovedTo);
+		m_iMoved = -1;
 	}
 	ImGui::End();
 }

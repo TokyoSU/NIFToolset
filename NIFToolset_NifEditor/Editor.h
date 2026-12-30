@@ -68,6 +68,7 @@ private:
 	bool Copy();
 	void Paste();
 	void Duplicate();
+	void Move(int iBlock, int iTarget);
 	NiObject* GetSelected() const;
 	void SetTitle();
 
@@ -80,6 +81,7 @@ private:
 	int m_iSelected = -1;
 	bool m_bScrollToSelected = false;
 	std::string m_kFilter;
+	int m_iMoved = -1, m_iMovedTo = -1;	// dropped on another one in the tree
 	std::string m_kTitle;
 	std::string m_kViewError;			// what was already said about the 3D view
 	std::vector<std::string> m_kMissing;

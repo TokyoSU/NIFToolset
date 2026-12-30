@@ -96,6 +96,29 @@ namespace
 		return pkObject->GetName().Exists() ? (const char*)pkObject->GetName() : "";
 	}
 
+	// An object has only one property of a type, and one collision: the new one takes its place.
+	void MakeRoom(NiObject* pkParent, ESlot eSlot, NiObject* pkNew)
+	{
+		if (eSlot == SLOT_PROPERTY)
+		{
+			NiAVObject* pkHolder = NiVerifyStaticCast(NiAVObject, pkParent);
+			if (NiProperty* pkOld = pkHolder->GetProperty(NiVerifyStaticCast(NiProperty, pkNew)->Type()))
+				pkHolder->DetachProperty(pkOld);
+		}
+		else if (eSlot == SLOT_COLLISION)
+			NiVerifyStaticCast(NiAVObject, pkParent)->SetCollisionObject(nullptr);
+	}
+
+	// Without the update of Gamebryo, which would play the animations in the document.
+	NiTransform WorldOf(const NiAVObject* pkObject)
+	{
+		NiTransform kWorld;
+		kWorld.MakeIdentity();
+		for (; pkObject; pkObject = pkObject->GetParent())
+			kWorld = pkObject->GetLocalTransform() * kWorld;
+		return kWorld;
+	}
+
 	NiAVObject* FindByName(NiAVObject* pkObject, const std::string& kName)
 	{
 		if (NameOf(pkObject) == kName)
@@ -223,18 +246,74 @@ int PasteBlock(CNifDocument& kDocument, int iTarget, const SNifCopy& kCopy, cons
 		}
 		else if (eSlot != SLOT_CONTROLLER && !NifRules::Remove(kFrom, kFrom.GetBlocks()[kBlock.m_iParent].m_pkObject, spBlock, kWhy))
 			return false;
-		if (eSlot == SLOT_PROPERTY)
-		{
-			NiAVObject* pkHolder = NiVerifyStaticCast(NiAVObject, pkParent);
-			if (NiProperty* pkOld = pkHolder->GetProperty(NiVerifyStaticCast(NiProperty, (NiObject*)spBlock)->Type()))
-				pkHolder->DetachProperty(pkOld);
-		}
-		else if (eSlot == SLOT_COLLISION)
-			NiVerifyStaticCast(NiAVObject, pkParent)->SetCollisionObject(nullptr);
+		MakeRoom(pkParent, eSlot, spBlock);
 		return NifRules::Attach(pkParent, eSlot, spBlock, kWhy);
 	}, kError))
 		return -1;
 	return kDocument.FindBlock(spBlock);
+}
+
+bool MoveBlock(CNifDocument& kDocument, int iBlock, int iTarget, const std::string& kUndo, std::string& kError)
+{
+	const std::vector<SNifBlock>& kBlocks = kDocument.GetBlocks();
+	if (iBlock < 0 || iTarget < 0 || iBlock >= (int)kBlocks.size() || iTarget >= (int)kBlocks.size() || kBlocks[iBlock].m_iParent < 0)
+	{
+		kError = Tr("La racine ne peut pas être déplacée.");
+		return false;
+	}
+	const NiObjectPtr spBlock = kBlocks[iBlock].m_pkObject;
+	NiObject* pkOld = kBlocks[kBlocks[iBlock].m_iParent].m_pkObject;
+	NiObject* pkNew = kBlocks[iTarget].m_pkObject;
+	const std::string kType = kBlocks[iBlock].m_kType, kTarget = kBlocks[iTarget].m_kType;
+	ESlot eSlot = NifRules::FindSlot(pkOld, spBlock);
+	NiAVObject* pkObject = NiDynamicCast(NiAVObject, spBlock);
+	if (pkNew == pkOld)
+		return true;
+	if (eSlot == SLOT_EFFECT && pkObject->GetParent())
+	{
+		eSlot = SLOT_CHILD;
+		pkOld = pkObject->GetParent();
+	}
+	if (eSlot != SLOT_CHILD && eSlot != SLOT_PROPERTY && eSlot != SLOT_EXTRA_DATA && eSlot != SLOT_CONTROLLER && eSlot != SLOT_COLLISION)
+	{
+		kError = kType + Tr(" ne va pas sans son parent : copie plutôt le parent.");
+		return false;
+	}
+	if (!NifRules::HasSlot(pkNew, eSlot))
+	{
+		kError = kTarget + Tr(" ne peut pas recevoir un ") + kType + ".";
+		return false;
+	}
+	if (pkObject && IsUnder(NiDynamicCast(NiAVObject, pkNew), pkObject))
+	{
+		kError = Tr("Un node ne peut pas aller sous lui-même.");
+		return false;
+	}
+	return kDocument.Change(kUndo, [&](std::string& kWhy)
+	{
+		if (eSlot == SLOT_CHILD)
+		{
+			// Not by NifRules: the lights go on lighting what they did.
+			NiTransform kInverse;
+			WorldOf(NiVerifyStaticCast(NiAVObject, pkNew)).Invert(kInverse);
+			const NiTransform kPlace = kInverse * WorldOf(pkObject);
+			NiVerifyStaticCast(NiNode, pkOld)->DetachChild(pkObject);
+			NiVerifyStaticCast(NiNode, pkNew)->AttachChild(pkObject, true);
+			pkObject->SetTranslate(kPlace.m_Translate);
+			pkObject->SetRotate(kPlace.m_Rotate);
+			pkObject->SetScale(kPlace.m_fScale);
+			return true;
+		}
+		if (!NifRules::Remove(kDocument, pkOld, spBlock, kWhy))
+			return false;
+		if (eSlot == SLOT_CONTROLLER && !NifRules::Accepts(NiVerifyStaticCast(NiTimeController, (NiObject*)spBlock), pkNew))
+		{
+			kWhy = std::string(Tr("Ce contrôleur ne peut pas animer un ")) + kTarget + ".";
+			return false;
+		}
+		MakeRoom(pkNew, eSlot, spBlock);
+		return NifRules::Attach(pkNew, eSlot, spBlock, kWhy);
+	}, kError);
 }
 
 bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy)

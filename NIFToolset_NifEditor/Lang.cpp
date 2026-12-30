@@ -490,6 +490,11 @@ namespace
 		{"Agrandit l'objet choisi avec la souris (E). Ctrl : par pas", "Scales the chosen object with the mouse (E). Ctrl: by steps"},
 		{"Selon les axes de l'objet, au lieu de ceux de la scène", "Along the axes of the object, instead of those of the scene"},
 		{"Cet objet est animé : son animation peut remplacer ce changement", "This object is animated: its animation may replace this change"},
+		{"La racine ne peut pas être déplacée.", "The root cannot be moved."},
+		{" ne peut pas recevoir un ", " cannot take a "},
+		{"Un node ne peut pas aller sous lui-même.", "A node cannot go under itself."},
+		{"Changer de parent", "Change the parent"},
+		{" déplacé", " moved"},
 	};
 }
 
