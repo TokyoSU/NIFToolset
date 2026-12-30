@@ -12,7 +12,7 @@ namespace NiImGui
 namespace
 {
 	constexpr float NODE_ROUNDING = 7.0f;
-	constexpr int PINS = 64;		// the numbers of a node: itself, its two arrows, its lines, and the last for the links
+	constexpr int PINS = 128;		// the numbers of a node: itself, its two arrows, its lines, and the last for the links
 	constexpr size_t MOST_LINES = PINS - 4;
 
 	bool IsArray(const std::string& kType)
@@ -309,12 +309,13 @@ void CNodeGraph::Place()
 	for (const SNode& kNode : m_kNodes)
 		if (!kNode.m_bFaded)
 			kCounts[kNode.m_kGroup]++;
+	const auto Side = [&](const std::string& kGroup) { return std::max<size_t>(2, (kCounts[kGroup] + 9) / 10); };
 	for (const SNode& kNode : m_kNodes)
 	{
 		if (kNode.m_bFaded)
 			continue;
 		std::vector<std::vector<const SNode*>>& kRows = kColumns[kNode.m_iColumn];
-		if (!kNode.m_kGroup.empty() && kCounts[kNode.m_kGroup] > 4 && !kRows.empty() && kRows.back().size() == 1 && kRows.back()[0]->m_kGroup == kNode.m_kGroup)
+		if (!kNode.m_kGroup.empty() && kCounts[kNode.m_kGroup] > 4 && !kRows.empty() && kRows.back().size() < Side(kNode.m_kGroup) && kRows.back()[0]->m_kGroup == kNode.m_kGroup)
 			kRows.back().push_back(&kNode);
 		else
 			kRows.push_back({&kNode});
@@ -333,7 +334,8 @@ void CNodeGraph::Place()
 	std::map<int, float> kLefts;
 	for (const auto& [iColumn, kRows] : kColumns)
 	{
-		float fFirst = 0.0f, fSecond = 0.0f, fHeight = 0.0f;
+		float fHeight = 0.0f;
+		std::vector<float> kWidths;		// of the nodes side by side
 		std::vector<float> kHeights;
 		const bool bSteps = m_eLayout == NODES_STEPS && kRows[0][0]->m_bFlow;
 		for (size_t ui = 0; ui < kRows.size(); ui++)
@@ -341,11 +343,12 @@ void CNodeGraph::Place()
 			const SNode& kNode = *kRows[ui][0];
 			const SNode* const pkNext = ui + 1 < kRows.size() ? kRows[ui + 1][0] : nullptr;
 			float fRow = 0.0f;
-			for (const SNode* pkNode : kRows[ui])
-				fRow = std::max(fRow, Size(pkNode).y);
-			fFirst = std::max(fFirst, Size(&kNode).x);
-			if (kRows[ui].size() > 1)
-				fSecond = std::max(fSecond, Size(kRows[ui][1]).x);
+			kWidths.resize(std::max(kWidths.size(), kRows[ui].size()));
+			for (size_t i = 0; i < kRows[ui].size(); i++)
+			{
+				fRow = std::max(fRow, Size(kRows[ui][i]).y);
+				kWidths[i] = std::max(kWidths[i], Size(kRows[ui][i]).x);
+			}
 			const bool bRoom = pkNext && ((kNode.m_bFlow && !kNode.m_kGroup.empty() && !pkNext->m_kGroup.empty()) || (bSteps && kNode.m_bFlow != pkNext->m_bFlow));
 			kHeights.push_back(fRow + (!pkNext ? 0.0f : bRoom ? fGapRow : fGapY));
 			if (!bSteps || kNode.m_bFlow)
@@ -354,14 +357,18 @@ void CNodeGraph::Place()
 		float fY = m_eLayout == NODES_TOP ? 0.0f : !bSteps && iColumn > iFirstStep && iColumn < iLastStep ? fUnder : -fHeight * 0.5f;
 		for (size_t ui = 0; ui < kRows.size(); ui++)
 		{
-			ed::SetNodePosition(Id(kRows[ui][0]), ImVec2(fX, fY));
-			if (kRows[ui].size() > 1)
-				ed::SetNodePosition(Id(kRows[ui][1]), ImVec2(fX + fFirst + fGapX, fY));
+			float fLeft = fX;
+			for (size_t i = 0; i < kRows[ui].size(); i++)
+			{
+				ed::SetNodePosition(Id(kRows[ui][i]), ImVec2(fLeft, fY));
+				fLeft += kWidths[i] + fGapX;
+			}
 			fY += kHeights[ui];
 		}
 		fBottom = std::max(fBottom, fY);
 		kLefts[iColumn] = fX;
-		fX += fFirst + (fSecond > 0.0f ? fGapX + fSecond : 0.0f) + fGapX;
+		for (const float fWidth : kWidths)
+			fX += fWidth + fGapX;
 	}
 	float fFaded = -FLT_MAX;
 	for (const SNode& kNode : m_kNodes)

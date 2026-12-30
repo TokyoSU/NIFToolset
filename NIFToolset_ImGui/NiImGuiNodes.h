@@ -47,9 +47,9 @@ namespace NiImGui
 		ImU32 m_uiColor = IM_COL32(90, 95, 105, 255);
 		int m_iColumn = 0;
 		bool m_bFlow = false;		// the two arrows under the title, with an empty tag
-		std::vector<SNodeLine> m_kLines;	// 60 at most
+		std::vector<SNodeLine> m_kLines;	// 124 at most
 		bool m_bFaded = false;		// out of use: placed in a row under the others
-		std::string m_kGroup;		// the nodes of a group are side by side by two when there are more than 4 of them
+		std::string m_kGroup;		// the nodes of a group are side by side when there are more than 4 of them
 	};
 
 	struct SNodeLink
