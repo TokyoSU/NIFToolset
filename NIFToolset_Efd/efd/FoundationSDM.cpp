@@ -12,7 +12,11 @@
 // http://www.emergent.net
 
 #include "efdPCH.h"
+// Hosts that own the global allocator (Unreal Engine plugins) define
+// EE_NO_GLOBAL_NEW_DELETE: Gamebryo then keeps mimalloc for its own allocations only.
+#if !defined(EE_NO_GLOBAL_NEW_DELETE)
 #include <mimalloc-new-delete.h>
+#endif
 
 #include <efd/FoundationSDM.h>
 #include <efd/MemManager.h>

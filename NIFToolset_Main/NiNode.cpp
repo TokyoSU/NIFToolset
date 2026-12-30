@@ -300,8 +300,16 @@ void NiNode::UpdateRigidDownwardPass(NiUpdateProcess& kUpdate)
     // Rigid: the world bound above does not depend on the children. If this
     // node was not visible last frame, nothing below it was rendered, so
     // their controllers and world transforms can wait.
-    if (!ConsumeCulledVisible() && ms_bSkipInvisibleRigidChildren)
+    // Not when the transforms are animated: skeleton bones driven by an
+    // NiMultiTargetTransformController (KFM actors) are flagged "rigid" but
+    // are never culled themselves (bones are not visual objects), so they
+    // would never be marked visible and the whole skeleton would freeze.
+    const bool bCulledVisible = ConsumeCulledVisible();
+    if (!bCulledVisible && ms_bSkipInvisibleRigidChildren &&
+        !GetSelectiveUpdateTransforms())
+    {
         return;
+    }
 
     for (unsigned int i = 0; i < m_kChildren.GetSize(); i++)
     {
