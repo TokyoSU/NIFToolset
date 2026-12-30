@@ -439,7 +439,31 @@ void CEditor::AskOpen()
 {
 	const std::string kPath = AskFile(m_hWnd, false, {}, FILE_TYPES, "nif");
 	if (!kPath.empty())
-		Open(kPath);
+		OpenRecent(kPath);
+}
+
+void CEditor::OpenRecent(const std::string& kPath)
+{
+	if (!std::filesystem::is_regular_file(kPath))
+	{
+		Messages::Show(NiImGui::LEVEL_ERROR, Tr("Ouverture impossible"), Tr("Fichier introuvable : ") + kPath);
+		m_kSettings.RemoveRecent(kPath);
+	}
+	else if (Open(kPath) && !IsModel(kPath))
+		m_kSettings.AddRecent(kPath);
+}
+
+void CEditor::DrawRecent()
+{
+	std::string kChosen;
+	for (const std::string& kPath : m_kSettings.GetRecent())
+	{
+		if (ImGui::MenuItem((FileName(kPath) + "##" + kPath).c_str()))
+			kChosen = kPath;
+		ImGui::SetItemTooltip("%s", kPath.c_str());
+	}
+	if (!kChosen.empty())
+		AskThen([this, kChosen] { OpenRecent(kChosen); });
 }
 
 void CEditor::Save(bool bAsk, std::function<void()> pfnNext)
@@ -617,6 +641,11 @@ void CEditor::DrawMenu()
 			AskThen([this] { m_kDocument.New(); m_kAnimations.Reset(); Select(0); m_kView.Sync(m_kDocument, true); });
 		if (ImGui::MenuItem(Tr("Ouvrir..."), "Ctrl+O"))
 			AskThen([this] { AskOpen(); });
+		if (ImGui::BeginMenu(Tr("Fichiers récents"), !m_kSettings.GetRecent().empty()))
+		{
+			DrawRecent();
+			ImGui::EndMenu();
+		}
 		if (ImGui::MenuItem(Tr("Importer un modèle 3D...")))
 		{
 			const std::string kPath = AskFile(m_hWnd, false, {}, MODEL_TYPES, "gltf");
@@ -772,7 +801,14 @@ void CEditor::DrawTree()
 		ImGui::BeginChild("arbre");
 		const unsigned int uiRevision = m_kDocument.GetRevision();
 		if (!m_kDocument.IsOpen())
+		{
 			ImGui::TextWrapped(Tr("Ouvre un fichier .nif, .kf ou .kfm, ou dépose-le dans la fenêtre."));
+			if (!m_kSettings.GetRecent().empty())
+			{
+				ImGui::SeparatorText(Tr("Fichiers récents"));
+				DrawRecent();
+			}
+		}
 		else if (m_kFilter.empty())
 		{
 			for (unsigned int ui = 0; uiRevision == m_kDocument.GetRevision() && ui < m_kDocument.GetBlocks().size(); ++ui)
@@ -1148,6 +1184,7 @@ void CEditor::Frame(float fSeconds)
 		const ImGuiID uiRight = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Right, 0.34f, nullptr, &uiCenter);
 		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.40f, nullptr, &uiCenter);
 		ImGui::DockBuilderDockWindow("###Blocs", uiLeft);
+		ImGui::DockBuilderDockWindow("###Dossier", uiLeft);
 		ImGui::DockBuilderDockWindow("###Propriétés", uiRight);
 		ImGui::DockBuilderDockWindow("###Matériau", uiDown);
 		ImGui::DockBuilderDockWindow("###Animations", uiDown);
@@ -1162,6 +1199,12 @@ void CEditor::Frame(float fSeconds)
 	m_kView.Draw(kArea);
 	m_kView.DrawOverlay(ImGui::GetBackgroundDrawList(), m_iSelected);
 	DrawTree();
+	if (const std::string kFile = m_kFolder.Draw(m_hWnd, m_kSettings, m_kDocument.GetPath()); !kFile.empty())
+		AskThen([this, kFile]
+		{
+			Open(kFile);
+			m_iFramesToFront = 0;		// the keyboard stays in the list
+		});
 	DrawPanel();
 	m_kAnimations.Draw(m_hWnd, m_kDocument, m_kView);
 	int iSelected = m_iSelected;
@@ -1201,8 +1244,7 @@ void CEditor::Frame(float fSeconds)
 	if (m_iLanguage >= 0 && m_iLanguage != Language())
 	{
 		SetLanguage((ELanguage)m_iLanguage);
-		if (!SaveLanguage(m_kSettings))
-			Messages::Notify(NiImGui::LEVEL_WARNING, Tr("Le choix de la langue n'a pas pu être gardé"));
+		m_kSettings.Save();
 	}
 	m_iLanguage = -1;
 }

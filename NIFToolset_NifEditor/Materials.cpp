@@ -432,6 +432,8 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	kNode.m_kTitle = Tr("Texture : ") + MapName(uiMap);
 	kNode.m_uiColor = IM_COL32(45, 95, 150, 255);
 	kNode.m_iColumn = 1;
+	kNode.m_fImage = ImGui::GetCurrentContext() ? ImGui::GetFontSize() * 6.0f : 0.0f;
+	kNode.m_pfnImage = [=](float fSize) { Preview::DrawMap(pkProperty, uiMap, fSize); };
 	const std::vector<NiTimeControllerPtr> kControllers = ControllersOf(pkProperty, (int)uiMap);
 	NiFlipController* pkFlip = nullptr;
 	bool abAnimated[5] = {};

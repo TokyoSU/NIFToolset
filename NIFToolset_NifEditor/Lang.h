@@ -11,9 +11,6 @@ enum ELanguage
 
 ELanguage Language();
 void SetLanguage(ELanguage eLanguage);
-// The one kept beside the program, or the one of Windows the first time.
-void LoadLanguage(const std::string& kFile);
-bool SaveLanguage(const std::string& kFile);
 
 // The text stays valid until the end of the program.
 const char* Tr(const char* pcFrench);

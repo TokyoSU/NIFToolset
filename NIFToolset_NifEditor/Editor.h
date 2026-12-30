@@ -1,11 +1,13 @@
 #pragma once
 #include "Animations.h"
+#include "Folder.h"
 #include "Materials.h"
 #include "Model.h"
 #include "NifDocument.h"
 #include "NifProperties.h"
 #include "NifRules.h"
 #include "NifView.h"
+#include "Settings.h"
 #include <functional>
 #include <string>
 
@@ -13,13 +15,15 @@
 class CEditor
 {
 public:
-	void SetSettings(const std::string& kFile) { m_kSettings = kFile; }
+	void LoadSettings(const std::string& kFile) { m_kSettings.Load(kFile); }
 	bool Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std::string& kError);
 	void Shutdown();
 	void Frame(float fSeconds);
 	void Resize(unsigned int uiWidth, unsigned int uiHeight) { m_kView.Resize(uiWidth, uiHeight); }
 
 	bool Open(const std::string& kPath);
+	// The same for a file chosen by the user, kept in the list of the last ones.
+	void OpenRecent(const std::string& kPath);
 	// After a crash: the changes not saved, in a file beside the first. Empty when there is nothing to keep.
 	std::string Rescue() const;
 	// Asks first when there are changes to lose, then calls pfnNext.
@@ -53,6 +57,7 @@ private:
 	bool OpenFile(const std::string& kPath);
 	bool SaveAnimations();
 	void AskOpen();
+	void DrawRecent();
 	void Save(bool bAsk, std::function<void()> pfnNext = nullptr);
 	void SaveTo(const std::string& kPath, const std::function<void()>& pfnNext);
 	bool Change(const std::string& kLabel, const std::function<bool(std::string&)>& pfnChange, const std::string& kMerge = {});
@@ -75,7 +80,8 @@ private:
 	std::string m_kTitle;
 	std::string m_kViewError;			// what was already said about the 3D view
 	std::vector<std::string> m_kMissing;
-	std::string m_kSettings;			// the file of the language
+	CSettings m_kSettings;
+	CFolder m_kFolder;
 	int m_iLanguage = -1;				// the one just chosen
 	std::string m_kCapture;
 	bool m_bCaptureView = false;		// the 3D view only

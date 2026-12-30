@@ -48,7 +48,7 @@ namespace
 			DragFinish((HDROP)wParam);
 			const std::string kPath = acPath;
 			if (g_bReady && !kPath.empty())
-				g_kEditor.AskThen([kPath] { g_kEditor.Open(kPath); });
+				g_kEditor.AskThen([kPath] { g_kEditor.OpenRecent(kPath); });
 			return 0;
 		}
 		case WM_CLOSE:
@@ -116,9 +116,8 @@ namespace
 		NiMaterial::SetDefaultWorkingDirectory(kShaders.c_str());
 		NiImageConverter::SetImageConverter(NiNew NiDevImageConverter);
 		NifRules::Init();			// tries every class: what Gamebryo says about it means nothing
-		const std::string kSettings = (std::filesystem::path(acExe).parent_path() / "NifEditor.ini").string();
-		LoadLanguage(kSettings);
-		g_kEditor.SetSettings(kSettings);
+		const std::string kSettings = (std::filesystem::path(acExe).parent_path() / (kScript.empty() ? "NifEditor.ini" : "NifEditor-test.ini")).string();
+		g_kEditor.LoadSettings(kSettings);
 		Messages::Start((std::filesystem::path(acExe).parent_path() / "log").string());
 
 		WNDCLASSEXA kClass = {sizeof(kClass)};

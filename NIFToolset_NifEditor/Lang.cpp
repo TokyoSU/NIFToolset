@@ -1,14 +1,11 @@
 #include "Lang.h"
-#include <fstream>
 #include <unordered_map>
-#include <windows.h>
 
 namespace
 {
 	ELanguage g_eLanguage = LANGUAGE_FRENCH;
 
 	const std::unordered_map<std::string, std::string> ENGLISH = {
-		{"Le choix de la langue n'a pas pu être gardé", "The choice of the language could not be kept"},
 		{"Animations KF|*.kf|Tous les fichiers|*.*", "KF animations|*.kf|All files|*.*"},
 		{" séquence(s) sans fichier .kf, par exemple ", " sequence(s) without a .kf file, for example "},
 		{"Fichier introuvable : ", "File not found: "},
@@ -477,6 +474,15 @@ namespace
 		{" dupliqué", " duplicated"},
 		{"Couper", "Cut"},
 		{"Copier", "Copy"},
+		{"Les réglages n'ont pas pu être gardés", "The settings could not be kept"},
+		{"Ce dossier ne peut pas être lu.", "This folder cannot be read."},
+		{"Dossier", "Folder"},
+		{"Celui du fichier", "The one of the file"},
+		{"Relire", "Refresh"},
+		{"Chercher un fichier", "Search a file"},
+		{"%zu fichier(s)", "%zu file(s)"},
+		{"Choisis un dossier pour voir ses modèles et ses animations.", "Choose a folder to see its models and its animations."},
+		{"Fichiers récents", "Recent files"},
 	};
 }
 
@@ -488,22 +494,6 @@ ELanguage Language()
 void SetLanguage(ELanguage eLanguage)
 {
 	g_eLanguage = eLanguage;
-}
-
-void LoadLanguage(const std::string& kFile)
-{
-	g_eLanguage = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH ? LANGUAGE_FRENCH : LANGUAGE_ENGLISH;
-	std::ifstream kFrom(kFile);
-	for (std::string kLine; std::getline(kFrom, kLine);)
-		if (kLine.starts_with("Langue="))
-			g_eLanguage = kLine.starts_with("Langue=en") ? LANGUAGE_ENGLISH : LANGUAGE_FRENCH;
-}
-
-bool SaveLanguage(const std::string& kFile)
-{
-	std::ofstream kTo(kFile, std::ios::trunc);
-	kTo << "Langue=" << (g_eLanguage == LANGUAGE_ENGLISH ? "en" : "fr") << std::endl;
-	return kTo.good();
 }
 
 const char* Tr(const char* pcFrench)

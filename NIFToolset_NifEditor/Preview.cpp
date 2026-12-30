@@ -3,6 +3,7 @@
 #include "NifView.h"
 #include <NiDX9TextureData.h>
 #include <NiSourceTexture.h>
+#include <NiTexturingProperty.h>
 #include <algorithm>
 #include <vector>
 
@@ -14,12 +15,16 @@ namespace
 	std::vector<NiTexturePtr> g_kUsed;
 	int g_iFrame = -1;
 
-	IDirect3DTexture9* Find(const NiObject* pkTexture, float& fWidth, float& fHeight)
+	NiObject* InView(const NiObject* pkObject)
 	{
-		if (!g_pkView || !g_pkView->GetRenderer() || !pkTexture)
-			return nullptr;
-		NiSourceTexture* pkFound = NiDynamicCast(NiSourceTexture, g_pkView->GetObject(g_pkDocument->FindBlock(pkTexture)));
-		if (!pkFound || !g_pkView->GetRenderer()->PrecacheTexture(pkFound))
+		return g_pkView && pkObject ? g_pkView->GetObject(g_pkDocument->FindBlock(pkObject)) : nullptr;
+	}
+
+	// pkInView: a texture of the view.
+	IDirect3DTexture9* Find(NiObject* pkInView, float& fWidth, float& fHeight)
+	{
+		NiSourceTexture* pkFound = NiDynamicCast(NiSourceTexture, pkInView);
+		if (!pkFound || !g_pkView->GetRenderer() || !g_pkView->GetRenderer()->PrecacheTexture(pkFound))
 			return nullptr;
 		NiDX9TextureData* pkData = (NiDX9TextureData*)pkFound->GetRendererData();
 		D3DBaseTexturePtr pkD3D = pkData ? pkData->GetD3DTexture() : nullptr;
@@ -73,7 +78,7 @@ void Preview::Stop()
 void Preview::Draw(const NiObject* pkTexture, float fSize)
 {
 	float fWidth, fHeight;
-	IDirect3DTexture9* pkImage = Find(pkTexture, fWidth, fHeight);
+	IDirect3DTexture9* pkImage = Find(InView(pkTexture), fWidth, fHeight);
 	if (!pkImage)
 		return;
 	Show(pkImage, fWidth, fHeight, fSize);
@@ -84,10 +89,19 @@ void Preview::Draw(const NiObject* pkTexture, float fSize)
 	}
 }
 
+void Preview::DrawMap(const NiObject* pkProperty, unsigned int uiMap, float fSize)
+{
+	NiTexturingProperty* pkInView = NiDynamicCast(NiTexturingProperty, InView(pkProperty));
+	NiTexturingProperty::Map* pkMap = pkInView && pkInView->GetMaps().GetSize() > uiMap ? pkInView->GetMaps().GetAt(uiMap) : nullptr;
+	float fWidth, fHeight;
+	if (IDirect3DTexture9* pkImage = Find(pkMap ? pkMap->GetTexture() : nullptr, fWidth, fHeight))
+		Show(pkImage, fWidth, fHeight, fSize);
+}
+
 void Preview::DrawTooltip(const NiObject* pkTexture)
 {
 	float fWidth, fHeight;
-	if (IDirect3DTexture9* pkImage = Find(pkTexture, fWidth, fHeight); pkImage && ImGui::BeginItemTooltip())
+	if (IDirect3DTexture9* pkImage = Find(InView(pkTexture), fWidth, fHeight); pkImage && ImGui::BeginItemTooltip())
 	{
 		Large(pkImage, fWidth, fHeight);
 		ImGui::EndTooltip();
