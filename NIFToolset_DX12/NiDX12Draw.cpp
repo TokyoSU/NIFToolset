@@ -163,7 +163,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		default: uiPixel |= NIDX12_PS_FOG_VERTEX; break;
 		}
 	}
-	const bool bToon = m_kStyle.m_fShadow > 0.0f && m_pkVS->m_kInfo.m_bToon;
+	const bool bToon = (m_kStyle.m_fShadow > 0.0f || m_kStyle.m_fRim > 0.0f) && m_pkVS->m_kInfo.m_bToon;
 	if (bToon)
 		uiPixel |= NIDX12_PS_TOON;
 	auiKey[n++] = uiInstanced | (uiTopologyType << 16) | (r[D3DRS_CLIPPLANEENABLE] & 0x3F) << 20;
@@ -500,6 +500,12 @@ void NiDX12Device::BindConstants()
 		m_kMisc.m_afToon[1] = m_kStyle.m_fShadowFrom;
 		m_kMisc.m_afToon[2] = m_kStyle.m_fShadowTo;
 		memcpy(m_kMisc.m_afToonColor, m_kStyle.m_afShadowColor, 12);
+		memcpy(m_kMisc.m_afRim, m_kStyle.m_afRimColor, 12);
+		m_kMisc.m_afRim[3] = m_kStyle.m_fRim;
+		// The inverse of the view, a rotation then a move.
+		const D3DMATRIX& v = m_akTransform[D3DTS_VIEW];
+		for (int i = 0; i < 3; ++i)
+			m_kMisc.m_afEye[i] = -(v.m[3][0] * v.m[i][0] + v.m[3][1] * v.m[i][1] + v.m[3][2] * v.m[i][2]);
 		if (uint8_t* puc = UploadMemory(sizeof(m_kMisc), 256, pk, uiAt, uiAddress))
 		{
 			memcpy(puc, &m_kMisc, sizeof(m_kMisc));

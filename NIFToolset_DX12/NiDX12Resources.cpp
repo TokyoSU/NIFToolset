@@ -1002,10 +1002,11 @@ HRESULT NiDX12SwapChain::GetDisplayMode(D3DDISPLAYMODE* pkMode)
 
 namespace
 {
-// For the comparisons: NIDX12_TOON=0.25 sets the soft shadows, and they are off while the file NIDX12_SHOT.off exists.
+// For the comparisons: NIDX12_TOON=0.4 sets the soft shadows, NIDX12_RIM=0.5 the edges, and both are off while the file NIDX12_SHOT.off exists.
 void StyleForTests(NiDX12Device& kDevice)
 {
 	static const float s_fToon = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_TOON", ac, 32) ? float(atof(ac)) : -1.0f; }();
+	static const float s_fRim = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_RIM", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	if (s_fToon < 0.0f)
 		return;
 	char ac[MAX_PATH];
@@ -1013,6 +1014,7 @@ void StyleForTests(NiDX12Device& kDevice)
 	const bool bOff = n && GetFileAttributesA((std::string(ac) + ".off").c_str()) != INVALID_FILE_ATTRIBUTES;
 	NiDX12Style k;
 	k.m_fShadow = bOff ? 0.0f : s_fToon;
+	k.m_fRim = bOff ? 0.0f : s_fRim;
 	kDevice.SetStyle(k);
 }
 

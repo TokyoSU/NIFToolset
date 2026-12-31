@@ -15,7 +15,7 @@ cbuffer Draw : register(b0) { uint4 g_tex[2]; uint4 g_smp; float g_alphaRef; flo
 cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
 cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
-	float4 g_toon; float4 g_toonColor; float4 g_eye; };
+	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -139,6 +139,7 @@ private:
 	std::string Sample(uint32_t uiSampler, const std::string& kCoord, const char* pcCall, const std::string& kMore);
 	void Declare();
 	void ReadNames(const uint32_t* puiComment, uint32_t uiSize);
+	void ToonPlace(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b);
 	void ToonLight(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b);
 	void Texture(uint32_t uiOp, uint32_t uiToken);
 	void Matrix(uint32_t uiOp);
@@ -154,7 +155,10 @@ private:
 	std::map<uint32_t, std::string> m_kOutputs;  // vs_3_0: o# to the field of the link
 	std::map<uint32_t, std::string> m_kPixelIn;  // ps_3_0: v# to the field of the link
 	std::string m_kPredicate;
-	int m_iDirection = -1;     // the registers of the first directional light, and of the bones
+	int m_iDirection = -1;     // the registers of the first directional light
+	int m_iAmbient = -1, m_iDiffuse = -1;
+	int m_iViewProj = -1;      // or the view alone, with fog
+	bool m_bWorldSeen = false;
 	bool m_bSkinned = false;
 };
 
@@ -535,6 +539,12 @@ void Translator::ReadNames(const uint32_t* puiComment, uint32_t uiSize)
 			continue;
 		if (!strcmp(pc + uiName, "g_DirWorldDirection0"))
 			m_iDirection = aus[1];
+		else if (!strcmp(pc + uiName, "g_DirAmbient0"))
+			m_iAmbient = aus[1];
+		else if (!strcmp(pc + uiName, "g_DirDiffuse0"))
+			m_iDiffuse = aus[1];
+		else if (!strcmp(pc + uiName, "g_ViewProj") || !strcmp(pc + uiName, "g_View"))
+			m_iViewProj = aus[1];
 		else if (!strncmp(pc + uiName, "g_SkinBoneMatrix", 16))
 			m_bSkinned = true;
 	}
@@ -555,6 +565,30 @@ void Translator::ToonLight(uint32_t uiTokenA, uint32_t uiTokenB, const std::stri
 	m_kInfo.m_bToon = true;
 	m_kInfo.m_kBody += "#ifdef NI_TOON\n";
 	Line("o.toon.x = " + std::string(bToLight ? "" : "-") + "dot((" + a + ").xyz, (" + b + ").xyz);");
+	// The normal, without the sign that the compiler can have moved on it.
+	const std::string& n = Is(uiTokenA) ? b : a;
+	Line("o.toonN.xyz = " + std::string(Negative(Is(uiTokenA) ? uiTokenB : uiTokenA) ? "-" : "") + "(" + n + ").xyz;");
+	// How strong the light is: the edges do not shine at night.
+	std::string kLight = "1.0f";
+	if (m_iAmbient >= 0 && m_iDiffuse >= 0)
+		kLight = Format("saturate(dot(vc[%d].rgb + vc[%d].rgb, 0.3333f))", m_iAmbient, m_iDiffuse);
+	Line("o.toon.y = " + kLight + ";");
+	m_kInfo.m_kBody += "#endif\n";
+	m_kInfo.m_uiConstants = std::max(m_kInfo.m_uiConstants, uint32_t(std::max(m_iAmbient, m_iDiffuse) + 1));
+}
+
+// The place in the world, taken where it is projected: the edges are seen from the camera.
+void Translator::ToonPlace(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b)
+{
+	if (m_iViewProj < 0 || !m_bSkinned || m_bWorldSeen)
+		return;
+	auto Is = [this](uint32_t t) { return TypeOf(t) == D3DSPR_CONST && int(t & D3DSP_REGNUM_MASK) == m_iViewProj &&
+		!(t & D3DVS_ADDRESSMODE_MASK); };
+	if (!Is(uiTokenA) && !Is(uiTokenB))
+		return;
+	m_bWorldSeen = true;
+	m_kInfo.m_kBody += "#ifdef NI_TOON\n";
+	Line("o.toonV = float4(g_eye.xyz - (" + (Is(uiTokenA) ? b : a) + ").xyz, 1);");
 	m_kInfo.m_kBody += "#endif\n";
 }
 
@@ -646,6 +680,8 @@ bool Translator::Run()
 		}
 		if (uiOp == D3DSIO_DP3)
 			ToonLight(auiToken[0], auiToken[1], s[0], s[1]);
+		else if (uiOp == D3DSIO_DP4)
+			ToonPlace(auiToken[0], auiToken[1], s[0], s[1]);
 		const std::string &a = s[0], &b = s[1], &c = s[2];
 		switch (uiOp)
 		{
@@ -764,7 +800,7 @@ namespace
 std::string Common(bool bFlat, uint32_t uiClip, bool bToon)
 {
 	std::string s = NIDX12_HLSL_COMMON;
-	s.replace(s.find("TOONDECL"), 8, bToon ? "\tfloat4 toon : TOON;" : "");
+	s.replace(s.find("TOONDECL"), 8, bToon ? "\tfloat4 toon : TOON0; float4 toonN : TOON1; float4 toonV : TOON2;" : "");
 	const size_t uiClipAt = s.find("CLIPDECL");
 	s.replace(uiClipAt, 8, uiClip ? "\tfloat4 clip0 : SV_ClipDistance0; float2 clip1 : SV_ClipDistance1;" : "");
 	return std::string("#define INTERP ") + (bFlat ? "nointerpolation" : "linear") + "\n" +
@@ -819,9 +855,21 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 	else if (uiFunc && uiFunc != D3DCMP_ALWAYS)
 		s += std::string("\tif (!(color.a ") + s_apc[uiFunc] + " g_alphaRef)) discard;\n";
 	// g_toon: strength, and where the shadow starts and ends on the half circle of the light.
+	// g_rim: color, strength; more on the side of the light, and mostly in the color of the texture. Both effects fade
+	// with the distance, as they come after the fog of the shader.
 	if (uiVariant & NIDX12_PS_TOON)
-		s += "\tcolor.rgb *= lerp(lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x), float3(1, 1, 1), "
-			"smoothstep(g_toon.y, g_toon.z, i.toon.x * 0.5f + 0.5f));\n";
+		s += R"(	{
+		float near = i.toonV.w > 0.0f ? saturate(1.0f - length(i.toonV.xyz) / 150.0f) : 1.0f;
+		float3 shade = lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x * near);
+		color.rgb *= lerp(shade, float3(1, 1, 1), smoothstep(g_toon.y, g_toon.z, i.toon.x * 0.5f + 0.5f));
+		if (i.toonV.w > 0.0f)
+		{
+			float rim = 1.0f - saturate(dot(normalize(i.toonN.xyz), normalize(i.toonV.xyz)));
+			rim = pow(rim, 2.5f) * lerp(0.6f, 1.0f, smoothstep(-0.2f, 0.6f, i.toon.x)) * g_rim.w * near;
+			color.rgb += g_rim.rgb * rim * i.toon.y * (color.rgb * 1.5f + 0.25f);
+		}
+	}
+)";
 	// g_fog: start, end, density
 	const char* pcFactor = nullptr;
 	if (uiVariant & NIDX12_PS_FOG_VERTEX)

@@ -45,6 +45,9 @@ struct NiDX12Style
 	float m_fShadow = 0.0f;
 	float m_afShadowColor[3] = { 0.35f, 0.30f, 0.55f };
 	float m_fShadowFrom = 0.35f, m_fShadowTo = 0.65f;  // 0: away from the light, 1: facing it
+	// Light on the edges of the same objects.
+	float m_fRim = 0.0f;
+	float m_afRimColor[3] = { 1.0f, 0.96f, 0.88f };
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 
