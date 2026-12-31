@@ -9,8 +9,6 @@
 #include <cstring>
 #include <map>
 
-#pragma comment(lib, "d3dcompiler.lib")
-
 // The slots between the vertices and the pixels: 0-1 colors, 2-11 texture coordinates, 12 fog, 13-15 the others.
 const char* const NIDX12_HLSL_COMMON = R"(
 cbuffer Draw : register(b0) { uint4 g_tex[2]; uint4 g_smp; float g_alphaRef; float2 g_half; uint g_flags; };
@@ -850,6 +848,21 @@ const std::wstring& CacheFolder()
 }
 }
 
+namespace
+{
+pD3DCompile Compiler()
+{
+	static const pD3DCompile s_pfn = []
+	{
+		const HMODULE h = LoadLibraryW(L"d3dcompiler_47.dll");
+		return h ? reinterpret_cast<pD3DCompile>(GetProcAddress(h, "D3DCompile")) : nullptr;
+	}();
+	return s_pfn;
+}
+}
+
+bool NiDX12CompilerReady() { return Compiler() != nullptr; }
+
 bool NiDX12Compile(const std::string& kSource, const char* pcProfile, std::vector<uint8_t>& kCode, bool& bNew,
 	std::string& kError)
 {
@@ -875,7 +888,7 @@ bool NiDX12Compile(const std::string& kSource, const char* pcProfile, std::vecto
 		}
 	}
 	ID3DBlob *pkCode = nullptr, *pkErrors = nullptr;
-	const HRESULT hr = D3DCompile(kSource.data(), kSource.size(), "NiDX12", nullptr, nullptr, "main", pcProfile,
+	const HRESULT hr = Compiler()(kSource.data(), kSource.size(), "NiDX12", nullptr, nullptr, "main", pcProfile,
 		D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES | D3DCOMPILE_IEEE_STRICTNESS, 0,
 		&pkCode, &pkErrors);
 	if (pkErrors)

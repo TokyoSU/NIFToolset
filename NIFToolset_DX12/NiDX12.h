@@ -17,6 +17,9 @@ struct ID3D12Resource;
 // Same signature as Direct3DCreate9. Null when the system has no Direct3D 12 card that can be used.
 IDirect3D9* WINAPI NiDX12Create9(UINT uiSDKVersion);
 
+// Whether the system and its first card can do it, to know before NiDX9Renderer::SetDirect3DCreate.
+bool NiDX12Available();
+
 struct NiDX12Stats
 {
 	double m_dGpuMs = 0.0;             // time of the last frame read back from the card

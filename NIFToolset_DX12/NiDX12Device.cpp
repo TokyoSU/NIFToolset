@@ -4,14 +4,59 @@
 #include <algorithm>
 #include <cstring>
 
-#pragma comment(lib, "d3d12.lib")
-#pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
 
 namespace
 {
 // To know our device from the one of Direct3D 9.
 const GUID IID_NiDX12Device = { 0x5b0d8a5e, 0x6c1b, 0x4d0e, { 0x9c, 0x53, 0x2b, 0x0c, 0x4d, 0x0f, 0x9a, 0x11 } };
+}
+
+// The functions of the system, looked for at run time: a program with this library still starts on a Windows without
+// Direct3D 12, where it draws with Direct3D 9.
+namespace
+{
+struct System
+{
+	PFN_D3D12_CREATE_DEVICE m_pfnDevice = nullptr;
+	PFN_D3D12_GET_DEBUG_INTERFACE m_pfnDebug = nullptr;
+	PFN_D3D12_SERIALIZE_ROOT_SIGNATURE m_pfnRoot = nullptr;
+	HRESULT(WINAPI* m_pfnFactory)(UINT, REFIID, void**) = nullptr;
+	System()
+	{
+		const HMODULE h12 = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+		const HMODULE hDXGI = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+		if (!h12 || !hDXGI)
+			return;
+		m_pfnDevice = reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(h12, "D3D12CreateDevice"));
+		m_pfnDebug = reinterpret_cast<PFN_D3D12_GET_DEBUG_INTERFACE>(GetProcAddress(h12, "D3D12GetDebugInterface"));
+		m_pfnRoot = reinterpret_cast<PFN_D3D12_SERIALIZE_ROOT_SIGNATURE>(GetProcAddress(h12, "D3D12SerializeRootSignature"));
+		m_pfnFactory = reinterpret_cast<HRESULT(WINAPI*)(UINT, REFIID, void**)>(GetProcAddress(hDXGI, "CreateDXGIFactory2"));
+	}
+	bool Ready() const { return m_pfnDevice && m_pfnDebug && m_pfnRoot && m_pfnFactory; }
+};
+const System& Sys()
+{
+	static const System s_kSystem;
+	return s_kSystem;
+}
+
+D3D12_RESOURCE_BINDING_TIER BindingTier(ID3D12Device* pkDevice)
+{
+	D3D12_FEATURE_DATA_D3D12_OPTIONS k = {};
+	pkDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &k, sizeof(k));
+	return k.ResourceBindingTier;
+}
+}
+
+bool NiDX12Available()
+{
+	ID3D12Device* pk = nullptr;
+	if (!Sys().Ready() || !NiDX12CompilerReady() || FAILED(Sys().m_pfnDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&pk))))
+		return false;
+	const bool bTier = BindingTier(pk) >= D3D12_RESOURCE_BINDING_TIER_2;
+	pk->Release();
+	return bTier;
 }
 
 // ------------------------------------------------------------------------------------------- creation and frames
@@ -65,18 +110,20 @@ NiDX12Device::NiDX12Device(IDirect3D9* pkD3D, UINT uiAdapter, D3DDEVTYPE eType, 
 
 bool NiDX12Device::Initialize(D3DPRESENT_PARAMETERS& kParams)
 {
+	if (!Sys().Ready() || !NiDX12CompilerReady())
+		return false;
 	// NIDX12_DEBUG=1: the checks of Direct3D 12, with their messages in the log.
 	const bool bDebug = GetEnvironmentVariableW(L"NIDX12_DEBUG", nullptr, 0) != 0;
 	if (bDebug)
 	{
 		ID3D12Debug* pk = nullptr;
-		if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&pk))))
+		if (SUCCEEDED(Sys().m_pfnDebug(IID_PPV_ARGS(&pk))))
 		{
 			pk->EnableDebugLayer();
 			pk->Release();
 		}
 	}
-	if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&m_pkFactory))))
+	if (FAILED(Sys().m_pfnFactory(0, IID_PPV_ARGS(&m_pkFactory))))
 		return false;
 	// The same card as the adapter of Direct3D 9.
 	const HMONITOR hMonitor = m_pkD3D9->GetAdapterMonitor(m_uiAdapter);
@@ -96,7 +143,7 @@ bool NiDX12Device::Initialize(D3DPRESENT_PARAMETERS& kParams)
 		else
 			pkAdapter->Release();
 	}
-	HRESULT hr = D3D12CreateDevice(pkBest, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&m_pkD3D12));
+	HRESULT hr = Sys().m_pfnDevice(pkBest, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&m_pkD3D12));
 	NiDX12Release(pkBest);
 	if (FAILED(hr))
 	{
@@ -108,11 +155,10 @@ bool NiDX12Device::Initialize(D3DPRESENT_PARAMETERS& kParams)
 		m_pkD3D12->QueryInterface(IID_PPV_ARGS(&m_pkMessages));
 		NiDX12Log("checks: %s", m_pkMessages ? "yes" : "no");
 	}
-	D3D12_FEATURE_DATA_D3D12_OPTIONS kOptions = {};
-	m_pkD3D12->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &kOptions, sizeof(kOptions));
-	if (kOptions.ResourceBindingTier < D3D12_RESOURCE_BINDING_TIER_2)
+	const D3D12_RESOURCE_BINDING_TIER eTier = BindingTier(m_pkD3D12);
+	if (eTier < D3D12_RESOURCE_BINDING_TIER_2)
 	{
-		NiDX12Log("resource binding tier %d, 2 is needed", int(kOptions.ResourceBindingTier));
+		NiDX12Log("resource binding tier %d, 2 is needed", int(eTier));
 		return false;
 	}
 	BOOL bTearing = FALSE;
@@ -188,7 +234,7 @@ bool NiDX12Device::Initialize(D3DPRESENT_PARAMETERS& kParams)
 	kRoot.pParameters = akParams;
 	kRoot.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 	ID3DBlob *pkBlob = nullptr, *pkError = nullptr;
-	hr = D3D12SerializeRootSignature(&kRoot, D3D_ROOT_SIGNATURE_VERSION_1, &pkBlob, &pkError);
+	hr = Sys().m_pfnRoot(&kRoot, D3D_ROOT_SIGNATURE_VERSION_1, &pkBlob, &pkError);
 	if (SUCCEEDED(hr))
 		hr = m_pkD3D12->CreateRootSignature(0, pkBlob->GetBufferPointer(), pkBlob->GetBufferSize(), IID_PPV_ARGS(&m_pkRoot));
 	if (FAILED(hr))
@@ -257,7 +303,7 @@ bool NiDX12Device::Initialize(D3DPRESENT_PARAMETERS& kParams)
 		pkDepth->Release();
 	}
 	NiDX12Log("device: %ux%u, tearing %d, binding tier %d", kParams.BackBufferWidth, kParams.BackBufferHeight, m_bTearing,
-		int(kOptions.ResourceBindingTier));
+		int(eTier));
 	return true;
 }
 

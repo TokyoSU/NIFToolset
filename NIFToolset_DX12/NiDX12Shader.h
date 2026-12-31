@@ -62,6 +62,8 @@ std::string NiDX12PixelEnd(uint32_t uiVariant);
 bool NiDX12Compile(const std::string& kSource, const char* pcProfile, std::vector<uint8_t>& kCode, bool& bNew,
 	std::string& kError);
 
+bool NiDX12CompilerReady();
+
 uint64_t NiDX12Hash(const void* pvData, size_t uiSize, uint64_t uiSeed = 0);
 
 #endif
