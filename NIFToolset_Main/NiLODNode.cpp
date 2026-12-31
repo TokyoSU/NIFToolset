@@ -178,9 +178,7 @@ void NiLODNode::GetViewerStrings(NiViewerStringsArray* pkStrings)
     }
     else
     {
-        char cStr[16];
-        NiSprintf(cStr, sizeof(cStr), "NULL LOD Data");
-        pkStrings->Add(cStr);
+        pkStrings->Add(NiGetViewerString("NULL LOD Data"));
     }
 }
 
