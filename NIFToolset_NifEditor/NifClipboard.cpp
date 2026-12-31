@@ -10,10 +10,10 @@
 
 namespace
 {
-	UINT Format()
+	UINT Format(EClip eClip)
 	{
-		static const UINT s_uiFormat = RegisterClipboardFormatA("NIFToolset block");
-		return s_uiFormat;
+		static const UINT s_auiFormats[] = {RegisterClipboardFormatA("NIFToolset block"), RegisterClipboardFormatA("NIFToolset material")};
+		return s_auiFormats[eClip];
 	}
 
 	bool IsUnder(const NiAVObject* pkObject, const NiObject* pkTop)
@@ -316,7 +316,7 @@ bool MoveBlock(CNifDocument& kDocument, int iBlock, int iTarget, const std::stri
 	}, kError);
 }
 
-bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy)
+bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy, EClip eClip)
 {
 	const HGLOBAL hMemory = GlobalAlloc(GMEM_MOVEABLE, sizeof(unsigned int) + kCopy.m_kFile->size());
 	char* pcMemory = hMemory ? (char*)GlobalLock(hMemory) : nullptr;
@@ -329,7 +329,7 @@ bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy)
 	if (OpenClipboard(hWnd))
 	{
 		EmptyClipboard();
-		bPut = SetClipboardData(Format(), hMemory) != nullptr;
+		bPut = SetClipboardData(Format(eClip), hMemory) != nullptr;
 		CloseClipboard();
 	}
 	if (!bPut)
@@ -337,16 +337,16 @@ bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy)
 	return bPut;
 }
 
-bool IsInClipboard()
+bool IsInClipboard(EClip eClip)
 {
-	return IsClipboardFormatAvailable(Format());
+	return IsClipboardFormatAvailable(Format(eClip));
 }
 
-bool GetFromClipboard(HWND hWnd, SNifCopy& kCopy)
+bool GetFromClipboard(HWND hWnd, SNifCopy& kCopy, EClip eClip)
 {
 	if (!OpenClipboard(hWnd))
 		return false;
-	const HANDLE hMemory = GetClipboardData(Format());
+	const HANDLE hMemory = GetClipboardData(Format(eClip));
 	const char* pcMemory = hMemory ? (const char*)GlobalLock(hMemory) : nullptr;
 	const size_t uiSize = pcMemory ? GlobalSize(hMemory) : 0;
 	const bool bGood = uiSize > sizeof(unsigned int);

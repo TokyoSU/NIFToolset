@@ -1,6 +1,8 @@
 #include "Materials.h"
 #include "Preview.h"
 #include "Lang.h"
+#include "MaterialCopy.h"
+#include "NifClipboard.h"
 #include "Dialogs.h"
 #include "Fields.h"
 #include "Messages.h"
@@ -116,12 +118,6 @@ namespace
 			return pkTexture ? Tr("(rendu)") : Tr("(aucune)");
 		const std::string kFile = Text(pkSource->GetFilename());
 		return kFile.empty() ? Tr("(dans le fichier)") : std::filesystem::path(kFile).filename().string();
-	}
-
-	bool IsManaged(NiTimeController* pkController)
-	{
-		NiInterpController* pkInterp = NiDynamicCast(NiInterpController, pkController);
-		return pkInterp && pkInterp->GetManagerControlled();
 	}
 
 	const char* const MANAGED = "Cette animation est jouée par une séquence du fichier : la séquence ne la trouverait plus";
@@ -457,7 +453,7 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	if (!pkFlip && pkSource)
 	{
 		kFile.m_pfnEdit = [=](CFields& kFields)
-			{ EditFile(kFields, Tr("Fichier"), pkSource, [=](const std::string& k) { pkSource->SetFilename(k.c_str()); }); };
+			{ EditFile(kFields, Tr("Fichier"), pkSource, [=](const std::string& k) { SetTextureFile(pkSource, k); }); };
 		kFile.m_kAdd = MapName(uiMap) + Tr(" : images qui se suivent");
 		kFile.m_pfnAdd = [=](CNifDocument&, std::string&)
 		{
@@ -1096,7 +1092,91 @@ void CMaterials::Popups(const SNodeEvents& kEvents, std::optional<SMaterialChang
 	}
 }
 
-std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, int& iSelected)
+void CMaterials::DrawCopy(HWND hWnd, const CNifDocument& kDocument, std::optional<SMaterialChange>& kChange)
+{
+	const auto Copy = [&](CBytes& kClip, std::string& kError)
+	{
+		int iLeft = 0;
+		if (!CopyMaterial(kDocument, m_iObject, kClip, iLeft, kError))
+			return false;
+		if (iLeft)
+			Messages::Notify(LEVEL_WARNING, std::to_string(iLeft) + Tr(" animation(s) jouée(s) par une séquence du fichier n'ont pas été copiées"));
+		return true;
+	};
+	const auto Paste = [&](const std::string& kLabel, const CBytes& kClip)
+	{
+		// The copies live as long as the change.
+		kChange = SMaterialChange{kLabel, {}, [kClip, pkObject = m_pkObject, spKeep = std::make_shared<std::vector<CNifDocument>>()](CNifDocument&, std::string& kError)
+		{
+			SPasted kPasted;
+			if (!PasteMaterial(MaterialTargets(pkObject), kClip, *spKeep, kPasted, kError))
+				return false;
+			Messages::Notify(LEVEL_SUCCESS, Tr("Matériau mis sur ") + std::to_string(kPasted.m_iObjects) + Tr(" objet(s)"));
+			if (kPasted.m_iNoCoordinates)
+				Messages::Notify(LEVEL_WARNING, std::to_string(kPasted.m_iNoCoordinates) + Tr(" objet(s) n'ont pas toutes les coordonnées UV que ses textures demandent"));
+			if (kPasted.m_iManaged)
+				Messages::Notify(LEVEL_WARNING, std::to_string(kPasted.m_iManaged) + Tr(" animation(s) d'une séquence du fichier ne trouveront plus ce qu'elles animaient"));
+			return true;
+		}};
+	};
+	std::string kError;
+	if (ImGui::Button(Tr("Copier")))
+	{
+		SNifCopy kCopy;
+		if (Copy(kCopy.m_kFile, kError) && PutInClipboard(hWnd, kCopy, CLIP_MATERIAL))
+			Messages::Notify(LEVEL_INFO, Tr("Matériau copié"));
+		else if (kError.empty())
+			kError = Tr("Le presse-papiers est occupé par un autre programme");
+	}
+	ImGui::SetItemTooltip("%s", Tr("Copie tout le matériau : textures, effets, transparence et shader"));
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!IsInClipboard(CLIP_MATERIAL));
+	if (SNifCopy kCopy; ImGui::Button(Tr("Coller")) && GetFromClipboard(hWnd, kCopy, CLIP_MATERIAL))
+		Paste(Tr("Coller le matériau"), kCopy.m_kFile);
+	ImGui::EndDisabled();
+	ImGui::SetItemTooltip("%s", Tr("Remplace tout le matériau de cet objet. Sur un node : celui de tous les maillages dessous"));
+	ImGui::SameLine();
+	if (ImGui::Button(Tr("Mes matériaux")))
+		ImGui::OpenPopup("etagere");
+	if (ImGui::BeginPopup("etagere"))
+	{
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13.0f);
+		bool bKeep = ImGui::InputTextWithHint("##nom", Tr("Nom du matériau"), &m_kShelfName, ImGuiInputTextFlags_EnterReturnsTrue);
+		ImGui::SameLine();
+		bKeep |= ImGui::Button(Tr("Garder celui-ci"));
+		if (CBytes kClip; bKeep && Copy(kClip, kError) && MaterialShelf::Keep(m_kShelfName, kClip, kError))
+		{
+			Messages::Notify(LEVEL_SUCCESS, m_kShelfName + Tr(" gardé"));
+			m_kShelfName.clear();
+		}
+		ImGui::Separator();
+		ImGui::TextDisabled("%s", MaterialShelf::GetNames().empty() ? Tr("Aucun matériau gardé") : Tr("Clique un matériau pour le mettre sur cet objet."));
+		std::string kRemoved;
+		for (const std::string& kName : MaterialShelf::GetNames())
+		{
+			ImGui::PushID(kName.c_str());
+			if (ImGui::Button("x"))
+				kRemoved = kName;
+			ImGui::SetItemTooltip("%s", Tr("Le met dans la corbeille de Windows"));
+			ImGui::SameLine();
+			CBytes kClip;
+			const bool bChosen = ImGui::Selectable(kName.c_str());
+			ImGui::PopID();
+			if (!bChosen)
+				continue;
+			if (MaterialShelf::Load(kName, kClip, kError))
+				Paste(Tr("Matériau : ") + kName, kClip);
+			break;		// the list may have been read again
+		}
+		if (!kRemoved.empty() && !MaterialShelf::Remove(hWnd, kRemoved))
+			kError = Tr("Le fichier n'a pas pu être retiré.");
+		ImGui::EndPopup();
+	}
+	if (!kError.empty())
+		Messages::Notify(LEVEL_WARNING, kError);
+}
+
+std::optional<SMaterialChange> CMaterials::Draw(HWND hWnd, const CNifDocument& kDocument, int& iSelected)
 {
 	std::optional<SMaterialChange> kChange;
 	// The large one is another window for ImGui, which keeps the place of the first.
@@ -1180,6 +1260,8 @@ std::optional<SMaterialChange> CMaterials::Draw(const CNifDocument& kDocument, i
 			m_afLarge[3] = kAt.y + kSize.y - kTop.y;
 		}
 	}
+	ImGui::SameLine();
+	DrawCopy(hWnd, kDocument, kChange);
 	ImGui::SameLine();
 	if (ImGui::Button(Tr("Ranger")))
 		m_kGraph.Arrange();
@@ -1307,6 +1389,33 @@ int CMaterials::Test(CNifDocument& kDocument, const std::function<void(const std
 				}
 			if (!pfnAdd || !Do(kLabel, pfnAdd))
 				break;
+		}
+		// The whole material goes away, comes back by a copy, and goes to all the meshes.
+		CBytes kClip, kAgain;
+		std::string kWhy;
+		int iLeft = 0;
+		SPasted kPasted;
+		std::vector<CNifDocument> kKeep;
+		const auto Paste = [&](const std::vector<NiAVObject*>& kTargets)
+		{ return [&, kTargets](CNifDocument&, std::string& kError) { return PasteMaterial(kTargets, kClip, kKeep, kPasted, kError); }; };
+		if (!CopyMaterial(kDocument, m_iObject, kClip, iLeft, kWhy))
+			pfnFail("material: copy: " + kWhy);
+		else if (!iLeft)
+		{
+			const CBytes kBefore = kDocument.GetBytes();
+			if (Do("clear", [&](CNifDocument&, std::string&) { m_pkObject->DetachAllProperties(); return true; }) && Do("paste", Paste({m_pkObject})) &&
+				(!CopyMaterial(kDocument, m_iObject, kAgain, iLeft, kWhy) || *kAgain != *kClip))
+				pfnFail("material: copy: the copy of the copy is different, " + std::to_string(kClip->size()) + " " + std::to_string(kAgain ? kAgain->size() : 0) + kWhy);
+			if (NiAVObject* pkRoot = NiDynamicCast(NiAVObject, kDocument.GetRoots()[0]); pkRoot &&
+				!kDocument.Change("paste all", [&](std::string& kError) { return Paste(MaterialTargets(pkRoot))(kDocument, kError); }, kWhy))
+				pfnFail("material: paste all: " + kWhy);
+			while (kDocument.GetBytes() != kBefore && kDocument.Undo())
+				;
+			m_pkObject = NiDynamicCast(NiRenderObject, kDocument.GetBlocks()[iBlock].m_pkObject);
+			if (!m_pkObject)
+				break;
+			m_iObject = iBlock;
+			Build(kDocument);
 		}
 		// Every other node goes away, then the ones left move to the places made free.
 		for (int iPass = 0; iPass < 2; ++iPass)

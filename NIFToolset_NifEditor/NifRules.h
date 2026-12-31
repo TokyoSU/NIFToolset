@@ -37,6 +37,8 @@ namespace NifRules
 	void Init();
 	// Every class the slot could take by its type, the refused ones included. Empty: the object has no such slot.
 	std::vector<SChoice> GetChoices(NiObject* pkParent, ESlot eSlot);
+	// The names of the classes of a slot, whatever the object.
+	std::vector<std::string> GetClasses(ESlot eSlot);
 	bool HasSlot(NiObject* pkParent, ESlot eSlot);
 	EVerdict Check(NiObject* pkParent, ESlot eSlot, const std::string& kClass, std::string& kReason);
 	// To call in CNifDocument::Change.

@@ -1,5 +1,8 @@
 #include "SelfTest.h"
 #include "Editor.h"
+#include "Batch.h"
+#include "MaterialCopy.h"
+#include <NiSourceTexture.h>
 #include "NifClipboard.h"
 #include <NiCommonSemantics.h>
 #include <NiControllerManager.h>
@@ -121,10 +124,62 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 			if (*kDocument.GetBytes() != *kBefore)
 				pfnFail("paste " + kBlock.m_kType + ": undo");
 		}
+	// The changes for many files: each one, then again, when nothing must be left to do.
+	int iBatch = 0;
+	if (kDocument.Open(kPath, kError))
+	{
+		std::vector<SBatch> kBatches;
+		for (const SNifBlock& kBlock : kDocument.GetBlocks())
+			if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, kBlock.m_pkObject); pkTexture && pkTexture->GetFilename().Exists())
+				kBatches.push_back({BATCH_TEXTURE, std::filesystem::path((const char*)pkTexture->GetFilename()).filename().string(), "another.dds"});
+		for (const std::string& kClass : NifRules::GetClasses(SLOT_PROPERTY))
+			for (int i = 0; i < 2; ++i)
+			{
+				SBatch kAdd{BATCH_ADD, {}, {}, kClass};
+				kAdd.m_bReplace = i == 1;
+				kBatches.push_back(kAdd);
+			}
+		std::set<std::string> kTypes;
+		for (const SNifBlock& kBlock : kDocument.GetBlocks())
+			for (const ESlot eSlot : BATCH_SLOTS)
+				if (const std::vector<std::string> kClasses = NifRules::GetClasses(eSlot);
+					std::find(kClasses.begin(), kClasses.end(), kBlock.m_kType) != kClasses.end() && kTypes.insert(kBlock.m_kType).second)
+					kBatches.push_back({BATCH_REMOVE, {}, {}, kBlock.m_kType});
+		const auto Count = [&](const std::string& kType)
+		{
+			return std::count_if(kDocument.GetBlocks().begin(), kDocument.GetBlocks().end(), [&](const SNifBlock& k) { return k.m_kType == kType; });
+		};
+		for (const SBatch& kBatch : kBatches)
+		{
+			const std::string kCase = "batch " + std::to_string(kBatch.m_eWork) + " " + kBatch.m_kFrom + kBatch.m_kClass + ": ";
+			const CBytes kBefore = kDocument.GetBytes();
+			int iLeft = 0, iAgain = 0;
+			kError.clear();
+			const int iChanges = ApplyBatch(kDocument, kBatch, iLeft, kError);
+			if (iChanges < 0 || (kBatch.m_eWork == BATCH_TEXTURE && !iChanges))
+				pfnFail(kCase + std::to_string(iChanges) + " " + kError);
+			if (iChanges > 0 && *kDocument.GetBytes() == *kBefore && !kBatch.m_bReplace)
+				pfnFail(kCase + "nothing changed");
+			if (kBatch.m_eWork == BATCH_TEXTURE)
+				for (const SNifBlock& kBlock : kDocument.GetBlocks())
+					if (NiSourceTexture* pk = NiDynamicCast(NiSourceTexture, kBlock.m_pkObject); pk && pk->GetFilename().Exists() &&
+						std::string((const char*)pk->GetFilename()).ends_with("another.dds") && (pk->GetSourcePixelData() || pk->GetPersistentSourceRendererData()))
+						pfnFail(kCase + "the old image is still there");
+			if (kBatch.m_eWork == BATCH_REMOVE && !iLeft && Count(kBatch.m_kClass))
+				pfnFail(kCase + std::to_string(Count(kBatch.m_kClass)) + " left");
+			if (!kBatch.m_bReplace && ApplyBatch(kDocument, kBatch, iAgain, kError))
+				pfnFail(kCase + "changes again");
+			iBatch += (std::max)(iChanges, 0);
+			while (kDocument.GetBytes() != kBefore && kDocument.Undo())
+				;
+			if (*kDocument.GetBytes() != *kBefore)
+				pfnFail(kCase + "undo");
+		}
+	}
 	int iMaterial = 0;
 	if (kDocument.Open(kPath, kError))
 		iMaterial = CMaterials().Test(kDocument, pfnFail);
-	kOut << kPath << "\tdone: " << iCopied << " pasted, " << iKept << " not, " << iMaterial << " in materials, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
+	kOut << kPath << "\tdone: " << iCopied << " pasted, " << iKept << " not, " << iMaterial << " in materials, " << iBatch << " in batches, " << iAdded << " added, " << iRefused << " refused, " << iFailed << " failed" << std::endl;
 	return iFailed;
 }
 

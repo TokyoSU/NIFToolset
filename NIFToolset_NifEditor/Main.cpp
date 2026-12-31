@@ -7,6 +7,7 @@
 #include "Lang.h"
 #include "Editor.h"
 #include "Guard.h"
+#include "MaterialCopy.h"
 #include "Messages.h"
 #include "SelfTest.h"
 #include <NiAnimationSDM.h>
@@ -122,6 +123,7 @@ namespace
 		NifRules::Init();			// tries every class: what Gamebryo says about it means nothing
 		const std::string kSettings = (std::filesystem::path(acExe).parent_path() / (kScript.empty() ? "NifEditor.ini" : "NifEditor-test.ini")).string();
 		g_kEditor.LoadSettings(kSettings);
+		MaterialShelf::SetFolder((std::filesystem::path(acExe).parent_path() / (kScript.empty() ? "Materiaux" : "Materiaux-test")).string());
 		Messages::Start((std::filesystem::path(acExe).parent_path() / "log").string());
 
 		WNDCLASSEXA kClass = {sizeof(kClass)};

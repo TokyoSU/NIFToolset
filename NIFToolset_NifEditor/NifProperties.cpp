@@ -119,7 +119,7 @@ namespace
 		if (ImGui::TreeNodeEx(pcName, ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkMap->GetTexture()))
-				kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
+				kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { SetTextureFile(pkTexture, k); });
 			Preview::Draw(pkMap->GetTexture(), ImGui::GetFontSize() * 6.0f);
 			kFields.Choice(Tr("Bords"), pkMap->GetClampMode(), CLAMP_MODES, [=](int i) { pkMap->SetClampMode((NiTexturingProperty::ClampMode)i); });
 			kFields.Choice(Tr("Filtre"), pkMap->GetFilterMode(), FILTER_MODES, [=](int i) { pkMap->SetFilterMode((NiTexturingProperty::FilterMode)i); });
@@ -417,7 +417,7 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		DrawCollision(kFields, pkCollision);
 	if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkObject))
 	{
-		kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { pkTexture->SetFilename(k.c_str()); });
+		kFields.Text(Tr("Fichier"), pkTexture->GetFilename(), [=](const std::string& k) { SetTextureFile(pkTexture, k); });
 		Preview::Draw(pkTexture, ImGui::GetFontSize() * 14.0f);
 	}
 	ImGui::PopItemWidth();

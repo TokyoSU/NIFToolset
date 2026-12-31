@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <windows.h>
 
 class CFields;
 class NiAVObject;
@@ -31,7 +32,9 @@ class CMaterials
 {
 public:
 	// Its window, about the object of the selected block. iSelected changes when a node is chosen.
-	std::optional<SMaterialChange> Draw(const CNifDocument& kDocument, int& iSelected);
+	std::optional<SMaterialChange> Draw(HWND hWnd, const CNifDocument& kDocument, int& iSelected);
+	// The object shown, or -1.
+	int GetObject(const CNifDocument& kDocument) const { return kDocument.FindBlock(m_pkObject); }
 	// The keys go here while the window has the focus.
 	bool IsFocused() const { return m_bFocused; }
 	// For --test, without a window: adds, moves and removes all that can be in the material of each object, reads each result
@@ -75,6 +78,8 @@ private:
 	void Link(const std::string& kFrom, const std::string& kFromTag, const std::string& kTo, const std::string& kToTag);
 	// Whether a link can be made, and makes it when bApply is set.
 	std::string Connect(const NiImGui::SNodePoint& kFrom, const NiImGui::SNodePoint& kTo, bool bApply);
+	// The buttons that copy the whole material.
+	void DrawCopy(HWND hWnd, const CNifDocument& kDocument, std::optional<SMaterialChange>& kChange);
 	void Popups(const NiImGui::SNodeEvents& kEvents, std::optional<SMaterialChange>& kChange);
 
 	NiImGui::CNodeGraph m_kGraph;
@@ -90,6 +95,7 @@ private:
 	std::set<int> m_kShown;					// the blocks in the nodes
 	std::string m_kLastNode;
 	CPlace m_kPopup;
+	std::string m_kShelfName;
 	bool m_bFocused = false;
 	// Over the 3D view, up to the menu, then back in its place.
 	bool m_bLarge = false;

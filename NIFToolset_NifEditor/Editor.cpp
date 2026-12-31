@@ -1298,6 +1298,7 @@ void CEditor::Frame(float fSeconds)
 		const ImGuiID uiDown = ImGui::DockBuilderSplitNode(uiCenter, ImGuiDir_Down, 0.40f, nullptr, &uiCenter);
 		ImGui::DockBuilderDockWindow("###Blocs", uiLeft);
 		ImGui::DockBuilderDockWindow("###Dossier", uiLeft);
+		ImGui::DockBuilderDockWindow("###Recherche", uiLeft);
 		ImGui::DockBuilderDockWindow("###Propriétés", uiRight);
 		ImGui::DockBuilderDockWindow("###Matériau", uiDown);
 		ImGui::DockBuilderDockWindow("###Animations", uiDown);
@@ -1312,7 +1313,16 @@ void CEditor::Frame(float fSeconds)
 	m_kView.Draw(kArea);
 	DrawGizmo();
 	DrawTree();
-	if (const std::string kFile = m_kFolder.Draw(m_hWnd, m_kSettings, m_kDocument.GetPath()); !kFile.empty())
+	std::string kFile = m_kFolder.Draw(m_hWnd, m_kSettings, m_kDocument.GetPath());
+	if (const std::string kFound = m_kSearch.Draw(m_hWnd, m_kSettings, m_kDocument, m_iSelected); !kFound.empty())
+		kFile = kFound;
+	for (const std::string& kWritten : m_kSearch.TakeWritten())
+	{
+		std::error_code kCode;
+		if (!m_kDocument.IsDirty() && !m_kDocument.GetPath().empty() && std::filesystem::equivalent(kWritten, m_kDocument.GetPath(), kCode))
+			OpenFile(m_kDocument.GetPath());
+	}
+	if (!kFile.empty())
 		AskThen([this, kFile]
 		{
 			Open(kFile);
@@ -1321,11 +1331,11 @@ void CEditor::Frame(float fSeconds)
 	DrawPanel();
 	m_kAnimations.Draw(m_hWnd, m_kDocument, m_kView);
 	int iSelected = m_iSelected;
-	const std::optional<SMaterialChange> kMaterial = m_kMaterials.Draw(m_kDocument, iSelected);
+	const std::optional<SMaterialChange> kMaterial = m_kMaterials.Draw(m_hWnd, m_kDocument, iSelected);
 	if (iSelected != m_iSelected)
 		Select(iSelected);
-	if (kMaterial)
-		Change(kMaterial->m_kLabel, [&](std::string& kError) { return kMaterial->m_pfnApply(m_kDocument, kError); }, kMaterial->m_kMerge);
+	if (kMaterial && Change(kMaterial->m_kLabel, [&](std::string& kError) { return kMaterial->m_pfnApply(m_kDocument, kError); }, kMaterial->m_kMerge) && !GetSelected())
+		Select(m_kMaterials.GetObject(m_kDocument));		// the property that was chosen is gone
 	DrawFile();
 	DrawAdd();
 	DrawImport();

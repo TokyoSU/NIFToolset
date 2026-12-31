@@ -8,6 +8,7 @@
 #include "NifProperties.h"
 #include "NifRules.h"
 #include "NifView.h"
+#include "Search.h"
 #include "Settings.h"
 #include <functional>
 #include <string>
@@ -88,6 +89,7 @@ private:
 	std::vector<std::string> m_kMissing;
 	CSettings m_kSettings;
 	CFolder m_kFolder;
+	CSearch m_kSearch;
 	int m_iLanguage = -1;				// the one just chosen
 	std::string m_kCapture;
 	bool m_bCaptureView = false;		// the 3D view only

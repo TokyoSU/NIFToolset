@@ -226,6 +226,15 @@ EVerdict NifRules::Check(NiObject* pkParent, ESlot eSlot, const std::string& kCl
 	return VERDICT_GOOD;
 }
 
+std::vector<std::string> NifRules::GetClasses(ESlot eSlot)
+{
+	std::vector<std::string> kNames;
+	for (const auto& [kClass, kBases] : g_kClasses)
+		if (Is(kClass, BaseOf(eSlot)))
+			kNames.push_back(kClass);
+	return kNames;
+}
+
 std::vector<SChoice> NifRules::GetChoices(NiObject* pkParent, ESlot eSlot)
 {
 	std::vector<SChoice> kChoices;

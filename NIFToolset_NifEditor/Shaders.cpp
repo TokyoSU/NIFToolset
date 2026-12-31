@@ -6,6 +6,7 @@
 #include <NiShaderConstantMap.h>
 #include <NiShaderFactory.h>
 #include <NiSingleShaderMaterial.h>
+#include <NiSourceTexture.h>
 #include <algorithm>
 #include <vector>
 
@@ -67,6 +68,14 @@ void RemoveShader(NiRenderObject* pkObject, unsigned int ui)
 		else if (pkObject->GetMaterialCount())
 			pkObject->SetActiveMaterial((NiUInt32)0);
 	});
+}
+
+void SetTextureFile(NiSourceTexture* pkTexture, const std::string& kFile)
+{
+	pkTexture->SetFilename(kFile.c_str());
+	pkTexture->DestroyAppPixelData();
+	pkTexture->SetPersistentSourceRendererData(nullptr);
+	pkTexture->SetSourceRendererDataIsPersistent(false);
 }
 
 NiTexturingProperty::Map* MapAt(NiTexturingProperty* pkProperty, int iMap)

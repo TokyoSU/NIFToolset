@@ -23,6 +23,11 @@ int PasteBlock(CNifDocument& kDocument, int iTarget, const SNifCopy& kCopy, cons
 bool MoveBlock(CNifDocument& kDocument, int iBlock, int iTarget, const std::string& kUndo, std::string& kError);
 
 // The clipboard of Windows.
-bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy);
-bool IsInClipboard();
-bool GetFromClipboard(HWND hWnd, SNifCopy& kCopy);
+enum EClip
+{
+	CLIP_BLOCK,
+	CLIP_MATERIAL,		// made by CopyMaterial
+};
+bool PutInClipboard(HWND hWnd, const SNifCopy& kCopy, EClip eClip = CLIP_BLOCK);
+bool IsInClipboard(EClip eClip = CLIP_BLOCK);
+bool GetFromClipboard(HWND hWnd, SNifCopy& kCopy, EClip eClip = CLIP_BLOCK);

@@ -5,11 +5,14 @@
 
 class CFields;
 class NiRenderObject;
+class NiSourceTexture;
 
 // From this number on, a map is one for a shader. NiFlipController counts them the same way.
 constexpr int SHADER_MAPS = 1024;
 constexpr int MOST_SHADER_MAPS = 8;
 
+// An image inside the .nif goes away: Gamebryo would go on drawing it, whatever the name.
+void SetTextureFile(NiSourceTexture* pkTexture, const std::string& kFile);
 NiTexturingProperty::Map* MapAt(NiTexturingProperty* pkProperty, int iMap);
 // The settings of the map that only some maps, or some filters, use.
 void DrawAnisotropy(CFields& kFields, NiTexturingProperty::Map* pkMap);
