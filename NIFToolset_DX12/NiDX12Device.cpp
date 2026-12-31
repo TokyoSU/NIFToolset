@@ -343,6 +343,7 @@ void NiDX12Device::Open()
 void NiDX12Device::Submit()
 {
 	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	SendPending();
 	if (!m_bOpen)
 		return;
 	const UINT uiSlot = UINT(m_uiFrame % FRAMES);
@@ -403,7 +404,7 @@ void NiDX12Device::Submit()
 	}
 	for (NiDX12Upload& u : n.m_kUploads)
 	{
-		if (u.m_uiSize == UPLOAD_PAGE)
+		if (u.m_uiSize == UPLOAD_PAGE && m_kFreeUploads.size() < FREE_PAGES)
 			m_kFreeUploads.push_back(u);
 		else
 			u.m_pkBuffer->Release();
@@ -438,6 +439,43 @@ void NiDX12Device::LogMessages()
 			NiDX12Log("frame %llu, check %d: %s", m_uiFrame, int(pk->ID), pk->pDescription);
 	}
 	m_pkMessages->ClearStoredMessages();
+}
+
+void NiDX12Device::AddPending(NiDX12Image* pkImage, size_t uiBytes)
+{
+	if (!pkImage->m_bPending)
+	{
+		pkImage->m_bPending = true;
+		m_kPending.push_back(pkImage);
+	}
+	m_uiPending += uiBytes;
+	// A map is loaded without a frame between its textures.
+	if (m_uiPending >= PENDING)
+		Submit();
+}
+
+void NiDX12Device::ForgetPending(NiDX12Image* pkImage)
+{
+	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	m_kPending.erase(std::remove(m_kPending.begin(), m_kPending.end(), pkImage), m_kPending.end());
+}
+
+void NiDX12Device::SendPending()
+{
+	std::vector<NiDX12Image*> k;
+	k.swap(m_kPending);
+	m_uiPending = 0;
+	for (NiDX12Image* pk : k)
+	{
+		pk->m_bPending = false;
+		if (pk->Locked())
+		{
+			pk->m_bPending = true;
+			m_kPending.push_back(pk);
+		}
+		else
+			pk->Upload();
+	}
 }
 
 // Its own signal: the pictures of the window are still read after the one of the frame.

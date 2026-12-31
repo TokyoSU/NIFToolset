@@ -394,11 +394,14 @@ NiDX12Image::NiDX12Image(NiDX12Device& kDevice, UINT uiWidth, UINT uiHeight, UIN
 {
 	m_kShadow.resize(size_t(uiLevels) * uiFaces);
 	m_kDirty.resize(size_t(uiLevels) * uiFaces);
+	m_kSent.resize(size_t(uiLevels) * uiFaces);
 	m_kTargets.assign(size_t(uiLevels) * uiFaces * 2, UINT32_MAX);
 }
 
 NiDX12Image::~NiDX12Image()
 {
+	if (m_bPending)
+		m_kDevice.ForgetPending(this);
 	m_kDevice.Trash(m_pkResource);
 	for (uint32_t ui : m_auiView)
 		if (ui != UINT32_MAX)
@@ -425,10 +428,12 @@ HRESULT NiDX12Image::Lock(UINT f, UINT l, D3DLOCKED_RECT* pkLock, const RECT* pk
 	if (l >= m_uiLevels || f >= m_uiFaces)
 		return D3DERR_INVALIDCALL;
 	const UINT s = Sub(f, l);
-	if ((IsTarget() || IsDepth()) && m_pkResource)
+	std::lock_guard<std::recursive_mutex> kLock(m_kDevice.Mutex());
+	++m_iLocks;
+	const bool bGone = !m_kShadow[s] && m_kSent[s] && !(uiFlags & D3DLOCK_DISCARD);
+	if ((IsTarget() || IsDepth() || bGone) && m_pkResource)
 	{
 		// The picture comes back from the card.
-		std::lock_guard<std::recursive_mutex> kLock(m_kDevice.Mutex());
 		D3D12_RESOURCE_DESC kDesc = m_pkResource->GetDesc();
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT kFoot;
 		uint64_t uiSize;
@@ -444,7 +449,10 @@ HRESULT NiDX12Image::Lock(UINT f, UINT l, D3DLOCKED_RECT* pkLock, const RECT* pk
 		ID3D12Resource* pk = nullptr;
 		if (FAILED(m_kDevice.D3D()->CreateCommittedResource(&kHeap, D3D12_HEAP_FLAG_NONE, &kBuffer,
 			D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&pk))))
+		{
+			--m_iLocks;
 			return E_OUTOFMEMORY;
+		}
 		const D3D12_RESOURCE_STATES eBefore = m_eState;
 		m_kDevice.List();
 		Barrier(D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -480,10 +488,15 @@ HRESULT NiDX12Image::Unlock(UINT f, UINT l)
 {
 	if (l >= m_uiLevels || f >= m_uiFaces)
 		return D3DERR_INVALIDCALL;
+	std::lock_guard<std::recursive_mutex> kLock(m_kDevice.Mutex());
+	if (m_iLocks > 0)
+		--m_iLocks;
 	if (m_kDirty[Sub(f, l)] && m_ePool != D3DPOOL_SYSTEMMEM && m_ePool != D3DPOOL_SCRATCH)
 	{
 		m_bDirty = true;
 		++m_kDevice.m_uiEpoch;
+		if (m_ePool == D3DPOOL_MANAGED)
+			m_kDevice.AddPending(this, size_t(Pitch(l)) * Rows(l));
 	}
 	return D3D_OK;
 }
@@ -579,6 +592,10 @@ void NiDX12Image::Upload()
 		const uint8_t* pucFrom = Shadow(s);
 		for (UINT y = 0; y < uiRows; ++y)
 			memcpy(puc + size_t(y) * uiRow, pucFrom + size_t(y) * uiPitch, uiPitch);
+		m_kSent[s] = 1;
+		// The memory is given back: a client of 32 bits has little, and the card has the picture.
+		if (m_ePool == D3DPOOL_MANAGED && !m_iLocks)
+			m_kShadow[s].reset();
 		D3D12_TEXTURE_COPY_LOCATION kTo = {}, kFrom = {};
 		kTo.pResource = m_pkResource;
 		kTo.SubresourceIndex = s;

@@ -187,10 +187,14 @@ public:
 	uint64_t m_uiLastUse = 0;
 	uint64_t m_uiInitFrame = 0;  // the frame whose first list has already received it
 	bool m_bDirty = false;
+	bool m_bPending = false;     // in the list of the device
+	bool Locked() const { return m_iLocks > 0; }
 
 private:
 	std::vector<std::unique_ptr<uint8_t[]>> m_kShadow;
 	std::vector<uint8_t> m_kDirty;
+	std::vector<uint8_t> m_kSent;  // the card has it
+	int m_iLocks = 0;
 	uint32_t m_auiView[2] = { UINT32_MAX, UINT32_MAX };
 	std::vector<uint32_t> m_kTargets;  // twice for each part: linear, sRGB
 	uint32_t m_uiDepthView = UINT32_MAX;
@@ -363,7 +367,7 @@ struct NiDX12Frame
 class NiDX12Device final : public IDirect3DDevice9
 {
 public:
-	enum { FRAMES = 3, UPLOAD_PAGE = 4 << 20, VIEWS = 65536, SAMPLERS = 2048, TARGETS = 4096, DEPTHS = 1024 };
+	enum { FRAMES = 3, UPLOAD_PAGE = 4 << 20, PENDING = 32 << 20, FREE_PAGES = 8, VIEWS = 65536, SAMPLERS = 2048, TARGETS = 4096, DEPTHS = 1024 };
 
 	NiDX12Device(IDirect3D9* pkD3D, UINT uiAdapter, D3DDEVTYPE eType, HWND hFocus, DWORD uiBehavior);
 	bool Initialize(D3DPRESENT_PARAMETERS& kParams);
@@ -383,6 +387,10 @@ public:
 		D3D12_GPU_VIRTUAL_ADDRESS& uiAddress);
 	void Submit();                  // the frame goes to the card, a new one starts
 	void WaitIdle();
+	// The textures written in memory and not sent yet: they go with the frame, or before when they are too many.
+	void AddPending(NiDX12Image* pkImage, size_t uiBytes);
+	void ForgetPending(NiDX12Image* pkImage);
+	void SendPending();
 	void Trash(ID3D12Resource* pk);
 	void Trash(const NiDX12Region& kRegion, bool bCard);
 	uint32_t NewView();
@@ -447,6 +455,8 @@ private:
 	bool m_bOpen = false, m_bFirstUsed = false;
 	std::vector<D3D12_RESOURCE_BARRIER> m_kFirstBarriers;
 	std::vector<NiDX12Upload> m_kFreeUploads;
+	std::vector<NiDX12Image*> m_kPending;
+	size_t m_uiPending = 0;
 	NiDX12Upload m_kUpload;
 	uint32_t m_uiUploadAt = 0;
 
