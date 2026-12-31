@@ -163,6 +163,9 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		default: uiPixel |= NIDX12_PS_FOG_VERTEX; break;
 		}
 	}
+	const bool bToon = m_kStyle.m_fShadow > 0.0f && m_pkVS->m_kInfo.m_bToon;
+	if (bToon)
+		uiPixel |= NIDX12_PS_TOON;
 	auiKey[n++] = uiInstanced | (uiTopologyType << 16) | (r[D3DRS_CLIPPLANEENABLE] & 0x3F) << 20;
 	auiKey[n++] = uiPixel;
 	const bool bBlend = r[D3DRS_ALPHABLENDENABLE] != 0, bSeparate = r[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
@@ -227,6 +230,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		return false;
 	NiDX12VertexVariant kVariant;
 	kVariant.m_uiClipPlanes = r[D3DRS_CLIPPLANEENABLE] & 0x3F;
+	kVariant.m_uiToon = bToon;
 	D3D12_INPUT_ELEMENT_DESC akInput[16] = {};
 	const UINT uiInputs = UINT(std::min<size_t>(kVS.m_kInputs.size(), 16));
 	for (UINT i = 0; i < uiInputs; ++i)
@@ -492,6 +496,10 @@ void NiDX12Device::BindConstants()
 		m_kMisc.m_afFog[0] = AsFloat(m_auiRS[D3DRS_FOGSTART]);
 		m_kMisc.m_afFog[1] = AsFloat(m_auiRS[D3DRS_FOGEND]);
 		m_kMisc.m_afFog[2] = AsFloat(m_auiRS[D3DRS_FOGDENSITY]);
+		m_kMisc.m_afToon[0] = m_kStyle.m_fShadow;
+		m_kMisc.m_afToon[1] = m_kStyle.m_fShadowFrom;
+		m_kMisc.m_afToon[2] = m_kStyle.m_fShadowTo;
+		memcpy(m_kMisc.m_afToonColor, m_kStyle.m_afShadowColor, 12);
 		if (uint8_t* puc = UploadMemory(sizeof(m_kMisc), 256, pk, uiAt, uiAddress))
 		{
 			memcpy(puc, &m_kMisc, sizeof(m_kMisc));

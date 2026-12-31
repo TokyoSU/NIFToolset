@@ -1002,7 +1002,21 @@ HRESULT NiDX12SwapChain::GetDisplayMode(D3DDISPLAYMODE* pkMode)
 
 namespace
 {
-// For the comparisons: with NIDX12_SHOT=path, a picture is written in path.bmp each time path.ask exists.
+// For the comparisons: NIDX12_TOON=0.25 sets the soft shadows, and they are off while the file NIDX12_SHOT.off exists.
+void StyleForTests(NiDX12Device& kDevice)
+{
+	static const float s_fToon = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_TOON", ac, 32) ? float(atof(ac)) : -1.0f; }();
+	if (s_fToon < 0.0f)
+		return;
+	char ac[MAX_PATH];
+	const DWORD n = GetEnvironmentVariableA("NIDX12_SHOT", ac, MAX_PATH - 4);
+	const bool bOff = n && GetFileAttributesA((std::string(ac) + ".off").c_str()) != INVALID_FILE_ATTRIBUTES;
+	NiDX12Style k;
+	k.m_fShadow = bOff ? 0.0f : s_fToon;
+	kDevice.SetStyle(k);
+}
+
+// With NIDX12_SHOT=path, a picture is written in path.bmp each time path.ask exists.
 void ShotIfAsked(NiDX12Surface& kBack, const NiDX12Stats& kStats)
 {
 	static const std::string s_kPath = [] { char ac[MAX_PATH]; const DWORD n = GetEnvironmentVariableA("NIDX12_SHOT", ac, MAX_PATH);
@@ -1042,6 +1056,7 @@ void ShotIfAsked(NiDX12Surface& kBack, const NiDX12Stats& kStats)
 HRESULT NiDX12SwapChain::Present(const RECT*, const RECT*, HWND, const RGNDATA*, DWORD)
 {
 	std::lock_guard<std::recursive_mutex> kLock(m_pkDevice->Mutex());
+	StyleForTests(*m_pkDevice);
 	ShotIfAsked(*m_pkBack, m_pkDevice->m_kLastStats);
 	NiDX12Image& kBack = *m_pkBack->m_pkImage;
 	ID3D12Resource* pkImage = m_apkImages[m_pkSwap->GetCurrentBackBufferIndex()];

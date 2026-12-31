@@ -1553,6 +1553,22 @@ IDirect3D9* WINAPI NiDX12Create9(UINT uiSDKVersion)
 	return pk ? new Direct3D(pk) : nullptr;
 }
 
+void NiDX12Device::SetStyle(const NiDX12Style& kStyle)
+{
+	m_kStyle = kStyle;
+	m_uiDirty |= DIRTY_MISC | DIRTY_PIPELINE;
+}
+
+bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	pk->SetStyle(kStyle);
+	pk->Release();
+	return true;
+}
+
 bool NiDX12GetStats(IDirect3DDevice9* pkDevice, NiDX12Stats& kStats)
 {
 	NiDX12Device* pk = nullptr;

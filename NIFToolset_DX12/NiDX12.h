@@ -38,6 +38,16 @@ struct NiDX12Native
 	ID3D12GraphicsCommandList* m_pkList = nullptr;  // the commands of the frame being recorded
 };
 
+// What the original does not have, drawn on top of its picture. All off by default.
+struct NiDX12Style
+{
+	// Soft shadows of the skinned objects (characters, monsters): 0 = none, 1 = the whole color of the shadow.
+	float m_fShadow = 0.0f;
+	float m_afShadowColor[3] = { 0.35f, 0.30f, 0.55f };
+	float m_fShadowFrom = 0.35f, m_fShadowTo = 0.65f;  // 0: away from the light, 1: facing it
+};
+bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
+
 bool NiDX12GetStats(IDirect3DDevice9* pkDevice, NiDX12Stats& kStats);
 bool NiDX12GetNative(IDirect3DDevice9* pkDevice, NiDX12Native& kNative);
 

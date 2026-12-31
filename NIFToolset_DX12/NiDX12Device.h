@@ -407,6 +407,7 @@ public:
 	NiDX12RegionHeap m_kUploadRegions, m_kCardRegions;
 	std::atomic<uint32_t> m_uiEpoch{ 1 };  // grows when the content or the place of a resource changes
 	NiDX12Stats m_kStats, m_kLastStats;
+	void SetStyle(const NiDX12Style& kStyle);
 	bool m_bTearing = false;
 
 private:
@@ -487,7 +488,7 @@ private:
 	struct Misc
 	{
 		int m_aaiVS[16][4]; int m_aaiPS[16][4]; uint32_t m_auiBool[4]; float m_afFogColor[4]; float m_afFog[4];
-		float m_aafClip[6][4];
+		float m_aafClip[6][4]; float m_afToon[4]; float m_afToonColor[4]; float m_afEye[4];
 	} m_kMisc = {};
 	NiDX12Surface* m_apkRT[4] = {};
 	NiDX12Surface* m_pkDS = nullptr;
@@ -515,6 +516,7 @@ private:
 	NiDX12TextureOf<IDirect3DTexture9>* m_pkDefault2D = nullptr;
 	NiDX12TextureOf<IDirect3DCubeTexture9>* m_pkDefaultCube = nullptr;
 	bool m_bInScene = false;
+	NiDX12Style m_kStyle;
 	bool m_bRemoved = false;
 };
 

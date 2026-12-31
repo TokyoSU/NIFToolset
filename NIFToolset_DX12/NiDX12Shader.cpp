@@ -14,7 +14,8 @@ const char* const NIDX12_HLSL_COMMON = R"(
 cbuffer Draw : register(b0) { uint4 g_tex[2]; uint4 g_smp; float g_alphaRef; float2 g_half; uint g_flags; };
 cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
-cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6]; };
+cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
+	float4 g_toon; float4 g_toonColor; float4 g_eye; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -28,6 +29,7 @@ struct Link
 	float4 v2 : V2; float4 v3 : V3; float4 v4 : V4; float4 v5 : V5; float4 v6 : V6; float4 v7 : V7;
 	float4 v8 : V8; float4 v9 : V9; float4 v10 : V10; float4 v11 : V11; float4 v12 : V12; float4 v13 : V13;
 	float4 v14 : V14; float4 v15 : V15;
+TOONDECL
 CLIPDECL
 };
 float NiRcp(float x) { return x == 0.0f ? 3.402823466e38f : rcp(x); }
@@ -136,6 +138,8 @@ private:
 	std::string Compare(uint32_t uiToken, const std::string& a, const std::string& b);
 	std::string Sample(uint32_t uiSampler, const std::string& kCoord, const char* pcCall, const std::string& kMore);
 	void Declare();
+	void ReadNames(const uint32_t* puiComment, uint32_t uiSize);
+	void ToonLight(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b);
 	void Texture(uint32_t uiOp, uint32_t uiToken);
 	void Matrix(uint32_t uiOp);
 
@@ -150,6 +154,8 @@ private:
 	std::map<uint32_t, std::string> m_kOutputs;  // vs_3_0: o# to the field of the link
 	std::map<uint32_t, std::string> m_kPixelIn;  // ps_3_0: v# to the field of the link
 	std::string m_kPredicate;
+	int m_iDirection = -1;     // the registers of the first directional light, and of the bones
+	bool m_bSkinned = false;
 };
 
 std::string Translator::Relative()
@@ -512,6 +518,46 @@ void Translator::Matrix(uint32_t uiOp)
 	Write(d, v + ")");
 }
 
+// The names of the constants, that the compiler of Direct3D 9 leaves in a comment.
+void Translator::ReadNames(const uint32_t* puiComment, uint32_t uiSize)
+{
+	if (m_kInfo.m_bPixel || uiSize < 8 || puiComment[0] != 0x42415443)  // CTAB
+		return;
+	const char* pc = reinterpret_cast<const char*>(puiComment + 1);
+	const uint32_t uiBytes = (uiSize - 1) * 4, uiCount = puiComment[1 + 3], uiInfo = puiComment[1 + 4];
+	for (uint32_t i = 0; i < uiCount && uiInfo + (i + 1) * 20 <= uiBytes; ++i)
+	{
+		uint32_t uiName;
+		uint16_t aus[3];
+		memcpy(&uiName, pc + uiInfo + i * 20, 4);
+		memcpy(aus, pc + uiInfo + i * 20 + 4, 6);
+		if (uiName >= uiBytes || aus[0] != 2 || !memchr(pc + uiName, 0, uiBytes - uiName))  // 2: float constants
+			continue;
+		if (!strcmp(pc + uiName, "g_DirWorldDirection0"))
+			m_iDirection = aus[1];
+		else if (!strncmp(pc + uiName, "g_SkinBoneMatrix", 16))
+			m_bSkinned = true;
+	}
+}
+
+// The angle between the normal and the light, taken where the shader of the game computes it: the soft shadows then
+// follow its own light and its own bones.
+void Translator::ToonLight(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b)
+{
+	if (m_iDirection < 0 || !m_bSkinned || m_kInfo.m_bToon)
+		return;
+	auto Is = [this](uint32_t t) { return TypeOf(t) == D3DSPR_CONST && int(t & D3DSP_REGNUM_MASK) == m_iDirection &&
+		!(t & D3DVS_ADDRESSMODE_MASK); };
+	auto Negative = [](uint32_t t) { return (t & D3DSP_SRCMOD_MASK) == D3DSPSM_NEG; };
+	if (!Is(uiTokenA) && !Is(uiTokenB))
+		return;
+	const bool bToLight = Negative(uiTokenA) != Negative(uiTokenB);  // the constant goes from the light to the object
+	m_kInfo.m_bToon = true;
+	m_kInfo.m_kBody += "#ifdef NI_TOON\n";
+	Line("o.toon.x = " + std::string(bToLight ? "" : "-") + "dot((" + a + ").xyz, (" + b + ").xyz);");
+	m_kInfo.m_kBody += "#endif\n";
+}
+
 bool Translator::Run()
 {
 	const uint32_t uiVersion = Next();
@@ -531,7 +577,9 @@ bool Translator::Run()
 		const uint32_t uiOp = uiToken & D3DSI_OPCODE_MASK;
 		if (uiOp == D3DSIO_COMMENT)
 		{
-			m_pui += (uiToken & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT;
+			const uint32_t uiSize = (uiToken & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT;
+			ReadNames(m_pui, uiSize);
+			m_pui += uiSize;
 			continue;
 		}
 		m_kPredicate.clear();
@@ -590,8 +638,14 @@ bool Translator::Run()
 		if (uiToken & D3DSHADER_INSTRUCTION_PREDICATED)
 			m_kPredicate = ReadSrc();
 		std::string s[4];
+		uint32_t auiToken[4] = {};
 		for (int i = 0; i < iSrc; ++i)
+		{
+			auiToken[i] = *m_pui;
 			s[i] = ReadSrc();
+		}
+		if (uiOp == D3DSIO_DP3)
+			ToonLight(auiToken[0], auiToken[1], s[0], s[1]);
 		const std::string &a = s[0], &b = s[1], &c = s[2];
 		switch (uiOp)
 		{
@@ -707,12 +761,14 @@ size_t NiDX12ShaderSize(const uint32_t* puiCode)
 
 namespace
 {
-std::string Common(bool bFlat, uint32_t uiClip)
+std::string Common(bool bFlat, uint32_t uiClip, bool bToon)
 {
 	std::string s = NIDX12_HLSL_COMMON;
+	s.replace(s.find("TOONDECL"), 8, bToon ? "\tfloat4 toon : TOON;" : "");
 	const size_t uiClipAt = s.find("CLIPDECL");
 	s.replace(uiClipAt, 8, uiClip ? "\tfloat4 clip0 : SV_ClipDistance0; float2 clip1 : SV_ClipDistance1;" : "");
-	return std::string("#define INTERP ") + (bFlat ? "nointerpolation" : "linear") + "\n" + s;
+	return std::string("#define INTERP ") + (bFlat ? "nointerpolation" : "linear") + "\n" +
+		(bToon ? "#define NI_TOON 1\n" : "") + s;
 }
 
 const char* const TEMPS =
@@ -723,7 +779,7 @@ const char* const TEMPS =
 
 std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVariant& kVariant)
 {
-	std::string s = Common(false, kVariant.m_uiClipPlanes) + "Link main(";
+	std::string s = Common(false, kVariant.m_uiClipPlanes, kVariant.m_uiToon != 0) + "Link main(";
 	for (size_t i = 0; i < kInfo.m_kInputs.size(); ++i)
 		s += Format("%sfloat4 v%u : IN%u", i ? ", " : "", kInfo.m_kInputs[i].m_ucRegister, unsigned(i));
 	s += ")\n{\n\tLink o = (Link)0;\n\tint4 a0 = 0;\n";
@@ -762,6 +818,10 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 		s += "\tdiscard;\n";
 	else if (uiFunc && uiFunc != D3DCMP_ALWAYS)
 		s += std::string("\tif (!(color.a ") + s_apc[uiFunc] + " g_alphaRef)) discard;\n";
+	// g_toon: strength, and where the shadow starts and ends on the half circle of the light.
+	if (uiVariant & NIDX12_PS_TOON)
+		s += "\tcolor.rgb *= lerp(lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x), float3(1, 1, 1), "
+			"smoothstep(g_toon.y, g_toon.z, i.toon.x * 0.5f + 0.5f));\n";
 	// g_fog: start, end, density
 	const char* pcFactor = nullptr;
 	if (uiVariant & NIDX12_PS_FOG_VERTEX)
@@ -780,7 +840,7 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 
 std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant)
 {
-	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0);
+	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0, (uiVariant & NIDX12_PS_TOON) != 0);
 	uint32_t uiOut = kInfo.m_uiColorOut & 0xF;
 	const bool bDepth = (kInfo.m_uiColorOut & 0x100) != 0;
 	if (kInfo.m_uiMajor < 2 || !uiOut)

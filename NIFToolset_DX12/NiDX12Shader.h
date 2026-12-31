@@ -26,6 +26,7 @@ struct NiDX12ShaderInfo
 	bool m_bMisc = false;                        // integer or boolean constants
 	bool m_bFogOut = false;
 	uint32_t m_uiColorOut = 0;
+	bool m_bToon = false;                        // vertex shader of a skinned object lit by a directional light
 	std::string m_kBody;                         // HLSL of the main function, without what the variants add
 	std::string m_kError;
 };
@@ -37,7 +38,8 @@ enum NiDX12PixelVariant : uint32_t
 	NIDX12_PS_FOG_VERTEX = 0x20,  // fog factor of the vertices
 	NIDX12_PS_FOG_LINEAR = 0x40,  // fog by the depth of the pixel
 	NIDX12_PS_FOG_EXP = 0x80,
-	NIDX12_PS_FOG_EXP2 = 0x100
+	NIDX12_PS_FOG_EXP2 = 0x100,
+	NIDX12_PS_TOON = 0x200        // the soft shadows of the characters
 };
 
 struct NiDX12VertexVariant
@@ -45,6 +47,7 @@ struct NiDX12VertexVariant
 	uint32_t m_uiScale255 = 0;    // one bit for each input: bytes given to the shader as 0 to 255
 	uint32_t m_uiScale32767 = 0;  // shorts given as integers
 	uint32_t m_uiClipPlanes = 0;
+	uint32_t m_uiToon = 0;
 };
 
 bool NiDX12ParseShader(const uint32_t* puiCode, NiDX12ShaderInfo& kInfo);
