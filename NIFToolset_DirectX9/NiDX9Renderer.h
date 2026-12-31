@@ -284,6 +284,10 @@ public:
     }
 
     // Renderer creation
+    // The function used in place of Direct3DCreate9, to give before the first Create (NiDX12Create9 of
+    // NIFToolset_DX12 draws with Direct3D 12). NULL: Direct3D 9. False when Direct3D 9 is already open.
+    static bool SetDirect3DCreate(NILPD3DCREATE pfnCreate);
+
     static NiDX9Renderer* Create(unsigned int uiWidth, unsigned int uiHeight,
         unsigned int uiUseFlags, NiWindowRef kWndDevice,
         NiWindowRef kWndFocus, unsigned int uiAdapter = D3DADAPTER_DEFAULT,
@@ -1095,6 +1099,7 @@ protected:
 
     static HINSTANCE ms_hDXLib;
     static NILPD3DCREATE ms_pfnD3DCreate9;
+    static NILPD3DCREATE ms_pfnCustomCreate9;
     static NILPD3DPERF_BEGINEVENT ms_pfnD3DPERF_BeginEvent;
     static NILPD3DPERF_ENDEVENT ms_pfnD3DPERF_EndEvent;
     static NILPD3DPERF_GETSTATUS ms_pfnD3DPERF_GetStatus;

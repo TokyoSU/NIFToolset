@@ -87,6 +87,7 @@ LPDIRECT3D9 NiDX9Renderer::ms_pkD3D9 = NULL;
 efd::CriticalSection NiDX9Renderer::ms_kD3DCriticalSection;
 
 NILPD3DCREATE NiDX9Renderer::ms_pfnD3DCreate9 = NULL;
+NILPD3DCREATE NiDX9Renderer::ms_pfnCustomCreate9 = NULL;
 NILPD3DPERF_BEGINEVENT NiDX9Renderer::ms_pfnD3DPERF_BeginEvent = NULL;
 NILPD3DPERF_ENDEVENT NiDX9Renderer::ms_pfnD3DPERF_EndEvent = NULL;
 NILPD3DPERF_GETSTATUS NiDX9Renderer::ms_pfnD3DPERF_GetStatus = NULL;
@@ -407,6 +408,20 @@ bool NiDX9Renderer::IsDynamicTexturesCapable() const
 }
 
 //------------------------------------------------------------------------------------------------
+bool NiDX9Renderer::SetDirect3DCreate(NILPD3DCREATE pfnCreate)
+{
+    ms_kD3DCriticalSection.Lock();
+    const bool bFree = ms_pkD3D9 == 0;
+    if (bFree)
+    {
+        ms_pfnCustomCreate9 = pfnCreate;
+        ms_pfnD3DCreate9 = NULL;
+    }
+    ms_kD3DCriticalSection.Unlock();
+    return bFree;
+}
+
+//------------------------------------------------------------------------------------------------
 bool NiDX9Renderer::IsD3D9Create()
 {
     // This function assumes the critical section has already been locked.
@@ -422,6 +437,9 @@ bool NiDX9Renderer::IsD3D9Create()
         // not on NT4.0.  So, we need to query it
         ms_pfnD3DCreate9 = (NILPD3DCREATE)
             GetProcAddress(ms_hDXLib, "Direct3DCreate9");
+
+        if (ms_pfnCustomCreate9)
+            ms_pfnD3DCreate9 = ms_pfnCustomCreate9;
 
         ms_pfnD3DPERF_BeginEvent = (NILPD3DPERF_BEGINEVENT)
             GetProcAddress(ms_hDXLib, "D3DPERF_BeginEvent");

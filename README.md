@@ -18,6 +18,7 @@ Work with NIF scene graphs, KF animation sequences, and KFM animation data. The 
 
 - **Asset loading and animation** — Read scene objects with `NiStream`, manage KFM data with `NiKFMTool`, and attach animation controllers to scene objects.
 - **Rendering** — Draw meshes and particles with bgfx. The renderer supports offscreen render targets, cube maps, depth and stencil state, and texture readback.
+- **Direct3D 12** — Draw the Direct3D 9 renderer with Direct3D 12 through `NIFToolset_DX12`: same materials and same picture, less work for the processor. Call `NiDX9Renderer::SetDirect3DCreate(NiDX12Create9)` before the first `NiDX9Renderer::Create`. It needs a card with resource binding tier 2; multisampling, volume textures, state blocks and the fixed pipeline (used by Dear ImGui) are not done.
 - **Image formats** — Load BMP, TGA, SGI, and DDS textures through the image readers in `NIFToolset_Main`.
 - **Scene queries** — Use collision bounds and picking to query geometry, and rooms and portals to cull scene objects.
 - **Audio** — Play WAV, OGG, MP3, and FLAC files in 2D or 3D with `NiOpenALAudioSystem`, from memory or streamed from disk.

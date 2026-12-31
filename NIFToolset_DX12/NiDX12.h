@@ -1,0 +1,41 @@
+// NIFToolset_DX12: the renderer of NIFToolset_DirectX9 drawn with Direct3D 12.
+//
+// NiDX9Renderer keeps its logic (materials, passes, states). This library gives it an IDirect3D9 whose device records
+// Direct3D 12 commands, so that both renderers take the same decisions and draw the same picture.
+#pragma once
+#ifndef NIDX12_H
+#define NIDX12_H
+
+#include <d3d9.h>
+#include <cstdint>
+
+struct ID3D12Device;
+struct ID3D12CommandQueue;
+struct ID3D12GraphicsCommandList;
+struct ID3D12Resource;
+
+// Same signature as Direct3DCreate9. Null when the system has no Direct3D 12 card that can be used.
+IDirect3D9* WINAPI NiDX12Create9(UINT uiSDKVersion);
+
+struct NiDX12Stats
+{
+	double m_dGpuMs = 0.0;             // time of the last frame read back from the card
+	uint32_t m_uiDraws = 0;            // of the last frame
+	uint32_t m_uiPipelineChanges = 0;  // of the last frame
+	uint32_t m_uiPipelines = 0;        // created since the start
+	uint32_t m_uiShaders = 0;          // compiled since the start (not found in the cache)
+	uint64_t m_uiUploadBytes = 0;      // of the last frame
+};
+
+// The Direct3D 12 objects under a device made by NiDX12Create9, for the features that Direct3D 9 does not have.
+struct NiDX12Native
+{
+	ID3D12Device* m_pkDevice = nullptr;
+	ID3D12CommandQueue* m_pkQueue = nullptr;
+	ID3D12GraphicsCommandList* m_pkList = nullptr;  // the commands of the frame being recorded
+};
+
+bool NiDX12GetStats(IDirect3DDevice9* pkDevice, NiDX12Stats& kStats);
+bool NiDX12GetNative(IDirect3DDevice9* pkDevice, NiDX12Native& kNative);
+
+#endif
