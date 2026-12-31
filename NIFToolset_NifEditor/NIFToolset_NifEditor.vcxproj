@@ -65,7 +65,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(SolutionDir)Install\Lib\$(Platform)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>NIFToolset_ImGui.lib;NIFToolset_Animation.lib;NIFToolset_Collision.lib;NIFToolset_DirectX9.lib;NIFToolset_Efd.lib;NIFToolset_Floodgate.lib;NIFToolset_Main.lib;NIFToolset_Mesh.lib;NIFToolset_Particle.lib;NIFToolset_Portal.lib;NIFToolset_System.lib;d3d9.lib;dxguid.lib;gdi32.lib;user32.lib;advapi32.lib;ws2_32.lib;winmm.lib;imm32.lib;version.lib;setupapi.lib;cfgmgr32.lib;ole32.lib;oleaut32.lib;shell32.lib;comdlg32.lib;dwmapi.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>NIFToolset_ImGui.lib;NIFToolset_Animation.lib;NIFToolset_Audio.lib;NIFToolset_Collision.lib;NIFToolset_DirectX9.lib;NIFToolset_Efd.lib;NIFToolset_Floodgate.lib;NIFToolset_Main.lib;NIFToolset_Mesh.lib;NIFToolset_Particle.lib;NIFToolset_Portal.lib;NIFToolset_System.lib;d3d9.lib;dxguid.lib;gdi32.lib;user32.lib;advapi32.lib;ws2_32.lib;winmm.lib;imm32.lib;version.lib;setupapi.lib;cfgmgr32.lib;ole32.lib;oleaut32.lib;shell32.lib;comdlg32.lib;dwmapi.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">

@@ -1,4 +1,5 @@
 #include "NifView.h"
+#include "Shaders.h"
 #include "Guard.h"
 #include <NiAmbientLight.h>
 #include <NiCommonSemantics.h>
@@ -145,6 +146,9 @@ void CNifView::ReadScene(const CNifDocument& kDocument)
 			StartSequence(pkRoot);
 			break;
 		}
+	for (NiObject* pkObject : kObjects)
+		if (NiRenderObject* pkDrawn = NiDynamicCast(NiRenderObject, pkObject))
+			ReplaceMissingShader(pkDrawn);
 	m_spScene->UpdateProperties();
 	m_spScene->UpdateEffects();
 	m_spScene->Update(m_fTime);

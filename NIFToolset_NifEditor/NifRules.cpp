@@ -6,6 +6,7 @@
 #include <NiMesh.h>
 #include <NiMeshModifier.h>
 #include <NiNode.h>
+#include <NiSwitchNode.h>
 #include <NiTimeController.h>
 #include <algorithm>
 #include <map>
@@ -310,6 +311,9 @@ NiObject* NifRules::Add(NiObject* pkParent, ESlot eSlot, const std::string& kCla
 	}
 	if (NiAVObject* pkObject = NiDynamicCast(NiAVObject, pkNew))
 		pkObject->SetName(kClass.c_str());
+	// NiLODNode starts with its first child, that it does not have: nothing could draw it.
+	if (NiSwitchNode* pkSwitch = NiDynamicCast(NiSwitchNode, pkNew))
+		pkSwitch->SetIndex(-1);
 	return Attach(pkParent, eSlot, pkNew, kError) ? pkNew : nullptr;
 }
 

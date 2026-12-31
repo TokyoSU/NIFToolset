@@ -58,6 +58,7 @@ int TestEdits(const std::string& kPath, const std::string& kReport)
 					continue;
 				}
 				++iAdded;
+				ReadFields(pkNew);
 				if (kDocument.FindBlock(pkNew) < 0)
 					pfnFail(kCase + "not written");
 				const int iParent = kDocument.FindBlock(pkNew) < 0 ? -1 : kDocument.GetBlocks()[kDocument.FindBlock(pkNew)].m_iParent;

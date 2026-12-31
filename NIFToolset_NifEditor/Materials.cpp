@@ -5,6 +5,7 @@
 #include "Fields.h"
 #include "Messages.h"
 #include "NifRules.h"
+#include "Shaders.h"
 #include <NiAlphaController.h>
 #include <NiAlphaProperty.h>
 #include <NiFlipController.h>
@@ -69,7 +70,7 @@ namespace
 	// Gamebryo keeps these to itself, and the pointer it gives is not set in a file just read.
 	struct SUvAccess : NiTextureTransformController
 	{
-		static int Map(const NiTextureTransformController* pk) { return pk->*(&SUvAccess::m_bShaderMap) ? -1 : (int)(pk->*(&SUvAccess::m_uiMapIndex)); }
+		static int Map(const NiTextureTransformController* pk) { return (pk->*(&SUvAccess::m_bShaderMap) ? SHADER_MAPS : 0) + (int)(pk->*(&SUvAccess::m_uiMapIndex)); }
 	};
 	struct SFlipAccess : NiFlipController
 	{
@@ -78,10 +79,12 @@ namespace
 
 	std::string MapName(unsigned int uiMap)
 	{
+		if (uiMap >= SHADER_MAPS)
+			return Tr("Shader ") + std::to_string(uiMap - SHADER_MAPS + 1);
 		return uiMap < std::size(MAP_NAMES) ? Tr(MAP_NAMES[uiMap]) : Tr("Décalque ") + std::to_string(uiMap - std::size(MAP_NAMES) + 1);
 	}
 
-	// A bump or parallax map has its own class, and a decal its own count.
+	// A bump, parallax or shader map has its own class, and a decal its own count.
 	bool IsPlainMap(int iMap)
 	{
 		return iMap >= 0 && iMap < (int)std::size(MAP_NAMES) && iMap != NiTexturingProperty::BUMP_INDEX && iMap != NiTexturingProperty::PARALLAX_INDEX;
@@ -426,7 +429,7 @@ void CMaterials::FindObject(const CNifDocument& kDocument, int iSelected)
 void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pkProperty, unsigned int uiMap, const std::string& kProperty)
 {
 	using CMap = NiTexturingProperty::Map;
-	CMap* pkMap = pkProperty->GetMaps().GetAt(uiMap);
+	CMap* pkMap = MapAt(pkProperty, (int)uiMap);
 	SNode kNode;
 	kNode.m_kKey = kProperty + "-" + std::to_string(uiMap);
 	kNode.m_kTitle = Tr("Texture : ") + MapName(uiMap);
@@ -480,6 +483,28 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	kSet.m_pfnEdit = [=](CFields& kFields)
 		{ kFields.Int(Tr("Jeu d'UV"), (int)pkMap->GetTextureIndex(), [=](int i) { pkMap->SetTextureIndex((unsigned int)i); }, 0, 7); };
 	AddInput(kNode, "set", Tr("Jeu d'UV"), nullptr, std::to_string(pkMap->GetTextureIndex()), kSet);
+	SInput kAnisotropy;
+	kAnisotropy.m_pfnEdit = [=](CFields& kFields) { DrawAnisotropy(kFields, pkMap); };
+	AddInput(kNode, "anisotropy", Tr("Anisotropie"), nullptr, std::to_string(pkMap->GetMaxAnisotropy()), kAnisotropy);
+	SInput kOwn;
+	if (uiMap == NiTexturingProperty::BUMP_INDEX)
+	{
+		auto* pkBump = (NiTexturingProperty::BumpMap*)pkMap;
+		kOwn.m_pfnEdit = [=](CFields& kFields) { DrawBump(kFields, pkBump); };
+		AddInput(kNode, "bump", Tr("Relief"), nullptr, Number(pkBump->GetBumpMat00()) + "  " + Number(pkBump->GetBumpMat11()), kOwn);
+	}
+	else if (uiMap == NiTexturingProperty::PARALLAX_INDEX)
+	{
+		auto* pkParallax = (NiTexturingProperty::ParallaxMap*)pkMap;
+		kOwn.m_pfnEdit = [=](CFields& kFields) { DrawParallax(kFields, pkParallax); };
+		AddInput(kNode, "parallax", Tr("Profondeur"), nullptr, Number(pkParallax->GetOffset()), kOwn);
+	}
+	else if (uiMap >= SHADER_MAPS)
+	{
+		auto* pkShader = (NiTexturingProperty::ShaderMap*)pkMap;
+		kOwn.m_pfnEdit = [=](CFields& kFields) { DrawShaderMap(kFields, pkShader); };
+		AddInput(kNode, "id", Tr("Identifiant"), nullptr, std::to_string(pkShader->GetID()), kOwn);
+	}
 	for (int i = 0; i < 5; ++i)
 	{
 		SInput kInput;
@@ -519,6 +544,11 @@ void CMaterials::BuildMap(const CNifDocument& kDocument, NiTexturingProperty* pk
 	{
 		for (const NiTimeControllerPtr& spController : ControllersOf(pkProperty, (int)uiMap))
 			pkProperty->RemoveController(spController);
+		if (uiMap >= SHADER_MAPS)
+		{
+			pkProperty->SetShaderMap(uiMap - SHADER_MAPS, nullptr);		// deletes it
+			return true;
+		}
 		CMap* pkOld = pkProperty->GetMaps().GetAt(uiMap);
 		pkProperty->SetMap(uiMap, nullptr);
 		if (uiMap < NiTexturingProperty::DECAL_BASE)	// Gamebryo deletes the decals only
@@ -539,7 +569,7 @@ void CMaterials::BuildTextures(const CNifDocument& kDocument, NiTexturingPropert
 	for (unsigned int ui = 0; ui < (std::max)(kMaps.GetSize(), (unsigned int)std::size(MAP_NAMES)); ++ui)
 	{
 		const bool bThere = ui < kMaps.GetSize() && kMaps.GetAt(ui);
-		if (!bThere && !IsPlainMap((int)ui))
+		if (!bThere && ui >= std::size(MAP_NAMES))
 			continue;
 		SInput kInput;
 		kInput.m_pkTarget = pkProperty;
@@ -549,7 +579,13 @@ void CMaterials::BuildTextures(const CNifDocument& kDocument, NiTexturingPropert
 			kInput.m_kAdd = "Texture " + MapName(ui);
 			kInput.m_pfnAdd = [=](CNifDocument&, std::string&)
 			{
-				pkProperty->SetMap(ui, NiNew NiTexturingProperty::Map(NiSourceTexture::Create("texture.dds"), 0));
+				NiTexture* pkTexture = NiSourceTexture::Create("texture.dds");
+				if (ui == NiTexturingProperty::BUMP_INDEX)
+					pkProperty->SetBumpMap(NiNew NiTexturingProperty::BumpMap(pkTexture, 0));
+				else if (ui == NiTexturingProperty::PARALLAX_INDEX)
+					pkProperty->SetParallaxMap(NiNew NiTexturingProperty::ParallaxMap(pkTexture, 0));
+				else
+					pkProperty->SetMap(ui, NiNew NiTexturingProperty::Map(pkTexture, 0));
 				return true;
 			};
 		}
@@ -557,8 +593,32 @@ void CMaterials::BuildTextures(const CNifDocument& kDocument, NiTexturingPropert
 		if (bThere)
 			BuildMap(kDocument, pkProperty, ui, kNode.m_kKey);
 	}
-	if (pkProperty->GetShaderArrayCount())
-		AddInput(kNode, "shader", Tr("Textures de shader"), nullptr, std::to_string(pkProperty->GetShaderArrayCount()), {});
+	// The ones for its shader, then the first free place.
+	bool bFree = false;
+	for (int i = 0; i < (std::max)((int)pkProperty->GetShaderArrayCount(), MOST_SHADER_MAPS); ++i)
+	{
+		const int iMap = SHADER_MAPS + i;
+		const bool bThere = MapAt(pkProperty, iMap) != nullptr;
+		if (!bThere && bFree)
+			continue;
+		SInput kInput;
+		kInput.m_pkTarget = pkProperty;
+		kInput.m_iMap = iMap;
+		if (!bThere)
+		{
+			bFree = true;
+			kInput.m_kAdd = "Texture " + MapName(iMap);
+			kInput.m_pfnAdd = [=](CNifDocument&, std::string&)
+			{
+				pkProperty->SetShaderMap(i, NiNew NiTexturingProperty::ShaderMap(NiSourceTexture::Create("texture.dds"), 0,
+					NiTexturingProperty::WRAP_S_WRAP_T, NiTexturingProperty::FILTER_BILERP, i));
+				return true;
+			};
+		}
+		AddInput(kNode, ("map" + std::to_string(iMap)).c_str(), MapName(iMap).c_str(), MAP, "", kInput);
+		if (bThere)
+			BuildMap(kDocument, pkProperty, iMap, kNode.m_kKey);
+	}
 }
 
 void CMaterials::BuildMaterial(NiMaterialProperty* pkProperty, SNode& kNode)
@@ -823,6 +883,12 @@ void CMaterials::Build(const CNifDocument& kDocument)
 	kObject.m_uiColor = IM_COL32(165, 62, 58, 255);
 	kObject.m_iColumn = 3;
 	m_kOutputs[kObject.m_kKey].m_iBlock = m_iObject;
+	if (NiRenderObject* pkDrawn = NiDynamicCast(NiRenderObject, pkObject))
+	{
+		SInput kShader;
+		kShader.m_pfnEdit = [=](CFields& kFields) { DrawShaders(kFields, pkDrawn); };
+		AddInput(kObject, "shader", "Shader", nullptr, ShaderOf(pkDrawn), kShader);
+	}
 	for (const SKind& kKind : KINDS)
 	{
 		// The nearest one is used, on the object or on a node above.
@@ -930,14 +996,14 @@ std::string CMaterials::Connect(const SNodePoint& kFrom, const SNodePoint& kTo, 
 			if (bApply)
 			{
 				pk->SetAffectedMember((NiTextureTransformController::TransformMember)kPlace.m_iMember);
-				pk->SetMap(((NiTexturingProperty*)kPlace.m_pkTarget)->GetMaps().GetAt(kPlace.m_iMap));
+				pk->SetMap(MapAt((NiTexturingProperty*)kPlace.m_pkTarget, kPlace.m_iMap));
 			}
 			return {};
 		}
 		if (NiFlipController* pk = NiDynamicCast(NiFlipController, pkController))
 		{
 			if (bApply)
-				pk->SetAffectedMap(((NiTexturingProperty*)kPlace.m_pkTarget)->GetMaps().GetAt(kPlace.m_iMap));
+				pk->SetAffectedMap(MapAt((NiTexturingProperty*)kPlace.m_pkTarget, kPlace.m_iMap));
 			return {};
 		}
 		if (NiMaterialColorController* pk = NiDynamicCast(NiMaterialColorController, pkController))
@@ -952,7 +1018,7 @@ std::string CMaterials::Connect(const SNodePoint& kFrom, const SNodePoint& kTo, 
 	if (iOld < 0)
 		return Tr("Ce lien ne peut pas changer");
 	if (!IsPlainMap(iOld) || !IsPlainMap(iNew))
-		return Tr("Les textures de relief, de parallaxe et les décalques restent à leur place");
+		return Tr("Les textures de relief, de parallaxe, de shader et les décalques restent à leur place");
 	if (!kOutput->second.m_kKept.empty())
 		return kOutput->second.m_kKept;
 	if (bApply)
@@ -1215,6 +1281,19 @@ int CMaterials::Test(CNifDocument& kDocument, const std::function<void(const std
 		++iObjects;
 		m_iObject = iBlock;
 		Build(kDocument);
+		// A shader that only the game has keeps its name.
+		const auto Drawn = [&] { return (NiRenderObject*)m_pkObject; };
+		const std::string kShader = ShaderOf(Drawn());
+		if (Do("shader", [&](CNifDocument&, std::string&) { UseShader(Drawn(), "OnlyInTheGame"); return true; }))
+		{
+			if (ShaderOf(Drawn()) != "OnlyInTheGame")
+				pfnFail("material: shader: " + ShaderOf(Drawn()));
+			if (Do("remove shader", [&](CNifDocument&, std::string&) { RemoveShader(Drawn(), Drawn()->GetMaterialCount() - 1); return true; }) &&
+				ShaderOf(Drawn()) != kShader)
+				pfnFail("material: shader back: " + ShaderOf(Drawn()) + " for " + kShader);
+		}
+		if (!m_pkObject)
+			break;
 		// All that can be added, the animations of the added textures included.
 		for (int iStep = 0; iStep < 200; ++iStep)
 		{

@@ -62,6 +62,14 @@ public:
 		const bool bEdited = ImGui::DragInt(pcLabel, &iValue, 0.2f, iMin, iMax, "%d", iMin < iMax ? ImGuiSliderFlags_AlwaysClamp : 0);
 		Done(bEdited, pcLabel, iValue, pfnSet);
 	}
+	// Bits: written in hexadecimal.
+	template <class SETTER>
+	void Bits(const char* pcLabel, unsigned int uiValue, SETTER pfnSet)
+	{
+		ImGui::InputScalar(pcLabel, ImGuiDataType_U32, &uiValue, nullptr, nullptr, "%08X", ImGuiInputTextFlags_CharsHexadecimal);
+		const bool bEdited = ImGui::IsItemDeactivatedAfterEdit();
+		Done(bEdited, pcLabel, uiValue, pfnSet);
+	}
 	template <class SETTER>
 	void Color(const char* pcLabel, const NiColor& kValue, SETTER pfnSet)
 	{

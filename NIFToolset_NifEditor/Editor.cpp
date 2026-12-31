@@ -59,9 +59,7 @@ bool CEditor::Create(HWND hWnd, unsigned int uiWidth, unsigned int uiHeight, std
 	m_hWnd = hWnd;
 	if (!m_kView.Create(hWnd, uiWidth, uiHeight, kError))
 		return false;
-	char acExe[MAX_PATH] = {};
-	GetModuleFileNameA(nullptr, acExe, MAX_PATH);
-	const std::string kLayout = (std::filesystem::path(acExe).parent_path() / "NifEditor-8.ini").string();
+	const std::string kLayout = m_kSettings.GetLayoutFile();
 	m_bNewLayout = !std::filesystem::exists(kLayout);
 	if (!NiImGui::Create(m_kView.GetRenderer(), hWnd, kLayout))
 	{

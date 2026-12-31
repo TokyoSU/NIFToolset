@@ -1,12 +1,13 @@
 #include "NifProperties.h"
 #include "Collisions.h"
+#include "Objects.h"
 #include "Particles.h"
 #include "Preview.h"
+#include "Shaders.h"
 #include "Lang.h"
 #include "Fields.h"
 #include <NiAlphaProperty.h>
 #include <NiAmbientLight.h>
-#include <NiBillboardNode.h>
 #include <NiBooleanExtraData.h>
 #include <NiCollisionData.h>
 #include <NiColorExtraData.h>
@@ -109,12 +110,12 @@ namespace
 		}
 	}
 
-	void DrawMap(CFields& kFields, NiTexturingProperty* pkProperty, unsigned int uiMap, const char* pcName)
+	void DrawMap(CFields& kFields, NiTexturingProperty* pkProperty, int iMap, const char* pcName)
 	{
-		NiTexturingProperty::Map* pkMap = pkProperty->GetMaps().GetSize() > uiMap ? pkProperty->GetMaps().GetAt(uiMap) : nullptr;
+		NiTexturingProperty::Map* pkMap = MapAt(pkProperty, iMap);
 		if (!pkMap)
 			return;
-		ImGui::PushID((int)uiMap);
+		ImGui::PushID(iMap);
 		if (ImGui::TreeNodeEx(pcName, ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			if (NiSourceTexture* pkTexture = NiDynamicCast(NiSourceTexture, pkMap->GetTexture()))
@@ -123,6 +124,13 @@ namespace
 			kFields.Choice(Tr("Bords"), pkMap->GetClampMode(), CLAMP_MODES, [=](int i) { pkMap->SetClampMode((NiTexturingProperty::ClampMode)i); });
 			kFields.Choice(Tr("Filtre"), pkMap->GetFilterMode(), FILTER_MODES, [=](int i) { pkMap->SetFilterMode((NiTexturingProperty::FilterMode)i); });
 			kFields.Int(Tr("Jeu d'UV"), (int)pkMap->GetTextureIndex(), [=](int i) { pkMap->SetTextureIndex((unsigned int)i); }, 0, 7);
+			DrawAnisotropy(kFields, pkMap);
+			if (iMap == NiTexturingProperty::BUMP_INDEX)
+				DrawBump(kFields, (NiTexturingProperty::BumpMap*)pkMap);
+			else if (iMap == NiTexturingProperty::PARALLAX_INDEX)
+				DrawParallax(kFields, (NiTexturingProperty::ParallaxMap*)pkMap);
+			else if (iMap >= SHADER_MAPS)
+				DrawShaderMap(kFields, (NiTexturingProperty::ShaderMap*)pkMap);
 			ImGui::TreePop();
 		}
 		ImGui::PopID();
@@ -162,6 +170,8 @@ namespace
 			kFields.Bool("Stencil", pk->GetStencilOn(), [=](bool b) { pk->SetStencilOn(b); });
 			kFields.Choice(Tr("Fonction"), pk->GetStencilFunction(), STENCIL_TESTS, [=](int i) { pk->SetStencilFunction((NiStencilProperty::TestFunc)i); });
 			kFields.Int(Tr("Référence"), (int)pk->GetStencilReference(), [=](int i) { pk->SetStencilReference((unsigned int)i); }, 0, 255);
+			kFields.Bits(Tr("Masque de lecture"), pk->GetStencilMask(), [=](unsigned int ui) { pk->SetStencilMask(ui); });
+			kFields.Bits(Tr("Masque d'écriture"), pk->GetStencilWriteMask(), [=](unsigned int ui) { pk->SetStencilWriteMask(ui); });
 			kFields.Choice(Tr("Si échec"), pk->GetStencilFailAction(), STENCIL_ACTIONS, [=](int i) { pk->SetStencilFailAction((NiStencilProperty::Action)i); });
 			kFields.Choice(Tr("Si échec de Z"), pk->GetStencilPassZFailAction(), STENCIL_ACTIONS, [=](int i) { pk->SetStencilPassZFailAction((NiStencilProperty::Action)i); });
 			kFields.Choice(Tr("Si réussite"), pk->GetStencilPassAction(), STENCIL_ACTIONS, [=](int i) { pk->SetStencilPassAction((NiStencilProperty::Action)i); });
@@ -197,7 +207,9 @@ namespace
 			static const char* const s_apcMaps[] = {"Base", "Sombre", "Détail", "Brillance", "Lueur", "Relief", "Normales", "Parallaxe",
 				"Décalque 1", "Décalque 2", "Décalque 3"};
 			for (unsigned int ui = 0; ui < std::size(s_apcMaps); ++ui)
-				DrawMap(kFields, pk, ui, Tr(s_apcMaps[ui]));
+				DrawMap(kFields, pk, (int)ui, Tr(s_apcMaps[ui]));
+			for (int i = 0; i < (int)pk->GetShaderArrayCount(); ++i)
+				DrawMap(kFields, pk, SHADER_MAPS + i, (Tr("Shader ") + std::to_string(i + 1)).c_str());
 		}
 	}
 
@@ -331,16 +343,12 @@ namespace
 				DrawCurve(kFields, us ? (std::string(Tr("Valeur")) + " " + std::to_string(us + 1)).c_str() : Tr("Valeur"), pk->GetInterpolator(us));
 	}
 
-	// What each class says of itself, whatever its type.
 	void DrawViewerStrings(NiObject* pkObject)
 	{
-		NiViewerStringsArray kStrings;
-		pkObject->GetViewerStrings(&kStrings);
 		if (ImGui::BeginTable("champs", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{
-			for (unsigned int ui = 0; ui < kStrings.GetSize(); ++ui)
+			for (const std::string& kText : ReadFields(pkObject))
 			{
-				const std::string kText = kStrings.GetAt(ui) ? kStrings.GetAt(ui) : "";
 				const size_t uiEqual = kText.find('=');
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
@@ -356,9 +364,20 @@ namespace
 			}
 			ImGui::EndTable();
 		}
-		for (unsigned int ui = 0; ui < kStrings.GetSize(); ++ui)
-			NiFree(kStrings.GetAt(ui));
 	}
+}
+
+std::vector<std::string> ReadFields(NiObject* pkObject)
+{
+	std::vector<std::string> kFields;
+	NiViewerStringsArray kStrings;
+	pkObject->GetViewerStrings(&kStrings);
+	for (unsigned int ui = 0; ui < kStrings.GetSize(); ++ui)
+	{
+		kFields.push_back(kStrings.GetAt(ui) ? kStrings.GetAt(ui) : "");
+		NiFree(kStrings.GetAt(ui));
+	}
+	return kFields;
 }
 
 std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
@@ -377,6 +396,11 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		DrawLight(kFields, pkLight);
 	if (NiMesh* pkMesh = NiDynamicCast(NiMesh, pkObject))
 		DrawMesh(pkMesh);
+	if (NiRenderObject* pkDrawn = NiDynamicCast(NiRenderObject, pkObject))
+	{
+		ImGui::SeparatorText("Shader");
+		DrawShaders(kFields, pkDrawn);
+	}
 	if (NiProperty* pkProperty = NiDynamicCast(NiProperty, pkObject))
 		DrawProperty(kFields, pkProperty);
 	if (NiTextKeyExtraData* pkKeys = NiDynamicCast(NiTextKeyExtraData, pkObject))
@@ -387,6 +411,7 @@ std::optional<SPropertyChange> DrawProperties(NiObject* pkObject)
 		DrawSequence(kFields, pkSequence);
 	if (NiTimeController* pkController = NiDynamicCast(NiTimeController, pkObject))
 		DrawController(kFields, pkController);
+	DrawObjects(kFields, pkObject);
 	DrawParticles(kFields, pkObject);
 	if (NiCollisionData* pkCollision = NiDynamicCast(NiCollisionData, pkObject))
 		DrawCollision(kFields, pkCollision);

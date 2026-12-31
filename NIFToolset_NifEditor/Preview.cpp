@@ -1,6 +1,7 @@
 #include "Preview.h"
 #include "NifDocument.h"
 #include "NifView.h"
+#include "Shaders.h"
 #include <NiDX9TextureData.h>
 #include <NiSourceTexture.h>
 #include <NiTexturingProperty.h>
@@ -92,7 +93,7 @@ void Preview::Draw(const NiObject* pkTexture, float fSize)
 void Preview::DrawMap(const NiObject* pkProperty, unsigned int uiMap, float fSize)
 {
 	NiTexturingProperty* pkInView = NiDynamicCast(NiTexturingProperty, InView(pkProperty));
-	NiTexturingProperty::Map* pkMap = pkInView && pkInView->GetMaps().GetSize() > uiMap ? pkInView->GetMaps().GetAt(uiMap) : nullptr;
+	NiTexturingProperty::Map* pkMap = pkInView ? MapAt(pkInView, (int)uiMap) : nullptr;
 	float fWidth, fHeight;
 	if (IDirect3DTexture9* pkImage = Find(pkMap ? pkMap->GetTexture() : nullptr, fWidth, fHeight))
 		Show(pkImage, fWidth, fHeight, fSize);

@@ -10,7 +10,11 @@
 #include "Messages.h"
 #include "SelfTest.h"
 #include <NiAnimationSDM.h>
+#include <NiAudio.h>
+#include <NiAudioSDM.h>
 #include <NiCollisionSDM.h>
+#include <NiOpenALAudioListener.h>
+#include <NiOpenALAudioSystem.h>
 #include <NiDevImageConverter.h>
 #include <NiDX9RendererSDM.h>
 #include <NiImGui.h>
@@ -208,6 +212,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	NiParticleSDM::Init();
 	NiPortalSDM::Init();
 	NiCollisionSDM::Init();
+	NiAudioSDM::Init();
+	NiOpenALAudioSystem::Create();		// without Startup: the sounds are read and written, not played
+	// Gamebryo has a single listener, that the document and the 3D view would take from each other.
+	NiStream::UnregisterLoader("NiAudioListener");
+	NiStream::RegisterLoader("NiAudioListener", [](const char**, unsigned int) -> NiObject* { return NiNew NiOpenALAudioListener; });
 	int iResult = 0;
 	if (__argc == 6 && !strcmp(__argv[1], "--check"))
 		iResult = CheckFolder(__argv[2], __argv[3], atoi(__argv[4]), atoi(__argv[5]));

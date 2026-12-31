@@ -9,12 +9,14 @@
 #include <NiPSAlignedQuadGenerator.h>
 #include <NiPSBombForce.h>
 #include <NiPSBoxEmitter.h>
+#include <NiPSCurveEmitter.h>
 #include <NiPSCylinderEmitter.h>
 #include <NiPSDragFieldForce.h>
 #include <NiPSDragForce.h>
 #include <NiPSEmitParticlesCtlr.h>
 #include <NiPSGravityFieldForce.h>
 #include <NiPSGravityForce.h>
+#include <NiPSMeshEmitter.h>
 #include <NiPSParticleSystem.h>
 #include <NiPSPlanarCollider.h>
 #include <NiPSRadialFieldForce.h>
@@ -36,6 +38,9 @@ namespace
 {
 	const char* const LOOP_MODES[] = {"Garde la première clé", "Garde la dernière clé", "Sur toute la vie", "Boucle", "Aller-retour"};
 	const char* const GRAVITY_TYPES[] = {"Dans une direction", "Vers un point"};
+	const char* const MESH_EMISSIONS[] = {"Les sommets", "Le centre des faces", "Le milieu des arêtes", "Toute la surface des faces",
+		"Toute la longueur des arêtes"};
+	const char* const MESH_DIRECTIONS[] = {"Selon les normales", "Au hasard", "Selon l'inclinaison et la direction"};
 	const float DEGREES = 180.0f / NI_PI;
 
 	template <class SETTER>
@@ -86,6 +91,16 @@ namespace
 			kFields.Float(Tr("Rayon de la zone"), pkTorus->GetEmitterRadius(), [=](float f) { pkTorus->SetEmitterRadius(f); }, 0.05f, 0.0f, 100000.0f);
 			kFields.Float(Tr("Épaisseur de l'anneau"), pkTorus->GetEmitterSectionRadius(), [=](float f) { pkTorus->SetEmitterSectionRadius(f); }, 0.05f, 0.0f, 100000.0f);
 		}
+		else if (auto* pkMesh = NiDynamicCast(NiPSMeshEmitter, pk))
+		{
+			kFields.Choice(Tr("Sortent de"), pkMesh->GetMeshEmissionType(), MESH_EMISSIONS, [=](int i) { pkMesh->SetMeshEmissionType((NiPSMeshEmitter::MeshEmissionType)i); });
+			kFields.Choice(Tr("Partent"), pkMesh->GetInitialVelocityType(), MESH_DIRECTIONS, [=](int i) { pkMesh->SetInitialVelocityType((NiPSMeshEmitter::InitialVelocityType)i); });
+			for (NiUInt32 ui = 0; ui < pkMesh->GetMeshEmitterCount(); ++ui)
+				if (NiMesh* pkFrom = pkMesh->GetMeshEmitter(ui))
+					ImGui::Text(Tr("Maillage : %s"), pkFrom->GetName().Exists() ? (const char*)pkFrom->GetName() : "?");
+		}
+		else if (auto* pkCurve = NiDynamicCast(NiPSCurveEmitter, pk))
+			ImGui::Text(Tr("Courbe de : %s"), pkCurve->GetCurveParent() && pkCurve->GetCurveParent()->GetName().Exists() ? (const char*)pkCurve->GetCurveParent()->GetName() : "?");
 	}
 
 	void DrawForce(CFields& kFields, NiPSForce* pkForce)

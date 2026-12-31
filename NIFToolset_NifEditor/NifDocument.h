@@ -2,6 +2,7 @@
 #include "NifFile.h"
 #include <NiAVObject.h>
 #include <NiDataStream.h>
+#include <NiMaterialLibrary.h>
 #include <NiRenderObject.h>
 #include <deque>
 #include <functional>
@@ -9,20 +10,23 @@
 #include <memory>
 
 // Without the factory of the renderer the meshes get plain memory, and keep the access written in the file. They are
-// not given the default material of the renderer either.
+// not given the default material of the renderer either, and keep the name of a shader that is not here.
 struct SPlainStreams
 {
 	NiDataStreamFactory* m_pkFactory = NiDataStream::GetFactory();
 	bool m_bMaterial = NiRenderObject::GetStreamingAppliesDefaultMaterial();
+	bool m_bNoShader = NiMaterialLibrary::GetCreateReturnsNullIfMissingFlag();
 	SPlainStreams()
 	{
 		NiDataStream::SetFactory(nullptr);
 		NiRenderObject::SetStreamingAppliesDefaultMaterial(false);
+		NiMaterialLibrary::SetCreateReturnsNullIfMissingFlag(false);
 	}
 	~SPlainStreams()
 	{
 		NiDataStream::SetFactory(m_pkFactory);
 		NiRenderObject::SetStreamingAppliesDefaultMaterial(m_bMaterial);
+		NiMaterialLibrary::SetCreateReturnsNullIfMissingFlag(m_bNoShader);
 	}
 };
 
