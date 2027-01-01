@@ -59,6 +59,9 @@ struct NiDX12Style
 	float m_afCastColor[3] = { 0.30f, 0.28f, 0.45f };
 	// How fine these shadows are: 1 = a map of 1024 x 1024 points (4 MB), 2 = 2048 (16 MB), 3 = 4096 (64 MB).
 	unsigned int m_uiCastQuality = 2;
+	// Shadows of the scenery, on everything: 0 = none, 1 = the whole color. Between NiDX12BeginShadows and
+	// NiDX12CastShadows, with what was drawn between NiDX12BeginScenery and NiDX12EndScenery.
+	float m_fScenery = 0.0f;
 	// Ambient occlusion: the corners and the feet of what stands on the ground a little darker, but not on the same objects.
 	// 0 = none, 1 = the whole color. Between NiDX12BeginShadows and NiDX12CastShadows only.
 	float m_fOcclusion = 0.0f;
@@ -69,6 +72,15 @@ struct NiDX12Style
 	float m_fBloomFrom = 0.6f, m_fBloomTo = 1.0f;
 	// The steps along the edges of the objects made smooth, by NiDX12DrawLast: 0 = none, 1 = the whole.
 	float m_fEdges = 0.0f;
+	// The shine on the hair, and the shadows of m_fShadow softer on the faces (1: almost none): what is drawn between
+	// NiDX12BeginKind and NiDX12EndKind. 0 = none.
+	float m_fHair = 0.0f;
+	float m_fFace = 0.0f;
+	// The plants moved by the wind: what is drawn with the alpha test between NiDX12BeginKind and NiDX12EndKind. 0 = none.
+	float m_fWind = 0.0f;
+	// The rays of the sun between the objects, by NiDX12DrawLast: 0 = none.
+	float m_fRays = 0.0f;
+	float m_afRaysColor[3] = { 1.0f, 0.93f, 0.78f };
 	// Reflections, small waves, lights of the sun and foam on what is drawn between NiDX12BeginWater and NiDX12EndWater.
 	float m_fWater = 0.0f;
 };
@@ -79,9 +91,18 @@ bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 // m_fOcclusion, or with Direct3D 9.
 bool NiDX12BeginShadows(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3], float fRadius);
 bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEnd);
-// The smooth edges and the glow, once the scene is drawn and before the interface. False without m_fEdges and m_fBloom, or
-// with Direct3D 9.
-bool NiDX12DrawLast(IDirect3DDevice9* pkDevice);
+// Before NiDX12BeginShadows, each frame where the scenery has shadows. True when its map has to be drawn again (the place or
+// the light moved, or it is old): then the scenery is drawn with a parallel camera on the way of the light, which makes only
+// the map and nothing on the picture, until NiDX12EndScenery. False without m_fScenery or with Direct3D 9.
+bool NiDX12BeginScenery(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3]);
+void NiDX12EndScenery(IDirect3DDevice9* pkDevice);
+// The rays of the sun, the smooth edges and the glow, once the scene is drawn and before the interface. False without
+// m_fRays, m_fEdges and m_fBloom, or with Direct3D 9. afDirection: of the light.
+bool NiDX12DrawLast(IDirect3DDevice9* pkDevice, const float afDirection[3]);
+// What is drawn next, until NiDX12EndKind. False when the style has nothing for it, or with Direct3D 9.
+enum NiDX12Kind { NIDX12_KIND_NONE, NIDX12_KIND_PLANT, NIDX12_KIND_HAIR, NIDX12_KIND_FACE, NIDX12_KINDS };
+bool NiDX12BeginKind(IDirect3DDevice9* pkDevice, NiDX12Kind eKind, float fSeconds);
+void NiDX12EndKind(IDirect3DDevice9* pkDevice);
 // Around the drawing of the surfaces of the water, after all that is under it. afDirection: of the light. False without
 // m_fWater or with Direct3D 9.
 bool NiDX12BeginWater(IDirect3DDevice9* pkDevice);

@@ -42,6 +42,10 @@ enum NiDX12PixelVariant : uint32_t
 	NIDX12_PS_TOON = 0x200,       // the soft shadows and the edges of the characters
 	NIDX12_PS_OUTLINE = 0x400,    // their second drawing, larger and dark
 	NIDX12_PS_SHADOW = 0x800,     // their drawing from the light: the alpha test alone
+	NIDX12_PS_HAIR = 0x8000,      // with NIDX12_PS_TOON: a shine
+	NIDX12_PS_FACE = 0x10000,     // with NIDX12_PS_TOON: softer shadows
+	NIDX12_PS_WIND = 0x4000,      // plants moved by the wind: only for the vertices
+	NIDX12_PS_SCENERY = 0x2000,   // the scenery from the light: as the shadow, without what the characters give
 	NIDX12_PS_WATER = 0x1000      // the second drawing of the water, a shader of its own
 };
 
@@ -51,6 +55,7 @@ struct NiDX12VertexVariant
 	uint32_t m_uiScale32767 = 0;  // shorts given as integers
 	uint32_t m_uiClipPlanes = 0;
 	uint32_t m_uiToon = 0;        // 1: gives the light and the normal, 2: the outline, 3: seen from the light
+	uint32_t m_uiWind = 0;        // a plant moved by the wind
 };
 
 bool NiDX12ParseShader(const uint32_t* puiCode, NiDX12ShaderInfo& kInfo);

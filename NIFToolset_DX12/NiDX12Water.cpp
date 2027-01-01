@@ -129,6 +129,35 @@ struct WaterConstants
 };
 }
 
+bool NiDX12Device::BeginKind(NiDX12Kind eKind, float fSeconds)
+{
+	using namespace DirectX;
+	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	const float afStyle[NIDX12_KINDS] = { 0.0f, m_kStyle.m_fWind, m_kStyle.m_fHair, m_kStyle.m_fFace };
+	if (afStyle[eKind] <= 0.0f)
+		return false;
+	m_eKind = eKind;
+	m_uiDirty |= DIRTY_PIPELINE;
+	if (eKind != NIDX12_KIND_PLANT)
+		return true;
+	const XMMATRIX k = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_VIEW])) *
+		XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_PROJECTION]));
+	XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(m_kMisc.m_aafWind), XMMatrixInverse(nullptr, k));
+	XMStoreFloat4(reinterpret_cast<XMFLOAT4*>(m_kMisc.m_aafWind[4]), k.r[0]);
+	XMStoreFloat4(reinterpret_cast<XMFLOAT4*>(m_kMisc.m_aafWind[5]), k.r[1]);
+	m_kMisc.m_aafWind[6][0] = std::fmod(fSeconds, 3600.0f);
+	m_kMisc.m_aafWind[6][1] = m_kStyle.m_fWind;
+	m_uiDirty |= DIRTY_MISC;
+	return true;
+}
+
+void NiDX12Device::EndKind()
+{
+	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	m_eKind = NIDX12_KIND_NONE;
+	m_uiDirty |= DIRTY_PIPELINE;
+}
+
 bool NiDX12Device::BeginWater()
 {
 	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);

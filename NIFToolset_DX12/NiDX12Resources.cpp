@@ -1006,7 +1006,11 @@ namespace
 // 1 or 3 while the file NIDX12_SHOT.q1 or .q3 exists, NIDX12_AO=0.5 the ambient
 // occlusion, off while NIDX12_SHOT.noao exists, NIDX12_BLOOM=0.5 the glow,
 // off with NIDX12_SHOT.nobloom, NIDX12_WATER=1 the finer water, off with NIDX12_SHOT.nowater,
-// NIDX12_EDGES=1 the smooth edges, off with NIDX12_SHOT.noedges, and all are off while the file NIDX12_SHOT.off exists.
+// NIDX12_EDGES=1 the smooth edges, off with NIDX12_SHOT.noedges,
+// NIDX12_SCENERY=0.5 the shadows of the scenery, off with NIDX12_SHOT.noscenery,
+// NIDX12_RAYS=0.5 the rays of the sun, off with NIDX12_SHOT.norays,
+// NIDX12_WIND=1 the wind in the plants, off with NIDX12_SHOT.nowind,
+// NIDX12_HAIR=1 the hair and the faces, off with NIDX12_SHOT.nohair, and all are off while the file NIDX12_SHOT.off exists.
 void StyleForTests(NiDX12Device& kDevice)
 {
 	static const float s_fToon = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_TOON", ac, 32) ? float(atof(ac)) : -1.0f; }();
@@ -1017,6 +1021,10 @@ void StyleForTests(NiDX12Device& kDevice)
 	static const float s_fBloom = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_BLOOM", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	static const float s_fWater = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_WATER", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	static const float s_fEdges = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_EDGES", ac, 32) ? float(atof(ac)) : 0.0f; }();
+	static const float s_fScenery = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_SCENERY", ac, 32) ? float(atof(ac)) : 0.0f; }();
+	static const float s_fRays = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_RAYS", ac, 32) ? float(atof(ac)) : 0.0f; }();
+	static const float s_fWind = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_WIND", ac, 32) ? float(atof(ac)) : 0.0f; }();
+	static const float s_fHair = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_HAIR", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	if (s_fToon < 0.0f)
 		return;
 	char ac[MAX_PATH];
@@ -1032,6 +1040,10 @@ void StyleForTests(NiDX12Device& kDevice)
 	k.m_fBloom = bOff || Asked(".nobloom") ? 0.0f : s_fBloom;
 	k.m_fWater = bOff || Asked(".nowater") ? 0.0f : s_fWater;
 	k.m_fEdges = bOff || Asked(".noedges") ? 0.0f : s_fEdges;
+	k.m_fScenery = bOff || Asked(".noscenery") ? 0.0f : s_fScenery;
+	k.m_fRays = bOff || Asked(".norays") ? 0.0f : s_fRays;
+	k.m_fWind = bOff || Asked(".nowind") ? 0.0f : s_fWind;
+	k.m_fHair = k.m_fFace = bOff || Asked(".nohair") ? 0.0f : s_fHair;
 	k.m_uiCastQuality = Asked(".q1") ? 1 : (Asked(".q3") ? 3 : 2);
 	kDevice.SetStyle(k);
 }

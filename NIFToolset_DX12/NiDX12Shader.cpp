@@ -16,7 +16,7 @@ cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
 cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
 	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim;
-	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; float4 g_veil[8]; float4 g_light[3]; };
+	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; float4 g_veil[8]; float4 g_light[3]; float4 g_wind[7]; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -863,6 +863,21 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 	if (!kInfo.m_bFogOut && kInfo.m_uiMajor < 3)
 		s += "\to.v12.x = 1.0f;\n";
 	// How much of the effects is left behind the storms: the length of the look inside each of them, from the camera.
+	// A plant: its foot stays, its top follows the wind, in gusts that cross the scene.
+	if (kVariant.m_uiWind)
+		for (const NiDX12ShaderInput& kIn : kInfo.m_kInputs)
+			if (kIn.m_ucUsage == D3DDECLUSAGE_POSITION && !kIn.m_ucIndex)
+			{
+				s += Format("\t{\n\t\tfloat tall = max(v%u.z, 0.0f);\n", kIn.m_ucRegister);
+				s += R"(		float4 at = o.pos.x * g_wind[0] + o.pos.y * g_wind[1] + o.pos.z * g_wind[2] + o.pos.w * g_wind[3];
+		at /= at.w;
+		float t = g_wind[6].x, gust = 0.5f + 0.5f * sin(at.x * 0.12f + at.y * 0.09f - t * 0.8f);
+		float move = g_wind[6].y * 0.07f * tall / (1.0f + 0.25f * tall) * (0.3f + 0.7f * gust);
+		float a = sin(t * 2.1f + at.x * 0.9f + at.y * 0.7f + at.z * 0.5f), b = sin(t * 3.3f + at.y * 1.7f - at.x * 0.6f);
+		o.pos += move * ((0.5f * gust + 0.6f * a + 0.3f * b) * g_wind[4] + (0.3f * gust + 0.3f * a - 0.5f * b) * g_wind[5]);
+	}
+)";
+			}
 	if (kVariant.m_uiToon == 3)
 		s += R"(	{
 		float4 world = float4(g_eye.xyz - o.toonV.xyz, 1.0f);
@@ -929,18 +944,28 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 	// g_rim: color, strength; more on the side of the light, and mostly in the color of the texture. Both effects fade
 	// with the distance, behind the storms, and go under the fog of the shader.
 	if (uiVariant & NIDX12_PS_TOON)
-		s += R"(	{
-		float near = i.toonV.w > 0.0f ? saturate(1.0f - length(i.toonV.xyz) / 150.0f) * i.toonN.w : 1.0f;
-		float3 shade = lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x * near);
+	{
+		s += std::string("\t{\n\t\tfloat soft = ") + (uiVariant & NIDX12_PS_FACE ? "1.0f - 0.85f * g_toonColor.w" : "1.0f") + ";\n";
+		s += R"(		float near = i.toonV.w > 0.0f ? saturate(1.0f - length(i.toonV.xyz) / 150.0f) * i.toonN.w : 1.0f;
+		float3 shade = lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x * near * soft);
 		color.rgb *= lerp(shade, float3(1, 1, 1), smoothstep(g_toon.y, g_toon.z, i.toon.x * 0.5f + 0.5f));
 		if (i.toonV.w > 0.0f)
 		{
 			float rim = 1.0f - saturate(dot(normalize(i.toonN.xyz), normalize(i.toonV.xyz)));
-			rim = pow(rim, 2.5f) * lerp(0.6f, 1.0f, smoothstep(-0.2f, 0.6f, i.toon.x)) * g_rim.w * near;
+			rim = pow(rim, 2.5f) * lerp(0.6f, 1.0f, smoothstep(-0.2f, 0.6f, i.toon.x)) * g_rim.w * near * soft;
 			color.rgb += g_rim.rgb * rim * i.toon.y * (color.rgb * 1.5f + 0.25f * toonFog);
-		}
-	}
 )";
+		// An arc around the top of the head, as drawn in the anime, a little broken by the locks of the texture.
+		if (uiVariant & NIDX12_PS_HAIR)
+			s += R"(			float3 hairN = normalize(i.toonN.xyz);
+			float2 hairV = normalize(i.toonV.xy + 1e-4f), hairF = normalize(hairN.xy + 1e-4f);
+			float ring = hairN.z + (dot(color.rgb, 0.3333f) - 0.3f) * 0.5f;
+			ring = smoothstep(0.42f, 0.56f, ring) * (1.0f - smoothstep(0.60f, 0.76f, ring)) * smoothstep(0.1f, 0.9f, dot(hairV, hairF));
+			color.rgb += ring * g_toon.w * near * i.toon.y * lerp(0.5f, 1.0f, smoothstep(-0.3f, 0.5f, i.toon.x)) *
+				(color.rgb * 0.8f + 0.06f * toonFog);
+)";
+		s += "\t\t}\n\t}\n";
+	}
 	if (bToon)
 		s += R"(	color.rgb += toonFogColor * (1.0f - toonFog);
 )";

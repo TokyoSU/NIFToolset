@@ -63,10 +63,10 @@ NiDX12Image* NiDX12Device::CopyPicture(NiDX12Image& kPicture)
 	return m_pkPicture;
 }
 
-bool NiDX12Device::DrawLast()
+bool NiDX12Device::DrawLast(const float afDirection[3])
 {
 	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
-	if ((m_kStyle.m_fEdges <= 0.0f && m_kStyle.m_fBloom <= 0.0f) || !m_apkRT[0] || m_apkRT[0]->m_uiLevel ||
+	if ((m_kStyle.m_fEdges <= 0.0f && m_kStyle.m_fBloom <= 0.0f && m_kStyle.m_fRays <= 0.0f) || !m_apkRT[0] || m_apkRT[0]->m_uiLevel ||
 		!m_apkRT[0]->m_pkImage->m_pkResource)
 		return false;
 	NiDX12Image& kPicture = *m_apkRT[0]->m_pkImage;
@@ -75,11 +75,12 @@ bool NiDX12Device::DrawLast()
 		return false;
 	Open();
 	const bool bEdges = m_kStyle.m_fEdges > 0.0f && DrawEdges(kPicture);
+	const bool bRays = m_kStyle.m_fRays > 0.0f && DrawRays(kPicture, afDirection);
 	const bool bBloom = m_kStyle.m_fBloom > 0.0f && DrawBloom(kPicture);
 	m_pkPipeline = nullptr;
 	m_eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 	m_uiDirty = DIRTY_ALL;
-	return bEdges || bBloom;
+	return bEdges || bRays || bBloom;
 }
 
 bool NiDX12Device::DrawEdges(NiDX12Image& kPicture)

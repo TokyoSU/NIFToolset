@@ -410,8 +410,12 @@ public:
 	void SetStyle(const NiDX12Style& kStyle);
 	bool BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius);
 	bool CastShadows(float fFogStart, float fFogEnd);
-	bool DrawLast();
+	bool DrawLast(const float afDirection[3]);
+	bool BeginScenery(const float afDirection[3], const float afCenter[3]);
+	void EndScenery();
 	bool BeginWater();
+	bool BeginKind(NiDX12Kind eKind, float fSeconds);
+	void EndKind();
 	bool EndWater(const float afDirection[3], float fSeconds, float fFogStart, float fFogEnd);
 	void SetVeils(const float (*pafSpheres)[4], unsigned int uiCount);
 	bool m_bTearing = false;
@@ -498,6 +502,7 @@ private:
 		float m_afOutX[4]; float m_afOutY[4]; float m_afOut[4]; float m_afOutColor[4];
 		float m_aafVeil[NIDX12_VEILS][4];
 		float m_aafLight[3][4];
+		float m_aafWind[7][4];   // from the screen to the world, the moves along x and y on the screen, time and strength
 	} m_kMisc = {};
 	NiDX12Surface* m_apkRT[4] = {};
 	NiDX12Surface* m_pkDS = nullptr;
@@ -548,12 +553,20 @@ private:
 	D3D12_CPU_DESCRIPTOR_HANDLE ReadDepth(NiDX12Image& kDepth);   // to test and read it at the same time
 	void MarkObject();
 	UINT ShadowQuality() const;            // from 0
-	bool CreateShadowMap();
-	enum Pass : uint32_t { PASS_CAST, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASS_BLOOM_FIRST, PASS_BLOOM_DOWN,
-		PASS_BLOOM_UP, PASS_BLOOM_ON, PASS_EDGES, PASSES };   // on the whole picture
+	struct ShadowMap
+	{
+		ID3D12Resource* m_pkResource = nullptr;
+		UINT m_uiSize = 0;
+		uint32_t m_uiView = 0, m_uiDepth = 0;
+	};
+	bool CreateMap(ShadowMap& kMap, UINT uiSize);
+	void DrawMap(const ShadowMap& kMap, std::vector<ShadowDraw>& kDraws);
+	enum Pass : uint32_t { PASS_CAST, PASS_CAST_PEOPLE, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASS_BLOOM_FIRST, PASS_BLOOM_DOWN,
+		PASS_BLOOM_UP, PASS_BLOOM_ON, PASS_EDGES, PASS_RAYS, PASS_RAYS_ON, PASSES };   // on the whole picture
 	ID3D12PipelineState* PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil, const char* pcPixel = nullptr);
-	void DrawShadowMap();
 	bool DrawEdges(NiDX12Image& kPicture);
+	bool DrawRays(NiDX12Image& kPicture, const float afDirection[3]);
+	NiDX12Image* m_pkRays = nullptr;
 	bool DrawBloom(NiDX12Image& kPicture);
 	NiDX12Image* CopyPicture(NiDX12Image& kPicture);
 	bool NewPassImage(NiDX12Image*& pk, UINT uiWidth, UINT uiHeight, D3DFORMAT eFormat);
@@ -561,6 +574,7 @@ private:
 	bool m_bShadows = false;               // between Begin and Cast
 	bool m_bShadow = false;                // the drawing from the light is chosen
 	std::vector<ShadowDraw> m_kWaterDraws; // the surfaces of the water, drawn twice (NiDX12Water.cpp)
+	NiDX12Kind m_eKind = NIDX12_KIND_NONE; // of what is drawn
 	bool m_bWater = false;                 // between Begin and End
 	bool m_bWaterPass = false;             // their second drawing is chosen
 	NiDX12Image* m_pkPicture = nullptr;    // the copy of the picture that a pass reads
@@ -568,10 +582,14 @@ private:
 	D3D12_VERTEX_BUFFER_VIEW m_akVertexViews[VERTEX_SLOTS] = {};
 	D3D12_INDEX_BUFFER_VIEW m_kIndexView = {};
 	D3D12_GPU_VIRTUAL_ADDRESS m_auiConstants[3] = {};
-	ID3D12Resource* m_pkShadowMap = nullptr;
-	uint32_t m_uiShadowView = 0, m_uiShadowDepth = 0;
+	ShadowMap m_kShadowMap, m_kSceneryMap;
+	std::vector<ShadowDraw> m_kSceneryDraws;
+	bool m_bScenery = false;               // the scenery is drawn in its map
+	bool m_bSceneryOn = false;             // its map is used in this frame
+	float m_aafScenery[3][4] = {};         // from the world to this map
+	float m_afSceneryCenter[3] = {}, m_afSceneryLight[3] = {};
+	uint64_t m_uiSceneryTime = 0;
 	UINT m_uiShadowQuality = 0;            // of the shadows being drawn
-	UINT m_uiShadowSize = 0;               // of the map
 	ID3D12Resource* m_pkReadDepth = nullptr;   // the depth of the scene that m_uiReadDepth looks at
 	uint32_t m_uiReadDepth = UINT32_MAX;
 	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kPassPipelines;

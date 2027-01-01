@@ -164,13 +164,15 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		default: uiPixel |= NIDX12_PS_FOG_VERTEX; break;
 		}
 	}
-	const bool bToon = (m_kStyle.m_fShadow > 0.0f || m_kStyle.m_fRim > 0.0f) && m_pkVS->m_kInfo.m_bToon;
+	const bool bToon = (m_kStyle.m_fShadow > 0.0f || m_kStyle.m_fRim > 0.0f || m_kStyle.m_fHair > 0.0f) && m_pkVS->m_kInfo.m_bToon;
 	if (m_bShadow)
-		uiPixel = (uiPixel & NIDX12_PS_ALPHA_MASK) | NIDX12_PS_SHADOW;
+		uiPixel = (uiPixel & NIDX12_PS_ALPHA_MASK) | (m_pkVS->m_kInfo.m_bToon ? NIDX12_PS_SHADOW : NIDX12_PS_SCENERY);
 	else if (m_bOutline)
 		uiPixel |= NIDX12_PS_OUTLINE;
 	else if (bToon)
-		uiPixel |= NIDX12_PS_TOON;
+		uiPixel |= NIDX12_PS_TOON | (m_eKind == NIDX12_KIND_HAIR ? NIDX12_PS_HAIR : 0) | (m_eKind == NIDX12_KIND_FACE ? NIDX12_PS_FACE : 0);
+	else if (m_eKind == NIDX12_KIND_PLANT && (uiPixel & NIDX12_PS_ALPHA_MASK))
+		uiPixel |= NIDX12_PS_WIND;
 	// The outline is the inside of the larger object.
 	if (m_bWaterPass)
 		uiPixel = NIDX12_PS_WATER;
@@ -244,7 +246,8 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		return false;
 	NiDX12VertexVariant kVariant;
 	kVariant.m_uiClipPlanes = r[D3DRS_CLIPPLANEENABLE] & 0x3F;
-	kVariant.m_uiToon = m_bShadow ? 3 : (m_bOutline ? 2 : bToon);
+	kVariant.m_uiWind = (uiPixel & NIDX12_PS_WIND) != 0;
+	kVariant.m_uiToon = m_bShadow ? (kVS.m_bToon ? 3 : 0) : (m_bOutline ? 2 : bToon);
 	D3D12_INPUT_ELEMENT_DESC akInput[16] = {};
 	const UINT uiInputs = UINT(std::min<size_t>(kVS.m_kInputs.size(), 16));
 	for (UINT i = 0; i < uiInputs; ++i)
@@ -556,6 +559,8 @@ void NiDX12Device::BindConstants()
 		m_kMisc.m_afToon[0] = m_kStyle.m_fShadow;
 		m_kMisc.m_afToon[1] = m_kStyle.m_fShadowFrom;
 		m_kMisc.m_afToon[2] = m_kStyle.m_fShadowTo;
+	m_kMisc.m_afToon[3] = m_kStyle.m_fHair;
+	m_kMisc.m_afToonColor[3] = m_kStyle.m_fFace;
 		memcpy(m_kMisc.m_afToonColor, m_kStyle.m_afShadowColor, 12);
 		memcpy(m_kMisc.m_afRim, m_kStyle.m_afRimColor, 12);
 		m_kMisc.m_afRim[3] = m_kStyle.m_fRim;
@@ -719,7 +724,7 @@ HRESULT NiDX12Device::DrawPrimitive(D3DPRIMITIVETYPE eType, UINT uiStart, UINT u
 		m_uiDirty |= DIRTY_VERTICES;
 		return D3D_OK;
 	}
-	if (TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
+	if (!m_bScenery && TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
 		m_pkList->DrawInstanced(uiVertices, 1, uiStart, 0);
 	return D3D_OK;
 }
@@ -751,6 +756,14 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 	}
 	if (TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
 	{
+		if (m_bScenery)
+		{
+			// The characters are in the other map.
+			if (!m_pkVS->m_kInfo.m_bToon && m_uiTopologyType == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE &&
+				!m_auiRS[D3DRS_ALPHABLENDENABLE] && m_auiRS[D3DRS_ZENABLE] && m_auiRS[D3DRS_ZWRITEENABLE])
+				KeepDraw(m_kSceneryDraws, m_bShadow, uiVertices, uiInstances, uiStart, iBase);
+			return D3D_OK;
+		}
 		m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
 		if (m_bShadows && m_kStyle.m_fCast > 0.0f && Casts())
 			KeepDraw(m_kShadowDraws, m_bShadow, uiVertices, uiInstances, uiStart, iBase);

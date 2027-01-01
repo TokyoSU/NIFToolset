@@ -1594,14 +1594,52 @@ bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEn
 	return b;
 }
 
-bool NiDX12DrawLast(IDirect3DDevice9* pkDevice)
+bool NiDX12BeginScenery(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3])
 {
 	NiDX12Device* pk = nullptr;
 	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
 		return false;
-	const bool b = pk->DrawLast();
+	const bool b = pk->BeginScenery(afDirection, afCenter);
 	pk->Release();
 	return b;
+}
+
+void NiDX12EndScenery(IDirect3DDevice9* pkDevice)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return;
+	pk->EndScenery();
+	pk->Release();
+}
+
+bool NiDX12DrawLast(IDirect3DDevice9* pkDevice, const float afDirection[3])
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->DrawLast(afDirection);
+	pk->Release();
+	return b;
+}
+
+bool NiDX12BeginKind(IDirect3DDevice9* pkDevice, NiDX12Kind eKind, float fSeconds)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->BeginKind(eKind, fSeconds);
+	pk->Release();
+	return b;
+}
+
+void NiDX12EndKind(IDirect3DDevice9* pkDevice)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return;
+	pk->EndKind();
+	pk->Release();
 }
 
 bool NiDX12BeginWater(IDirect3DDevice9* pkDevice)
