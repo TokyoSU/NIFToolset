@@ -1561,6 +1561,27 @@ void NiDX12Device::SetStyle(const NiDX12Style& kStyle)
 	m_uiDirty |= DIRTY_MISC | DIRTY_PIPELINE;
 }
 
+void NiDX12Device::SetVeils(const float (*pafSpheres)[4], unsigned int uiCount)
+{
+	float aaf[NIDX12_VEILS][4] = {};
+	if (pafSpheres)
+		memcpy(aaf, pafSpheres, std::min<unsigned int>(uiCount, NIDX12_VEILS) * sizeof(aaf[0]));
+	if (!memcmp(aaf, m_kMisc.m_aafVeil, sizeof(aaf)))
+		return;
+	memcpy(m_kMisc.m_aafVeil, aaf, sizeof(aaf));
+	m_uiDirty |= DIRTY_MISC;
+}
+
+bool NiDX12SetVeils(IDirect3DDevice9* pkDevice, const float (*pafSpheres)[4], unsigned int uiCount)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	pk->SetVeils(pafSpheres, uiCount);
+	pk->Release();
+	return true;
+}
+
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle)
 {
 	NiDX12Device* pk = nullptr;

@@ -16,7 +16,7 @@ cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
 cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
 	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim;
-	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; };
+	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; float4 g_veil[8]; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -141,6 +141,7 @@ private:
 	void Declare();
 	void ReadNames(const uint32_t* puiComment, uint32_t uiSize);
 	void ToonPlace(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b);
+	void ToonFog(const uint32_t* puiToken, const std::string& a, const std::string& b);
 	void ToonLight(uint32_t uiTokenA, uint32_t uiTokenB, const std::string& a, const std::string& b);
 	void Texture(uint32_t uiOp, uint32_t uiToken);
 	void Matrix(uint32_t uiOp);
@@ -159,6 +160,7 @@ private:
 	int m_iDirection = -1;     // the registers of the first directional light
 	int m_iAmbient = -1, m_iDiffuse = -1;
 	int m_iViewProj = -1;      // or the view alone, with fog
+	int m_iFogColor = -1;      // of the pixels
 	bool m_bWorldSeen = false;
 	bool m_bSkinned = false;
 };
@@ -526,7 +528,7 @@ void Translator::Matrix(uint32_t uiOp)
 // The names of the constants, that the compiler of Direct3D 9 leaves in a comment.
 void Translator::ReadNames(const uint32_t* puiComment, uint32_t uiSize)
 {
-	if (m_kInfo.m_bPixel || uiSize < 8 || puiComment[0] != 0x42415443)  // CTAB
+	if (uiSize < 8 || puiComment[0] != 0x42415443)  // CTAB
 		return;
 	const char* pc = reinterpret_cast<const char*>(puiComment + 1);
 	const uint32_t uiBytes = (uiSize - 1) * 4, uiCount = puiComment[1 + 3], uiInfo = puiComment[1 + 4];
@@ -538,7 +540,12 @@ void Translator::ReadNames(const uint32_t* puiComment, uint32_t uiSize)
 		memcpy(aus, pc + uiInfo + i * 20 + 4, 6);
 		if (uiName >= uiBytes || aus[0] != 2 || !memchr(pc + uiName, 0, uiBytes - uiName))  // 2: float constants
 			continue;
-		if (!strcmp(pc + uiName, "g_DirWorldDirection0"))
+		if (m_kInfo.m_bPixel)
+		{
+			if (!strcmp(pc + uiName, "g_FogColor"))
+				m_iFogColor = aus[1];
+		}
+		else if (!strcmp(pc + uiName, "g_DirWorldDirection0"))
 			m_iDirection = aus[1];
 		else if (!strcmp(pc + uiName, "g_DirAmbient0"))
 			m_iAmbient = aus[1];
@@ -591,6 +598,21 @@ void Translator::ToonPlace(uint32_t uiTokenA, uint32_t uiTokenB, const std::stri
 	m_kInfo.m_kBody += "#ifdef NI_TOON\n";
 	Line("o.toonV = float4(g_eye.xyz - (" + (Is(uiTokenA) ? b : a) + ").xyz, 1);");
 	m_kInfo.m_kBody += "#endif\n";
+}
+
+// The fog of the shader, taken where it is mixed (color * factor + color of the fog): the effects go under it.
+void Translator::ToonFog(const uint32_t* puiToken, const std::string& a, const std::string& b)
+{
+	auto Input = [](uint32_t t) { return TypeOf(t) == D3DSPR_INPUT; };
+	if (m_iFogColor < 0 || TypeOf(puiToken[2]) != D3DSPR_CONST || int(puiToken[2] & D3DSP_REGNUM_MASK) != m_iFogColor ||
+		(puiToken[2] & D3DSP_SRCMOD_MASK) || Input(puiToken[0]) == Input(puiToken[1]))
+		return;
+	m_kInfo.m_kBody += R"(#ifdef NI_TOON
+)";
+	Line("toonFog = (" + (Input(puiToken[0]) ? a : b) + ").x;");
+	Line(Format("toonFogColor = pc[%d].rgb;", m_iFogColor));
+	m_kInfo.m_kBody += R"(#endif
+)";
 }
 
 bool Translator::Run()
@@ -683,6 +705,8 @@ bool Translator::Run()
 			ToonLight(auiToken[0], auiToken[1], s[0], s[1]);
 		else if (uiOp == D3DSIO_DP4)
 			ToonPlace(auiToken[0], auiToken[1], s[0], s[1]);
+		else if (uiOp == D3DSIO_MAD)
+			ToonFog(auiToken, s[0], s[1]);
 		const std::string &a = s[0], &b = s[1], &c = s[2];
 		switch (uiOp)
 		{
@@ -838,6 +862,22 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 		s += "\to.v0 = saturate(o.v0); o.v1 = saturate(o.v1);\n";
 	if (!kInfo.m_bFogOut && kInfo.m_uiMajor < 3)
 		s += "\to.v12.x = 1.0f;\n";
+	// How much of the effects is left behind the storms: the length of the look inside each of them, from the camera.
+	if (kVariant.m_uiToon)
+		s += R"(	{
+		float veil = 1.0f;
+		float3 look = -o.toonV.xyz;
+		float far = length(look);
+		for (uint k = 0; k < 8 && o.toonV.w > 0.0f && far > 0.0f && g_veil[k].w > 0.0f; ++k)
+		{
+			float3 from = g_eye.xyz - g_veil[k].xyz;
+			float b = dot(from, look) / far, d = b * b - dot(from, from) + g_veil[k].w * g_veil[k].w;
+			if (d > 0.0f)
+				veil -= max(min(sqrt(d) - b, far) - max(-sqrt(d) - b, 0.0f), 0.0f) / g_veil[k].w;
+		}
+		o.toonN.w = saturate(veil);
+	}
+)";
 	// The outline: moved along the normal on the screen, and a little away from the camera, so that only what is around the
 	// object is seen. g_outX, g_outY: the normal to the screen, and the depth from the distance (w).
 	// g_out: width, distance where it shrinks, how far it is pushed.
@@ -850,7 +890,7 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 		float far = o.pos.w + g_out.z;
 		o.pos.z = (g_outX.w + g_outY.w / far) * o.pos.w;
 		o.pos.xy += dir * width * 2.0f * pixel * o.pos.w;
-		if (width < 0.35f)
+		if (width < 0.35f || o.toonN.w < 0.02f)
 			o.pos = float4(0, 0, -1, 1);
 	}
 )";
@@ -871,23 +911,31 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 		s += "\tdiscard;\n";
 	else if (uiFunc && uiFunc != D3DCMP_ALWAYS)
 		s += std::string("\tif (!(color.a ") + s_apc[uiFunc] + " g_alphaRef)) discard;\n";
+	const bool bToon = (uiVariant & (NIDX12_PS_OUTLINE | NIDX12_PS_TOON)) != 0;
+	if (bToon)
+		s += R"(	color.rgb -= toonFogColor * (1.0f - toonFog);
+)";
 	if (uiVariant & NIDX12_PS_OUTLINE)
-		s += "\tcolor.rgb *= g_outColor.rgb;\n";
+		s += R"(	color.rgb *= lerp(float3(1, 1, 1), g_outColor.rgb, i.toonN.w);
+)";
 	// g_toon: strength, and where the shadow starts and ends on the half circle of the light.
 	// g_rim: color, strength; more on the side of the light, and mostly in the color of the texture. Both effects fade
-	// with the distance, as they come after the fog of the shader.
+	// with the distance, behind the storms, and go under the fog of the shader.
 	if (uiVariant & NIDX12_PS_TOON)
 		s += R"(	{
-		float near = i.toonV.w > 0.0f ? saturate(1.0f - length(i.toonV.xyz) / 150.0f) : 1.0f;
+		float near = i.toonV.w > 0.0f ? saturate(1.0f - length(i.toonV.xyz) / 150.0f) * i.toonN.w : 1.0f;
 		float3 shade = lerp(float3(1, 1, 1), g_toonColor.rgb, g_toon.x * near);
 		color.rgb *= lerp(shade, float3(1, 1, 1), smoothstep(g_toon.y, g_toon.z, i.toon.x * 0.5f + 0.5f));
 		if (i.toonV.w > 0.0f)
 		{
 			float rim = 1.0f - saturate(dot(normalize(i.toonN.xyz), normalize(i.toonV.xyz)));
 			rim = pow(rim, 2.5f) * lerp(0.6f, 1.0f, smoothstep(-0.2f, 0.6f, i.toon.x)) * g_rim.w * near;
-			color.rgb += g_rim.rgb * rim * i.toon.y * (color.rgb * 1.5f + 0.25f);
+			color.rgb += g_rim.rgb * rim * i.toon.y * (color.rgb * 1.5f + 0.25f * toonFog);
 		}
 	}
+)";
+	if (bToon)
+		s += R"(	color.rgb += toonFogColor * (1.0f - toonFog);
 )";
 	// g_fog: start, end, density
 	const char* pcFactor = nullptr;
@@ -929,6 +977,9 @@ std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant)
 			s += Format("\toC%u = 0;\n", n);
 	if (bDepth)
 		s += "\toDepth = i.pos.z;\n";
+	if (uiVariant & (NIDX12_PS_TOON | NIDX12_PS_OUTLINE))
+		s += R"(	float toonFog = 1.0f; float3 toonFogColor = 0;
+)";
 	s += kInfo.m_kBody;
 	if (kInfo.m_uiMajor < 2)
 		s += "\toC0 = r0;\n";

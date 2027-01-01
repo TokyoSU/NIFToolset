@@ -408,6 +408,7 @@ public:
 	std::atomic<uint32_t> m_uiEpoch{ 1 };  // grows when the content or the place of a resource changes
 	NiDX12Stats m_kStats, m_kLastStats;
 	void SetStyle(const NiDX12Style& kStyle);
+	void SetVeils(const float (*pafSpheres)[4], unsigned int uiCount);
 	bool m_bTearing = false;
 
 private:
@@ -490,6 +491,7 @@ private:
 		int m_aaiVS[16][4]; int m_aaiPS[16][4]; uint32_t m_auiBool[4]; float m_afFogColor[4]; float m_afFog[4];
 		float m_aafClip[6][4]; float m_afToon[4]; float m_afToonColor[4]; float m_afEye[4]; float m_afRim[4];
 		float m_afOutX[4]; float m_afOutY[4]; float m_afOut[4]; float m_afOutColor[4];
+		float m_aafVeil[NIDX12_VEILS][4];
 	} m_kMisc = {};
 	NiDX12Surface* m_apkRT[4] = {};
 	NiDX12Surface* m_pkDS = nullptr;

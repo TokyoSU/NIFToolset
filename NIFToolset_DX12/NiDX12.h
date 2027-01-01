@@ -55,6 +55,10 @@ struct NiDX12Style
 	float m_afOutlineColor[3] = { 0.36f, 0.28f, 0.36f };
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
+// The storms and the mists (blended particles, drawn after the objects): at most NIDX12_VEILS spheres, x y z and radius.
+// The effects of the style fade behind them: else they would show who is hidden in a storm. 0 spheres: none.
+enum { NIDX12_VEILS = 8 };
+bool NiDX12SetVeils(IDirect3DDevice9* pkDevice, const float (*pafSpheres)[4], unsigned int uiCount);
 
 bool NiDX12GetStats(IDirect3DDevice9* pkDevice, NiDX12Stats& kStats);
 bool NiDX12GetNative(IDirect3DDevice9* pkDevice, NiDX12Native& kNative);
