@@ -505,10 +505,10 @@ bool NiDX12Device::CastShadows(float fFogStart, float fFogEnd)
 	const XMMATRIX kProjection = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_PROJECTION]));
 	XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(k.m_aafInverse), XMMatrixInverse(nullptr, kView * kProjection));
 	memcpy(k.m_aafLight, m_kMisc.m_aafLight, sizeof(k.m_aafLight));
-	memcpy(k.m_afColor, m_kStyle.m_afCastColor, 12);
-	k.m_afColor[3] = bCast ? m_kStyle.m_fCast : 0.0f;
+	memcpy(k.m_afColor, m_kDay.m_afShadowColor, 12);
+	k.m_afColor[3] = bCast ? m_kStyle.m_fCast * m_kDay.m_fShadow : 0.0f;
 	memcpy(k.m_aafScenery, m_aafScenery, sizeof(k.m_aafScenery));
-	k.m_afScenery[0] = bScenery ? m_kStyle.m_fScenery : 0.0f;
+	k.m_afScenery[0] = bScenery ? m_kStyle.m_fScenery * m_kDay.m_fShadow : 0.0f;
 	k.m_afScenery[1] = float(m_kSceneryMap.m_uiSize);
 	k.m_afScenery[2] = 0.10f * std::sqrt(m_aafScenery[2][0] * m_aafScenery[2][0] + m_aafScenery[2][1] * m_aafScenery[2][1] +
 		m_aafScenery[2][2] * m_aafScenery[2][2]);  // in the units of the scene

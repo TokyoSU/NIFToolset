@@ -58,26 +58,39 @@ float4 main(float4 p : SV_Position) : SV_Target
 bool NiDX12Device::DrawRays(NiDX12Image& kPicture, const float afDirection[3])
 {
 	using namespace DirectX;
-	if (!m_pkDS || !m_pkDS->m_pkImage->m_pkResource)
+	if (!m_pkDS || !m_pkDS->m_pkImage->m_pkResource || m_kDay.m_fRays <= 0.0f)
 		return false;
 	NiDX12Image& kDepth = *m_pkDS->m_pkImage;
 	const XMMATRIX kView = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_VIEW]));
 	const XMMATRIX kProjection = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_PROJECTION]));
-	XMFLOAT4 s, v;
-	// Never higher than 30 degrees: the camera looks down and would not see it.
+	const float fWidth = float(kPicture.m_uiWidth), fHeight = float(kPicture.m_uiHeight);
 	const float fFlat = std::sqrt(afDirection[0] * afDirection[0] + afDirection[1] * afDirection[1]);
-	const XMVECTOR kSun = XMVector3Normalize(XMVectorSet(-afDirection[0], -afDirection[1], std::min(-afDirection[2], 0.58f * fFlat), 0.0f));
-	XMStoreFloat4(&v, XMVector4Transform(kSun, kView));
-	XMStoreFloat4(&s, XMVector4Transform(kSun, kView * kProjection));
+	// Where it is on the picture. High above it, it is brought down toward the edge, to 30 degrees at the lowest: the rays
+	// of a high sun would never be seen.
+	XMFLOAT4 s, v;
+	float fX = 0.0f, fY = 0.0f, fOut = 0.0f, fUp = -afDirection[2];
+	for (int i = 0; ; ++i)
+	{
+		const XMVECTOR kSun = XMVector3Normalize(XMVectorSet(-afDirection[0], -afDirection[1], fUp, 0.0f));
+		XMStoreFloat4(&v, XMVector4Transform(kSun, kView));
+		XMStoreFloat4(&s, XMVector4Transform(kSun, kView * kProjection));
+		if (s.w > 0.01f)
+		{
+			fX = (s.x / s.w * 0.5f + 0.5f) * fWidth;
+			fY = (0.5f - s.y / s.w * 0.5f) * fHeight;
+			fOut = std::max(std::max(-fX, fX - fWidth), std::max(-fY, fY - fHeight));
+		}
+		if (i == 24 || fUp <= 0.58f * fFlat || (s.w > 0.01f && fY > -0.3f * fHeight))
+			break;
+		fUp = std::max(fUp * 0.94f, 0.58f * fFlat);
+	}
 	// Behind the camera or too far on its side there is nothing.
 	const float fFront = std::min((std::fabs(v.z) - 0.1f) / 0.3f, 1.0f);
-	if (s.w <= 0.0f || fFront <= 0.0f)
+	if (s.w <= 0.01f || fFront <= 0.0f)
 		return false;
 	struct { float m_afSun[4], m_afSize[4], m_afColor[4]; uint32_t m_auiTextures[4]; } k = {};
-	const float fWidth = float(kPicture.m_uiWidth), fHeight = float(kPicture.m_uiHeight);
-	k.m_afSun[0] = (s.x / s.w * 0.5f + 0.5f) * fWidth;
-	k.m_afSun[1] = (0.5f - s.y / s.w * 0.5f) * fHeight;
-	const float fOut = std::max(std::max(-k.m_afSun[0], k.m_afSun[0] - fWidth), std::max(-k.m_afSun[1], k.m_afSun[1] - fHeight));
+	k.m_afSun[0] = fX;
+	k.m_afSun[1] = fY;
 	if (fOut > fHeight * 1.6f || !NewPassImage(m_pkRays, std::max(kPicture.m_uiWidth / 2, 1u), std::max(kPicture.m_uiHeight / 2, 1u),
 		D3DFMT_A16B16G16R16F))
 		return false;
@@ -85,8 +98,8 @@ bool NiDX12Device::DrawRays(NiDX12Image& kPicture, const float afDirection[3])
 	k.m_afSize[1] = fHeight;
 	k.m_afSize[2] = float(m_pkRays->m_uiWidth);
 	k.m_afSize[3] = float(m_pkRays->m_uiHeight);
-	memcpy(k.m_afColor, m_kStyle.m_afRaysColor, 12);
-	k.m_afColor[3] = m_kStyle.m_fRays * 1.1f * fFront;
+	memcpy(k.m_afColor, m_kDay.m_afRaysColor, 12);
+	k.m_afColor[3] = m_kStyle.m_fRays * m_kDay.m_fRays * 1.1f * fFront;
 	static const std::string s_kFrom = std::string(COMMON) + RAYS, s_kOn = std::string(COMMON) + RAYS_ON;
 	kDepth.Barrier(D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 	m_pkList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

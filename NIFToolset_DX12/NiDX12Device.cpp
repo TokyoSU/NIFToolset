@@ -1682,6 +1682,16 @@ bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle)
 	return true;
 }
 
+bool NiDX12SetDay(IDirect3DDevice9* pkDevice, const NiDX12Day& kDay)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	pk->SetDay(kDay);
+	pk->Release();
+	return true;
+}
+
 bool NiDX12GetStats(IDirect3DDevice9* pkDevice, NiDX12Stats& kStats)
 {
 	NiDX12Device* pk = nullptr;

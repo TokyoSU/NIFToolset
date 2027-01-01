@@ -408,6 +408,7 @@ public:
 	std::atomic<uint32_t> m_uiEpoch{ 1 };  // grows when the content or the place of a resource changes
 	NiDX12Stats m_kStats, m_kLastStats;
 	void SetStyle(const NiDX12Style& kStyle);
+	void SetDay(const NiDX12Day& kDay) { m_kDay = kDay; }
 	bool BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius);
 	bool CastShadows(float fFogStart, float fFogEnd);
 	bool DrawLast(const float afDirection[3]);
@@ -531,6 +532,7 @@ private:
 	NiDX12TextureOf<IDirect3DCubeTexture9>* m_pkDefaultCube = nullptr;
 	bool m_bInScene = false;
 	NiDX12Style m_kStyle;
+	NiDX12Day m_kDay;
 	bool m_bOutline = false;               // the second drawing of an object
 	bool SelectOutline();
 	// The objects that cast a shadow, kept as they were drawn (NiDX12Shadow.cpp).

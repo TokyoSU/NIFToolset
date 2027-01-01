@@ -56,7 +56,6 @@ struct NiDX12Style
 	// Shadows of the same objects on the others: 0 = none, 1 = the whole color. Between NiDX12BeginShadows and
 	// NiDX12CastShadows only.
 	float m_fCast = 0.0f;
-	float m_afCastColor[3] = { 0.30f, 0.28f, 0.45f };
 	// How fine these shadows are: 1 = a map of 1024 x 1024 points (4 MB), 2 = 2048 (16 MB), 3 = 4096 (64 MB).
 	unsigned int m_uiCastQuality = 2;
 	// Shadows of the scenery, on everything: 0 = none, 1 = the whole color. Between NiDX12BeginShadows and
@@ -80,11 +79,19 @@ struct NiDX12Style
 	float m_fWind = 0.0f;
 	// The rays of the sun between the objects, by NiDX12DrawLast: 0 = none.
 	float m_fRays = 0.0f;
-	float m_afRaysColor[3] = { 1.0f, 0.93f, 0.78f };
 	// Reflections, small waves, lights of the sun and foam on what is drawn between NiDX12BeginWater and NiDX12EndWater.
 	float m_fWater = 0.0f;
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
+// The hour of the day: how strong the shadows on the ground and the rays are (1: as in the style), and their colors.
+struct NiDX12Day
+{
+	float m_fShadow = 1.0f;
+	float m_afShadowColor[3] = { 0.30f, 0.28f, 0.45f };
+	float m_fRays = 1.0f;
+	float m_afRaysColor[3] = { 1.0f, 0.93f, 0.78f };
+};
+bool NiDX12SetDay(IDirect3DDevice9* pkDevice, const NiDX12Day& kDay);
 // Around the drawing of the opaque objects: from Begin on, the skinned ones are kept; Cast then darkens what is behind them
 // on the way of the light. afDirection: of the light, afCenter and fRadius: where there are shadows, fFogStart and
 // fFogEnd: the distances where they fade. The ambient occlusion is drawn by Cast too. False without m_fCast and
