@@ -1594,6 +1594,36 @@ bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEn
 	return b;
 }
 
+bool NiDX12DrawBloom(IDirect3DDevice9* pkDevice)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->DrawBloom();
+	pk->Release();
+	return b;
+}
+
+bool NiDX12BeginWater(IDirect3DDevice9* pkDevice)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->BeginWater();
+	pk->Release();
+	return b;
+}
+
+bool NiDX12EndWater(IDirect3DDevice9* pkDevice, const float afDirection[3], float fSeconds, float fFogStart, float fFogEnd)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->EndWater(afDirection, fSeconds, fFogStart, fFogEnd);
+	pk->Release();
+	return b;
+}
+
 bool NiDX12SetVeils(IDirect3DDevice9* pkDevice, const float (*pafSpheres)[4], unsigned int uiCount)
 {
 	NiDX12Device* pk = nullptr;

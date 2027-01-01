@@ -136,10 +136,11 @@ void Cross(const float* a, const float* b, float* c)
 	c[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-bool HasStencil(const NiDX12Surface* pk)
+}
+
+bool NiDX12Device::HasStencil(const NiDX12Surface* pk)
 {
 	return pk && pk->m_pkImage->m_pkResource && pk->m_pkImage->m_pkFormat->m_eDepth == DXGI_FORMAT_D24_UNORM_S8_UINT;
-}
 }
 
 UINT NiDX12Device::ShadowQuality() const
@@ -200,15 +201,16 @@ void NiDX12Device::MarkObject()
 		m_pkList->OMSetStencilRef(m_uiStencilRef = ui);
 }
 
-void NiDX12Device::KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase)
+// Kept as it was drawn, with the pipeline of another pass.
+void NiDX12Device::KeepDraw(std::vector<ShadowDraw>& kDraws, bool& bPass, UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase)
 {
-	m_bShadow = true;
+	bPass = true;
 	const bool bOk = SelectPipeline(m_uiTopologyType);
-	m_bShadow = false;
+	bPass = false;
 	m_uiDirty |= DIRTY_PIPELINE;
 	if (!bOk)
 		return;
-	ShadowDraw& k = m_kShadowDraws.emplace_back();
+	ShadowDraw& k = kDraws.emplace_back();
 	k.m_pkPipeline = m_pkPipeline;
 	memcpy(k.m_akVertices, m_akVertexViews, sizeof(k.m_akVertices));
 	k.m_kIndices = m_kIndexView;
@@ -281,7 +283,7 @@ bool NiDX12Device::NewPassImage(NiDX12Image*& pk, UINT uiWidth, UINT uiHeight, D
 	return pk->Create();
 }
 
-ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil)
+ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil, const char* pcPixel)
 {
 	const uint32_t uiVariant = ePass == PASS_CAST ? m_uiShadowQuality : 0;
 	const auto kNew = m_kPassPipelines.try_emplace(((uint32_t(eFormat) * 2 + bStencil) * PASSES + ePass) * SHADOW_QUALITIES + uiVariant,
@@ -291,11 +293,11 @@ ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat,
 		return pk;
 	std::vector<uint8_t> kVS, kPS;
 	bool bNew;
-	std::string kError, kSource = PASS_PS;
+	std::string kError, kSource = pcPixel ? pcPixel : PASS_PS;
 	if (ePass == PASS_CAST)
 		kSource += "static const float port_size = " + std::to_string(QUALITIES[uiVariant].m_uiSize) +
 			".0f;\nstatic const int REACH = " + std::to_string(QUALITIES[uiVariant].m_iReach) + ";" + CAST_PS;
-	else
+	else if (!pcPixel)
 		kSource += ePass == PASS_OCCLUSION ? OCCLUSION_PS : OCCLUSION_ON_PS;
 	if (!NiDX12Compile(CAST_VS, "vs_5_1", kVS, bNew, kError) || !NiDX12Compile(kSource, "ps_5_1", kPS, bNew, kError))
 	{
@@ -312,9 +314,14 @@ ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat,
 	k.NumRenderTargets = 1;
 	k.RTVFormats[0] = eFormat;
 	D3D12_RENDER_TARGET_BLEND_DESC& b = k.BlendState.RenderTarget[0];
-	b.BlendEnable = ePass != PASS_OCCLUSION;
+	b.BlendEnable = ePass != PASS_OCCLUSION && ePass != PASS_BLOOM_FIRST && ePass != PASS_BLOOM_DOWN;
 	b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ZERO;
 	b.DestBlend = D3D12_BLEND_SRC_COLOR;
+	if (ePass == PASS_BLOOM_UP || ePass == PASS_BLOOM_ON)
+	{
+		b.SrcBlend = ePass == PASS_BLOOM_UP ? D3D12_BLEND_ONE : D3D12_BLEND_INV_DEST_COLOR;  // on the picture, never above white
+		b.DestBlend = D3D12_BLEND_ONE;
+	}
 	b.DestBlendAlpha = D3D12_BLEND_ONE;
 	b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
 	b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
@@ -335,6 +342,40 @@ ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat,
 	return pk;
 }
 
+void NiDX12Device::Replay(const std::vector<ShadowDraw>& kDraws, D3D12_GPU_VIRTUAL_ADDRESS uiPixelConstants)
+{
+	for (const ShadowDraw& d : kDraws)
+	{
+		m_pkList->SetPipelineState(d.m_pkPipeline);
+		m_pkList->IASetPrimitiveTopology(d.m_eTopology);
+		m_pkList->IASetVertexBuffers(0, VERTEX_SLOTS, d.m_akVertices);
+		m_pkList->IASetIndexBuffer(&d.m_kIndices);
+		m_pkList->SetGraphicsRoot32BitConstants(0, 16, d.m_auiRoot, 0);
+		for (UINT i = 0; i < 3; ++i)
+			m_pkList->SetGraphicsRootConstantBufferView(i + 1, i == 1 && uiPixelConstants ? uiPixelConstants : d.m_auiConstants[i]);
+		m_pkList->DrawIndexedInstanced(d.m_uiVertices, d.m_uiInstances, d.m_uiStart, d.m_iBase, 0);
+	}
+	m_kStats.m_uiDraws += uint32_t(kDraws.size());
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE NiDX12Device::ReadDepth(NiDX12Image& kDepth)
+{
+	if (m_pkReadDepth != kDepth.m_pkResource)
+	{
+		if (m_uiReadDepth != UINT32_MAX)
+			TrashDepth(m_uiReadDepth);
+		m_uiReadDepth = NewDepth();
+		m_pkReadDepth = kDepth.m_pkResource;
+		D3D12_DEPTH_STENCIL_VIEW_DESC d = {};
+		d.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		d.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+		d.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH | D3D12_DSV_FLAG_READ_ONLY_STENCIL;
+		m_pkD3D12->CreateDepthStencilView(m_pkReadDepth, &d, DepthHandle(m_uiReadDepth));
+	}
+	kDepth.Barrier(D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	return DepthHandle(m_uiReadDepth);
+}
+
 // Seen from the light.
 void NiDX12Device::DrawShadowMap()
 {
@@ -348,18 +389,7 @@ void NiDX12Device::DrawShadowMap()
 	const D3D12_RECT kAll = { 0, 0, LONG(m_uiShadowSize), LONG(m_uiShadowSize) };
 	m_pkList->RSSetViewports(1, &kMap);
 	m_pkList->RSSetScissorRects(1, &kAll);
-	for (const ShadowDraw& d : m_kShadowDraws)
-	{
-		m_pkList->SetPipelineState(d.m_pkPipeline);
-		m_pkList->IASetPrimitiveTopology(d.m_eTopology);
-		m_pkList->IASetVertexBuffers(0, VERTEX_SLOTS, d.m_akVertices);
-		m_pkList->IASetIndexBuffer(&d.m_kIndices);
-		m_pkList->SetGraphicsRoot32BitConstants(0, 16, d.m_auiRoot, 0);
-		for (UINT i = 0; i < 3; ++i)
-			m_pkList->SetGraphicsRootConstantBufferView(i + 1, d.m_auiConstants[i]);
-		m_pkList->DrawIndexedInstanced(d.m_uiVertices, d.m_uiInstances, d.m_uiStart, d.m_iBase, 0);
-	}
-	m_kStats.m_uiDraws += uint32_t(m_kShadowDraws.size());
+	Replay(m_kShadowDraws);
 	m_kShadowDraws.clear();
 	std::swap(kBarrier.Transition.StateBefore, kBarrier.Transition.StateAfter);
 	m_pkList->ResourceBarrier(1, &kBarrier);
@@ -417,20 +447,9 @@ bool NiDX12Device::CastShadows(float fFogStart, float fFogEnd)
 	k.m_afOcclusion[0] = m_kStyle.m_fOcclusionRadius;
 	k.m_afOcclusion[1] = 0.5f * k.m_afPort[3] * std::fabs(XMVectorGetY(kProjection.r[1]));  // points for one unit at one unit
 	memcpy(puc, &k, sizeof(k));
-	if (bStencil && m_pkReadDepth != kDepth.m_pkResource)
-	{
-		if (m_uiReadDepth != UINT32_MAX)
-			TrashDepth(m_uiReadDepth);
-		m_uiReadDepth = NewDepth();
-		m_pkReadDepth = kDepth.m_pkResource;
-		D3D12_DEPTH_STENCIL_VIEW_DESC d = {};
-		d.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-		d.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-		d.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH | D3D12_DSV_FLAG_READ_ONLY_STENCIL;
-		m_pkD3D12->CreateDepthStencilView(m_pkReadDepth, &d, DepthHandle(m_uiReadDepth));
-	}
-	kDepth.Barrier(D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-	const D3D12_CPU_DESCRIPTOR_HANDLE hDepth = bStencil ? DepthHandle(m_uiReadDepth) : D3D12_CPU_DESCRIPTOR_HANDLE{};
+	const D3D12_CPU_DESCRIPTOR_HANDLE hDepth = bStencil ? ReadDepth(kDepth) : D3D12_CPU_DESCRIPTOR_HANDLE{};
+	if (!bStencil)
+		kDepth.Barrier(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 	const D3D12_VIEWPORT v = { k.m_afPort[0], k.m_afPort[1], k.m_afPort[2], k.m_afPort[3], 0.0f, 1.0f };
 	const D3D12_RECT r = { LONG(m_kViewport.X), LONG(m_kViewport.Y), LONG(m_kViewport.X + m_kViewport.Width),
 		LONG(m_kViewport.Y + m_kViewport.Height) };

@@ -41,7 +41,8 @@ enum NiDX12PixelVariant : uint32_t
 	NIDX12_PS_FOG_EXP2 = 0x100,
 	NIDX12_PS_TOON = 0x200,       // the soft shadows and the edges of the characters
 	NIDX12_PS_OUTLINE = 0x400,    // their second drawing, larger and dark
-	NIDX12_PS_SHADOW = 0x800      // their drawing from the light: the alpha test alone
+	NIDX12_PS_SHADOW = 0x800,     // their drawing from the light: the alpha test alone
+	NIDX12_PS_WATER = 0x1000      // the second drawing of the water, a shader of its own
 };
 
 struct NiDX12VertexVariant
@@ -60,6 +61,7 @@ std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant);
 
 // The part common to all the shaders: constants, textures, what goes from the vertices to the pixels.
 extern const char* const NIDX12_HLSL_COMMON;
+extern const char* const NIDX12_WATER_PS;
 // The end of a pixel shader: alpha test and fog on "color".
 std::string NiDX12PixelEnd(uint32_t uiVariant);
 

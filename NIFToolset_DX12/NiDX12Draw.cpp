@@ -172,6 +172,8 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	else if (bToon)
 		uiPixel |= NIDX12_PS_TOON;
 	// The outline is the inside of the larger object.
+	if (m_bWaterPass)
+		uiPixel = NIDX12_PS_WATER;
 	const DWORD uiCull = !m_bOutline ? r[D3DRS_CULLMODE] : (r[D3DRS_CULLMODE] == D3DCULL_CW ? D3DCULL_CCW : D3DCULL_CW);
 	auiKey[n++] = uiInstanced | (uiTopologyType << 16) | (r[D3DRS_CLIPPLANEENABLE] & 0x3F) << 20;
 	auiKey[n++] = uiPixel;
@@ -294,7 +296,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	};
 	const NiDX12Code* pkV = Code(m_pkVS, NiDX12Hash(&kVariant, sizeof(kVariant)),
 		[&] { return NiDX12VertexHLSL(kVS, kVariant); }, "vs_5_1");
-	const NiDX12Code* pkP = Code(m_pkPS, uiPixel, [&] { return NiDX12PixelHLSL(kPS, uiPixel); }, "ps_5_1");
+	const NiDX12Code* pkP = Code(m_pkPS, uiPixel, [&] { return m_bWaterPass ? std::string(NIDX12_WATER_PS) : NiDX12PixelHLSL(kPS, uiPixel); }, "ps_5_1");
 	if (!pkV || !pkP)
 		return false;
 
@@ -373,6 +375,20 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		d.DepthEnable = TRUE;
 		d.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
 		d.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+	}
+	if (m_bWaterPass)
+	{
+		k.NumRenderTargets = 1;
+		D3D12_RENDER_TARGET_BLEND_DESC& b = k.BlendState.RenderTarget[0];
+		b.BlendEnable = TRUE;
+		b.SrcBlend = D3D12_BLEND_ONE;
+		b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+		b.SrcBlendAlpha = D3D12_BLEND_ZERO;
+		b.DestBlendAlpha = D3D12_BLEND_ONE;
+		b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+		b.RenderTargetWriteMask = 7;
+		d.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+		d.StencilEnable = FALSE;
 	}
 	const HRESULT hr = m_pkD3D12->CreateGraphicsPipelineState(&k, IID_PPV_ARGS(&pkPipeline));
 	if (FAILED(hr))
@@ -737,7 +753,9 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 	{
 		m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
 		if (m_bShadows && m_kStyle.m_fCast > 0.0f && Casts())
-			KeepShadow(uiVertices, uiInstances, uiStart, iBase);
+			KeepDraw(m_kShadowDraws, m_bShadow, uiVertices, uiInstances, uiStart, iBase);
+		if (m_bWater && m_uiTopologyType == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)
+			KeepDraw(m_kWaterDraws, m_bWaterPass, uiVertices, uiInstances, uiStart, iBase);
 		if (SelectOutline())
 			m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
 	}

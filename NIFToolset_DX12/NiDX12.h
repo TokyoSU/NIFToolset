@@ -64,6 +64,11 @@ struct NiDX12Style
 	float m_fOcclusion = 0.0f;
 	float m_fOcclusionRadius = 1.5f;       // in the units of the scene
 	float m_afOcclusionColor[3] = { 0.30f, 0.26f, 0.38f };
+	// A soft glow around what is bright, drawn by NiDX12DrawBloom: 0 = none; the brightness where it starts and is whole.
+	float m_fBloom = 0.0f;
+	float m_fBloomFrom = 0.6f, m_fBloomTo = 1.0f;
+	// Reflections, small waves, lights of the sun and foam on what is drawn between NiDX12BeginWater and NiDX12EndWater.
+	float m_fWater = 0.0f;
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 // Around the drawing of the opaque objects: from Begin on, the skinned ones are kept; Cast then darkens what is behind them
@@ -72,6 +77,12 @@ bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 // m_fOcclusion, or with Direct3D 9.
 bool NiDX12BeginShadows(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3], float fRadius);
 bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEnd);
+// Once the scene is drawn and before the interface. False without m_fBloom or with Direct3D 9.
+bool NiDX12DrawBloom(IDirect3DDevice9* pkDevice);
+// Around the drawing of the surfaces of the water, after all that is under it. afDirection: of the light. False without
+// m_fWater or with Direct3D 9.
+bool NiDX12BeginWater(IDirect3DDevice9* pkDevice);
+bool NiDX12EndWater(IDirect3DDevice9* pkDevice, const float afDirection[3], float fSeconds, float fFogStart, float fFogEnd);
 // The storms and the mists (blended particles, drawn after the objects): at most NIDX12_VEILS spheres, x y z and radius.
 // The effects of the style fade behind them: else they would show who is hidden in a storm. 0 spheres: none.
 enum { NIDX12_VEILS = 8 };

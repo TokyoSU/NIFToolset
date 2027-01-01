@@ -410,6 +410,9 @@ public:
 	void SetStyle(const NiDX12Style& kStyle);
 	bool BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius);
 	bool CastShadows(float fFogStart, float fFogEnd);
+	bool DrawBloom();
+	bool BeginWater();
+	bool EndWater(const float afDirection[3], float fSeconds, float fFogStart, float fFogEnd);
 	void SetVeils(const float (*pafSpheres)[4], unsigned int uiCount);
 	bool m_bTearing = false;
 
@@ -539,17 +542,25 @@ private:
 		INT m_iBase;
 	};
 	bool Casts() const;
-	void KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase);
+	void KeepDraw(std::vector<ShadowDraw>& kDraws, bool& bPass, UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase);
+	void Replay(const std::vector<ShadowDraw>& kDraws, D3D12_GPU_VIRTUAL_ADDRESS uiPixelConstants = 0);
+	static bool HasStencil(const NiDX12Surface* pk);
+	D3D12_CPU_DESCRIPTOR_HANDLE ReadDepth(NiDX12Image& kDepth);   // to test and read it at the same time
 	void MarkObject();
 	UINT ShadowQuality() const;            // from 0
 	bool CreateShadowMap();
-	enum Pass : uint32_t { PASS_CAST, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASSES };   // on the whole picture
-	ID3D12PipelineState* PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil);
+	enum Pass : uint32_t { PASS_CAST, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASS_BLOOM_FIRST, PASS_BLOOM_DOWN,
+		PASS_BLOOM_UP, PASS_BLOOM_ON, PASSES };   // on the whole picture
+	ID3D12PipelineState* PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil, const char* pcPixel = nullptr);
 	void DrawShadowMap();
 	bool NewPassImage(NiDX12Image*& pk, UINT uiWidth, UINT uiHeight, D3DFORMAT eFormat);
 	std::vector<ShadowDraw> m_kShadowDraws;
 	bool m_bShadows = false;               // between Begin and Cast
 	bool m_bShadow = false;                // the drawing from the light is chosen
+	std::vector<ShadowDraw> m_kWaterDraws; // the surfaces of the water, drawn twice (NiDX12Water.cpp)
+	bool m_bWater = false;                 // between Begin and End
+	bool m_bWaterPass = false;             // their second drawing is chosen
+	NiDX12Image* m_pkWaterPicture = nullptr;
 	uint32_t m_uiStencilRef = 0;           // given to the list
 	D3D12_VERTEX_BUFFER_VIEW m_akVertexViews[VERTEX_SLOTS] = {};
 	D3D12_INDEX_BUFFER_VIEW m_kIndexView = {};
@@ -562,6 +573,8 @@ private:
 	uint32_t m_uiReadDepth = UINT32_MAX;
 	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kPassPipelines;
 	NiDX12Image* m_pkOcclusion = nullptr;      // how dark each point is
+	enum : UINT { BLOOMS = 5 };
+	NiDX12Image* m_apkBloom[BLOOMS] = {};      // what is bright, each half the size of the one before
 	bool m_bRemoved = false;
 };
 
