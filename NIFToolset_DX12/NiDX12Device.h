@@ -432,6 +432,7 @@ private:
 	void ApplyViewport();
 	bool Prepare(D3D12_PRIMITIVE_TOPOLOGY eTopology);
 	bool SelectPipeline(uint32_t uiTopologyType);
+	ID3D12PipelineState* FindPipeline(uint32_t uiTopologyType);
 	void BindVertices();
 	void BindTextures();
 	void BindConstants();
@@ -551,6 +552,14 @@ private:
 	bool Casts() const;
 	void KeepDraw(std::vector<ShadowDraw>& kDraws, bool& bPass, UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase);
 	void Replay(const std::vector<ShadowDraw>& kDraws, D3D12_GPU_VIRTUAL_ADDRESS uiPixelConstants = 0);
+	void ReplaySorted(std::vector<ShadowDraw>& kDraws);   // by pipeline, where the order changes nothing
+	std::vector<const ShadowDraw*> m_kSorted;
+	struct OtherPipeline
+	{
+		ID3D12PipelineState *m_pkFirst = nullptr, *m_pkOther = nullptr;
+	};
+	OtherPipeline m_akOthers[3];           // the last ones found by KeepDraw, for each pass
+	std::vector<ShadowDraw> m_kOutlineDraws;
 	static bool HasStencil(const NiDX12Surface* pk);
 	D3D12_CPU_DESCRIPTOR_HANDLE ReadDepth(NiDX12Image& kDepth);   // to test and read it at the same time
 	void MarkObject();

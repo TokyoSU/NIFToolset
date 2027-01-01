@@ -140,6 +140,18 @@ void NiDX12Device::ApplyViewport()
 
 bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 {
+	ID3D12PipelineState* pk = FindPipeline(uiTopologyType);
+	if (pk && pk != m_pkPipeline)
+	{
+		m_pkPipeline = pk;
+		m_pkList->SetPipelineState(pk);
+		++m_kStats.m_uiPipelineChanges;
+	}
+	return pk != nullptr;
+}
+
+ID3D12PipelineState* NiDX12Device::FindPipeline(uint32_t uiTopologyType)
+{
 	const DWORD* r = m_auiRS;
 	uint32_t auiKey[24] = {};
 	uint32_t n = 0;
@@ -228,22 +240,14 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	const uint64_t uiHash = NiDX12Hash(auiKey, n * 4);
 	auto it = m_kPipelines.find(uiHash);
 	if (it != m_kPipelines.end())
-	{
-		if (it->second && it->second != m_pkPipeline)
-		{
-			m_pkPipeline = it->second;
-			m_pkList->SetPipelineState(m_pkPipeline);
-			++m_kStats.m_uiPipelineChanges;
-		}
-		return it->second != nullptr;
-	}
+		return it->second;
 
 	// A new one.
 	ID3D12PipelineState*& pkPipeline = m_kPipelines[uiHash];
 	pkPipeline = nullptr;
 	const NiDX12ShaderInfo &kVS = m_pkVS->m_kInfo, &kPS = m_pkPS->m_kInfo;
 	if (!kVS.m_kError.empty() || !kPS.m_kError.empty())
-		return false;
+		return nullptr;
 	NiDX12VertexVariant kVariant;
 	kVariant.m_uiClipPlanes = r[D3DRS_CLIPPLANEENABLE] & 0x3F;
 	kVariant.m_uiWind = (uiPixel & NIDX12_PS_WIND) != 0;
@@ -301,7 +305,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		[&] { return NiDX12VertexHLSL(kVS, kVariant); }, "vs_5_1");
 	const NiDX12Code* pkP = Code(m_pkPS, uiPixel, [&] { return m_bWaterPass ? std::string(NIDX12_WATER_PS) : NiDX12PixelHLSL(kPS, uiPixel); }, "ps_5_1");
 	if (!pkV || !pkP)
-		return false;
+		return nullptr;
 
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC k = {};
 	k.pRootSignature = m_pkRoot;
@@ -398,13 +402,10 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	{
 		NiDX12Log("pipeline of the shaders %u %u: %08lx", m_pkVS->m_uiId, m_pkPS->m_uiId, hr);
 		pkPipeline = nullptr;
-		return false;
+		return nullptr;
 	}
 	++m_kStats.m_uiPipelines;
-	++m_kStats.m_uiPipelineChanges;
-	m_pkPipeline = pkPipeline;
-	m_pkList->SetPipelineState(m_pkPipeline);
-	return true;
+	return pkPipeline;
 }
 
 void NiDX12Device::BindVertices()
@@ -769,7 +770,11 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 			KeepDraw(m_kShadowDraws, m_bShadow, uiVertices, uiInstances, uiStart, iBase);
 		if (m_bWater && m_uiTopologyType == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)
 			KeepDraw(m_kWaterDraws, m_bWaterPass, uiVertices, uiInstances, uiStart, iBase);
-		if (SelectOutline())
+		// Until the shadows are drawn the outlines wait, to be drawn by pipeline.
+		if (m_bShadows && m_kStyle.m_fOutline > 0.0f && Casts() && m_akTransform[D3DTS_PROJECTION].m[2][3] != 0.0f &&
+			!m_auiRS[D3DRS_STENCILENABLE])
+			KeepDraw(m_kOutlineDraws, m_bOutline, uiVertices, uiInstances, uiStart, iBase);
+		else if (SelectOutline())
 			m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
 	}
 	return D3D_OK;

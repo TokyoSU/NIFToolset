@@ -186,6 +186,7 @@ bool NiDX12Device::BeginShadows(const float afDirection[3], const float afCenter
 	Open();
 	m_bShadows = false;
 	m_kShadowDraws.clear();
+	m_kOutlineDraws.clear();
 	if ((m_kStyle.m_fCast <= 0.0f && m_kStyle.m_fOcclusion <= 0.0f && !m_bSceneryOn) || fRadius <= 0.0f)
 		return false;
 	float l[3] = { afDirection[0], afDirection[1], afDirection[2] }, x[3], y[3];
@@ -235,14 +236,19 @@ void NiDX12Device::MarkObject()
 // Kept as it was drawn, with the pipeline of another pass.
 void NiDX12Device::KeepDraw(std::vector<ShadowDraw>& kDraws, bool& bPass, UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase)
 {
-	bPass = true;
-	const bool bOk = SelectPipeline(m_uiTopologyType);
-	bPass = false;
-	m_uiDirty |= DIRTY_PIPELINE;
-	if (!bOk)
+	// The pipeline of the other pass depends only on what the one of the first drawing was made from.
+	OtherPipeline& kOther = m_akOthers[&bPass == &m_bShadow ? 0 : (&bPass == &m_bOutline ? 1 : 2)];
+	if (kOther.m_pkFirst != m_pkPipeline)
+	{
+		bPass = true;
+		kOther.m_pkOther = FindPipeline(m_uiTopologyType);
+		bPass = false;
+		kOther.m_pkFirst = m_pkPipeline;
+	}
+	if (!kOther.m_pkOther)
 		return;
 	ShadowDraw& k = kDraws.emplace_back();
-	k.m_pkPipeline = m_pkPipeline;
+	k.m_pkPipeline = kOther.m_pkOther;
 	memcpy(k.m_akVertices, m_akVertexViews, sizeof(k.m_akVertices));
 	k.m_kIndices = m_kIndexView;
 	memcpy(k.m_auiRoot, m_auiRoot, sizeof(k.m_auiRoot));
@@ -389,6 +395,38 @@ void NiDX12Device::Replay(const std::vector<ShadowDraw>& kDraws, D3D12_GPU_VIRTU
 	m_kStats.m_uiDraws += uint32_t(kDraws.size());
 }
 
+void NiDX12Device::ReplaySorted(std::vector<ShadowDraw>& kDraws)
+{
+	m_kSorted.clear();
+	for (const ShadowDraw& d : kDraws)
+		m_kSorted.push_back(&d);
+	std::stable_sort(m_kSorted.begin(), m_kSorted.end(), [](const ShadowDraw* a, const ShadowDraw* b) { return a->m_pkPipeline < b->m_pkPipeline; });
+	const ShadowDraw* p = nullptr;
+	for (const ShadowDraw* d : m_kSorted)
+	{
+		if (!p || p->m_pkPipeline != d->m_pkPipeline)
+		{
+			m_pkList->SetPipelineState(d->m_pkPipeline);
+			++m_kStats.m_uiPipelineChanges;
+		}
+		if (!p || p->m_eTopology != d->m_eTopology)
+			m_pkList->IASetPrimitiveTopology(d->m_eTopology);
+		if (!p || memcmp(p->m_akVertices, d->m_akVertices, sizeof(d->m_akVertices)))
+			m_pkList->IASetVertexBuffers(0, VERTEX_SLOTS, d->m_akVertices);
+		if (!p || memcmp(&p->m_kIndices, &d->m_kIndices, sizeof(d->m_kIndices)))
+			m_pkList->IASetIndexBuffer(&d->m_kIndices);
+		if (!p || memcmp(p->m_auiRoot, d->m_auiRoot, sizeof(d->m_auiRoot)))
+			m_pkList->SetGraphicsRoot32BitConstants(0, 16, d->m_auiRoot, 0);
+		for (UINT i = 0; i < 3; ++i)
+			if (!p || p->m_auiConstants[i] != d->m_auiConstants[i])
+				m_pkList->SetGraphicsRootConstantBufferView(i + 1, d->m_auiConstants[i]);
+		m_pkList->DrawIndexedInstanced(d->m_uiVertices, d->m_uiInstances, d->m_uiStart, d->m_iBase, 0);
+		p = d;
+	}
+	m_kStats.m_uiDraws += uint32_t(kDraws.size());
+	kDraws.clear();
+}
+
 D3D12_CPU_DESCRIPTOR_HANDLE NiDX12Device::ReadDepth(NiDX12Image& kDepth)
 {
 	if (m_pkReadDepth != kDepth.m_pkResource)
@@ -420,8 +458,7 @@ void NiDX12Device::DrawMap(const ShadowMap& kMap, std::vector<ShadowDraw>& kDraw
 	const D3D12_RECT r = { 0, 0, LONG(kMap.m_uiSize), LONG(kMap.m_uiSize) };
 	m_pkList->RSSetViewports(1, &v);
 	m_pkList->RSSetScissorRects(1, &r);
-	Replay(kDraws);
-	kDraws.clear();
+	ReplaySorted(kDraws);
 	std::swap(kBarrier.Transition.StateBefore, kBarrier.Transition.StateAfter);
 	m_pkList->ResourceBarrier(1, &kBarrier);
 }
@@ -485,6 +522,16 @@ bool NiDX12Device::CastShadows(float fFogStart, float fFogEnd)
 		return false;
 	NiDX12Image &kTarget = *m_apkRT[0]->m_pkImage, &kDepth = *m_pkDS->m_pkImage;
 	const bool bStencil = HasStencil(m_pkDS);
+	if (!m_kOutlineDraws.empty())
+	{
+		BindTargets();
+		ApplyViewport();
+		m_pkList->OMSetStencilRef(m_uiStencilRef = 0x80);   // as MarkObject
+		ReplaySorted(m_kOutlineDraws);
+		m_pkPipeline = nullptr;
+		m_eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
+		m_uiDirty = DIRTY_ALL;
+	}
 	const bool bCast = !m_kShadowDraws.empty() && CreateMap(m_kShadowMap, QUALITIES[m_uiShadowQuality].m_uiSize);
 	const bool bScenery = m_bSceneryOn && m_kSceneryMap.m_pkResource;
 	m_bSceneryOn = false;
