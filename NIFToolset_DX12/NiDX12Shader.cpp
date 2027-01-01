@@ -873,9 +873,9 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 			float3 from = g_eye.xyz - g_veil[k].xyz;
 			float b = dot(from, look) / far, d = b * b - dot(from, from) + g_veil[k].w * g_veil[k].w;
 			if (d > 0.0f)
-				veil -= max(min(sqrt(d) - b, far) - max(-sqrt(d) - b, 0.0f), 0.0f) / g_veil[k].w;
+				veil -= 0.5f * max(min(sqrt(d) - b, far) - max(-sqrt(d) - b, 0.0f), 0.0f) / g_veil[k].w;
 		}
-		o.toonN.w = saturate(veil);
+		o.toonN.w = lerp(0.3f, 1.0f, smoothstep(0.0f, 1.0f, veil));  // never gone: the storms move, it would blink
 	}
 )";
 	// The outline: moved along the normal on the screen, and a little away from the camera, so that only what is around the
@@ -890,8 +890,8 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 		float far = o.pos.w + g_out.z;
 		o.pos.z = (g_outX.w + g_outY.w / far) * o.pos.w;
 		o.pos.xy += dir * width * 2.0f * pixel * o.pos.w;
-		if (width < 0.35f || o.toonN.w < 0.02f)
-			o.pos = float4(0, 0, -1, 1);
+		if (width < 0.35f)
+			o.pos = asfloat(0x7FC00000u).xxxx;  // not a number: the triangles that touch it are not drawn
 	}
 )";
 	if (kVariant.m_uiClipPlanes)
