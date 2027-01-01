@@ -543,7 +543,10 @@ private:
 	void MarkObject();
 	UINT ShadowQuality() const;            // from 0
 	bool CreateShadowMap();
-	ID3D12PipelineState* ShadowPipeline(DXGI_FORMAT eFormat, bool bStencil);
+	enum Pass : uint32_t { PASS_CAST, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASSES };   // on the whole picture
+	ID3D12PipelineState* PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil);
+	void DrawShadowMap();
+	bool NewPassImage(NiDX12Image*& pk, UINT uiWidth, UINT uiHeight, D3DFORMAT eFormat);
 	std::vector<ShadowDraw> m_kShadowDraws;
 	bool m_bShadows = false;               // between Begin and Cast
 	bool m_bShadow = false;                // the drawing from the light is chosen
@@ -557,7 +560,8 @@ private:
 	UINT m_uiShadowSize = 0;               // of the map
 	ID3D12Resource* m_pkReadDepth = nullptr;   // the depth of the scene that m_uiReadDepth looks at
 	uint32_t m_uiReadDepth = UINT32_MAX;
-	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kShadowPipelines;
+	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kPassPipelines;
+	NiDX12Image* m_pkOcclusion = nullptr;      // how dark each point is
 	bool m_bRemoved = false;
 };
 

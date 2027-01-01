@@ -59,11 +59,17 @@ struct NiDX12Style
 	float m_afCastColor[3] = { 0.30f, 0.28f, 0.45f };
 	// How fine these shadows are: 1 = a map of 1024 x 1024 points (4 MB), 2 = 2048 (16 MB), 3 = 4096 (64 MB).
 	unsigned int m_uiCastQuality = 2;
+	// Ambient occlusion: the corners and the feet of what stands on the ground a little darker, but not on the same objects.
+	// 0 = none, 1 = the whole color. Between NiDX12BeginShadows and NiDX12CastShadows only.
+	float m_fOcclusion = 0.0f;
+	float m_fOcclusionRadius = 1.5f;       // in the units of the scene
+	float m_afOcclusionColor[3] = { 0.30f, 0.26f, 0.38f };
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 // Around the drawing of the opaque objects: from Begin on, the skinned ones are kept; Cast then darkens what is behind them
 // on the way of the light. afDirection: of the light, afCenter and fRadius: where there are shadows, fFogStart and
-// fFogEnd: the distances where they fade. False without m_fCast or with Direct3D 9.
+// fFogEnd: the distances where they fade. The ambient occlusion is drawn by Cast too. False without m_fCast and
+// m_fOcclusion, or with Direct3D 9.
 bool NiDX12BeginShadows(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3], float fRadius);
 bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEnd);
 // The storms and the mists (blended particles, drawn after the objects): at most NIDX12_VEILS spheres, x y z and radius.

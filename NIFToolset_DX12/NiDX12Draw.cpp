@@ -736,7 +736,7 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 	if (TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
 	{
 		m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
-		if (m_bShadows && Casts())
+		if (m_bShadows && m_kStyle.m_fCast > 0.0f && Casts())
 			KeepShadow(uiVertices, uiInstances, uiStart, iBase);
 		if (SelectOutline())
 			m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
