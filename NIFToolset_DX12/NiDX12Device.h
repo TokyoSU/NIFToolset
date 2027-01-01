@@ -489,6 +489,7 @@ private:
 	{
 		int m_aaiVS[16][4]; int m_aaiPS[16][4]; uint32_t m_auiBool[4]; float m_afFogColor[4]; float m_afFog[4];
 		float m_aafClip[6][4]; float m_afToon[4]; float m_afToonColor[4]; float m_afEye[4]; float m_afRim[4];
+		float m_afOutX[4]; float m_afOutY[4]; float m_afOut[4]; float m_afOutColor[4];
 	} m_kMisc = {};
 	NiDX12Surface* m_apkRT[4] = {};
 	NiDX12Surface* m_pkDS = nullptr;
@@ -517,6 +518,8 @@ private:
 	NiDX12TextureOf<IDirect3DCubeTexture9>* m_pkDefaultCube = nullptr;
 	bool m_bInScene = false;
 	NiDX12Style m_kStyle;
+	bool m_bOutline = false;               // the second drawing of an object
+	bool SelectOutline();
 	bool m_bRemoved = false;
 };
 

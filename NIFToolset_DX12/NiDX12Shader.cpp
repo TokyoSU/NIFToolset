@@ -15,7 +15,8 @@ cbuffer Draw : register(b0) { uint4 g_tex[2]; uint4 g_smp; float g_alphaRef; flo
 cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
 cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
-	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim; };
+	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim;
+	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -837,6 +838,22 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 		s += "\to.v0 = saturate(o.v0); o.v1 = saturate(o.v1);\n";
 	if (!kInfo.m_bFogOut && kInfo.m_uiMajor < 3)
 		s += "\to.v12.x = 1.0f;\n";
+	// The outline: moved along the normal on the screen, and a little away from the camera, so that only what is around the
+	// object is seen. g_outX, g_outY: the normal to the screen, and the depth from the distance (w).
+	// g_out: width, distance where it shrinks, how far it is pushed.
+	if (kVariant.m_uiToon == 2)
+		s += R"(	{
+		float2 pixel = abs(g_half);
+		float2 dir = float2(dot(o.toonN.xyz, g_outX.xyz), dot(o.toonN.xyz, g_outY.xyz)) / pixel;
+		dir *= rsqrt(max(dot(dir, dir), 1e-8f));
+		float width = g_out.x * saturate(g_out.y / max(o.pos.w, 0.01f)) / (720.0f * pixel.y);
+		float far = o.pos.w + g_out.z;
+		o.pos.z = (g_outX.w + g_outY.w / far) * o.pos.w;
+		o.pos.xy += dir * width * 2.0f * pixel * o.pos.w;
+		if (width < 0.35f)
+			o.pos = float4(0, 0, -1, 1);
+	}
+)";
 	if (kVariant.m_uiClipPlanes)
 		s += "\to.clip0 = float4(dot(o.pos, g_clip[0]), dot(o.pos, g_clip[1]), dot(o.pos, g_clip[2]), dot(o.pos, g_clip[3]));\n"
 			"\to.clip1 = float2(dot(o.pos, g_clip[4]), dot(o.pos, g_clip[5]));\n";
@@ -854,6 +871,8 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 		s += "\tdiscard;\n";
 	else if (uiFunc && uiFunc != D3DCMP_ALWAYS)
 		s += std::string("\tif (!(color.a ") + s_apc[uiFunc] + " g_alphaRef)) discard;\n";
+	if (uiVariant & NIDX12_PS_OUTLINE)
+		s += "\tcolor.rgb *= g_outColor.rgb;\n";
 	// g_toon: strength, and where the shadow starts and ends on the half circle of the light.
 	// g_rim: color, strength; more on the side of the light, and mostly in the color of the texture. Both effects fade
 	// with the distance, as they come after the fog of the shader.
@@ -888,7 +907,7 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 
 std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant)
 {
-	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0, (uiVariant & NIDX12_PS_TOON) != 0);
+	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0, (uiVariant & (NIDX12_PS_TOON | NIDX12_PS_OUTLINE)) != 0);
 	uint32_t uiOut = kInfo.m_uiColorOut & 0xF;
 	const bool bDepth = (kInfo.m_uiColorOut & 0x100) != 0;
 	if (kInfo.m_uiMajor < 2 || !uiOut)

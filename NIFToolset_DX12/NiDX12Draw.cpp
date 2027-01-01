@@ -164,8 +164,12 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		}
 	}
 	const bool bToon = (m_kStyle.m_fShadow > 0.0f || m_kStyle.m_fRim > 0.0f) && m_pkVS->m_kInfo.m_bToon;
-	if (bToon)
+	if (m_bOutline)
+		uiPixel |= NIDX12_PS_OUTLINE;
+	else if (bToon)
 		uiPixel |= NIDX12_PS_TOON;
+	// The outline is the inside of the larger object.
+	const DWORD uiCull = !m_bOutline ? r[D3DRS_CULLMODE] : (r[D3DRS_CULLMODE] == D3DCULL_CW ? D3DCULL_CCW : D3DCULL_CW);
 	auiKey[n++] = uiInstanced | (uiTopologyType << 16) | (r[D3DRS_CLIPPLANEENABLE] & 0x3F) << 20;
 	auiKey[n++] = uiPixel;
 	const bool bBlend = r[D3DRS_ALPHABLENDENABLE] != 0, bSeparate = r[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
@@ -205,7 +209,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 				r[D3DRS_CCW_STENCILFUNC] << 28;
 	}
 	n += 2;
-	auiKey[n++] = r[D3DRS_CULLMODE] | r[D3DRS_FILLMODE] << 4;
+	auiKey[n++] = uiCull | r[D3DRS_FILLMODE] << 4;
 	auiKey[n++] = r[D3DRS_DEPTHBIAS];
 	auiKey[n++] = r[D3DRS_SLOPESCALEDEPTHBIAS];
 
@@ -230,7 +234,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		return false;
 	NiDX12VertexVariant kVariant;
 	kVariant.m_uiClipPlanes = r[D3DRS_CLIPPLANEENABLE] & 0x3F;
-	kVariant.m_uiToon = bToon;
+	kVariant.m_uiToon = m_bOutline ? 2 : bToon;
 	D3D12_INPUT_ELEMENT_DESC akInput[16] = {};
 	const UINT uiInputs = UINT(std::min<size_t>(kVS.m_kInputs.size(), 16));
 	for (UINT i = 0; i < uiInputs; ++i)
@@ -317,8 +321,8 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	}
 	D3D12_RASTERIZER_DESC& a = k.RasterizerState;
 	a.FillMode = r[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
-	a.CullMode = r[D3DRS_CULLMODE] == D3DCULL_CW ? D3D12_CULL_MODE_FRONT :
-		(r[D3DRS_CULLMODE] == D3DCULL_CCW ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_NONE);
+	a.CullMode = uiCull == D3DCULL_CW ? D3D12_CULL_MODE_FRONT :
+		(uiCull == D3DCULL_CCW ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_NONE);
 	a.DepthClipEnable = TRUE;
 	const float fBias = AsFloat(r[D3DRS_DEPTHBIAS]);
 	a.DepthBias = INT(std::lround(fBias * (eDepth == DXGI_FORMAT_D16_UNORM ? 65536.0f : 16777216.0f)));
@@ -502,6 +506,18 @@ void NiDX12Device::BindConstants()
 		memcpy(m_kMisc.m_afToonColor, m_kStyle.m_afShadowColor, 12);
 		memcpy(m_kMisc.m_afRim, m_kStyle.m_afRimColor, 12);
 		m_kMisc.m_afRim[3] = m_kStyle.m_fRim;
+		const D3DMATRIX &w = m_akTransform[D3DTS_VIEW], &p = m_akTransform[D3DTS_PROJECTION];
+		for (int i = 0; i < 3; ++i)
+		{
+			m_kMisc.m_afOutX[i] = w.m[i][0] * p.m[0][0] + w.m[i][1] * p.m[1][0] + w.m[i][2] * p.m[2][0];
+			m_kMisc.m_afOutY[i] = w.m[i][0] * p.m[0][1] + w.m[i][1] * p.m[1][1] + w.m[i][2] * p.m[2][1];
+		}
+		m_kMisc.m_afOutX[3] = p.m[2][2];
+		m_kMisc.m_afOutY[3] = p.m[3][2];
+		m_kMisc.m_afOut[0] = m_kStyle.m_fOutline;
+		m_kMisc.m_afOut[1] = m_kStyle.m_fOutlineNear;
+		m_kMisc.m_afOut[2] = 0.04f;
+		memcpy(m_kMisc.m_afOutColor, m_kStyle.m_afOutlineColor, 12);
 		// The inverse of the view, a rotation then a move.
 		const D3DMATRIX& v = m_akTransform[D3DTS_VIEW];
 		for (int i = 0; i < 3; ++i)
@@ -612,6 +628,22 @@ void FanIndices(uint32_t* puiTo, const void* pvFrom, bool b32, UINT uiStart, UIN
 }
 }
 
+// After the drawing of an object: whether it has to be drawn again as its outline, with the pipeline of it.
+bool NiDX12Device::SelectOutline()
+{
+	const DWORD* r = m_auiRS;
+	if (m_kStyle.m_fOutline <= 0.0f || !m_pkVS->m_kInfo.m_bToon || m_uiTopologyType != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE ||
+		r[D3DRS_ALPHABLENDENABLE] || !r[D3DRS_ZENABLE] || !r[D3DRS_ZWRITEENABLE] || !r[D3DRS_COLORWRITEENABLE] ||
+		m_akTransform[D3DTS_PROJECTION].m[2][3] == 0.0f)
+		return false;
+	m_bOutline = true;
+	const bool bOk = SelectPipeline(m_uiTopologyType);
+	m_bOutline = false;
+	m_uiDirty |= DIRTY_PIPELINE;
+	m_kStats.m_uiDraws += bOk;
+	return bOk;
+}
+
 HRESULT NiDX12Device::DrawPrimitive(D3DPRIMITIVETYPE eType, UINT uiStart, UINT uiPrimitives)
 {
 	if (!uiPrimitives)
@@ -666,7 +698,11 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 		return D3D_OK;
 	}
 	if (TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
+	{
 		m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
+		if (SelectOutline())
+			m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
+	}
 	return D3D_OK;
 }
 

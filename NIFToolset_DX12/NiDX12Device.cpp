@@ -1017,8 +1017,8 @@ HRESULT NiDX12Device::SetTransform(D3DTRANSFORMSTATETYPE e, const D3DMATRIX* pk)
 	const int i = TransformSlot(e);
 	if (i >= 0)
 		m_akTransform[i] = *pk;
-	if (e == D3DTS_VIEW)
-		m_uiDirty |= DIRTY_MISC;  // the place of the camera
+	if (e == D3DTS_VIEW || e == D3DTS_PROJECTION)
+		m_uiDirty |= DIRTY_MISC;  // the camera of the style
 	return D3D_OK;
 }
 

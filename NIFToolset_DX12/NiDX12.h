@@ -48,6 +48,11 @@ struct NiDX12Style
 	// Light on the edges of the same objects.
 	float m_fRim = 0.0f;
 	float m_afRimColor[3] = { 1.0f, 0.96f, 0.88f };
+	// Thin outlines around the same objects, each drawn a second time, when they are not blended: the width in pixels for
+	// a height of 720, 0 = none, the distance where it starts to shrink, and what the texture is multiplied by.
+	float m_fOutline = 0.0f;
+	float m_fOutlineNear = 25.0f;
+	float m_afOutlineColor[3] = { 0.36f, 0.28f, 0.36f };
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 
