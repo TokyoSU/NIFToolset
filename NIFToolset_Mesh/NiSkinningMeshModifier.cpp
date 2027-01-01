@@ -28,6 +28,7 @@
 #include "NiUpdateProcess.h"
 #include <NiNode.h>
 #include <NiFloat16.h>
+#include <xmmintrin.h>
 
 #include "NiSkinningKernelP.h"
 #include "NiSkinningKernelPN16.h"
@@ -879,41 +880,29 @@ bool NiSkinningMeshModifier::SubmitTasks(NiMesh* pkMesh,
             CompleteTasks(pkMesh, &kCompleteArgs);
         }
 
+        // Hardware skinning: the matrices are calculated by CompleteTasks, on the calling thread, when the mesh is rendered.
+        // A task for each mesh costs much more than its matrices, and the meshes that are not seen need none.
+        const bool bSoftware = GetBit(USE_SOFTWARE_SKINNING);
         NiUInt32 uiTaskGroup = 0;
-        if (GetBit(USE_SOFTWARE_SKINNING))
+        if (bSoftware)
         {
             GetWorldToSkinTransform(m_pkCBMKernelData->m_kWorldToSkin);
             uiTaskGroup = NiSyncArgs::GetTaskGroupID(
                 NiSyncArgs::SYNC_POST_UPDATE, NiSyncArgs::SYNC_VISIBLE);
         }
-        else
-        {
-            NiTransform kWorldToSkin;
-            GetWorldToSkinTransform(kWorldToSkin);
-
-            // We can not call GetWorldTransform here because mesh modifiers
-            // execute prior to UpdateWorldData. We must compute it.
-            NiTransform kWorld;
-            if (pkMesh->GetParent())
-            {
-                kWorld = pkMesh->GetParent()->GetWorldTransform() *
-                    pkMesh->GetLocalTransform();
-            }
-            else
-            {
-                kWorld = pkMesh->GetLocalTransform();
-            }
-
-            m_pkCBMKernelData->m_kWorldToSkin =
-                kWorld * kWorldToSkin;
-            uiTaskGroup = NiSyncArgs::GetTaskGroupID(
-                NiSyncArgs::SYNC_POST_UPDATE, NiSyncArgs::SYNC_RENDER);
-        }
 
         // Update model bounds from bones if not fixed at export
-        if (GetBit(RECOMPUTE_BOUNDS))
+        const NiNode* pkParent = pkMesh->GetParent();
+        const bool bHidden = pkMesh->GetAppCulled() || (pkParent && pkParent->GetAppCulled());
+        if (GetBit(RECOMPUTE_BOUNDS) && (bSoftware || !bHidden))
         {
             UpdateModelBounds(pkMesh);
+        }
+
+        if (!bSoftware)
+        {
+            m_bBonesDirty = true;
+            return false;
         }
 
         m_spCBMWorkflow =
@@ -962,8 +951,65 @@ bool NiSkinningMeshModifier::SubmitTasks(NiMesh* pkMesh,
 }
 
 //--------------------------------------------------------------------------------------------------
-bool NiSkinningMeshModifier::CompleteTasks(NiMesh*, NiSyncArgs* pkArgs)
+namespace
 {
+// Three rows of a rotation with its scale and of a translation.
+struct BoneRows
+{
+    __m128 m_akRows[3];
+
+    explicit BoneRows(const NiTransform& k)
+    {
+        const __m128 kScale = _mm_set1_ps(k.m_fScale);
+        const float* pfAt = &k.m_Translate.x;
+        for (int i = 0; i < 3; i++)
+        {
+            m_akRows[i] = _mm_add_ps(_mm_mul_ps(kScale, _mm_setr_ps(k.m_Rotate.GetEntry(i, 0),
+                k.m_Rotate.GetEntry(i, 1), k.m_Rotate.GetEntry(i, 2), 0.0f)), _mm_setr_ps(0.0f, 0.0f, 0.0f, pfAt[i]));
+        }
+    }
+
+    BoneRows(const BoneRows& a, const BoneRows& b)
+    {
+        const __m128 kLast = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f);
+        for (int i = 0; i < 3; i++)
+        {
+            const __m128 r = a.m_akRows[i];
+            m_akRows[i] = _mm_add_ps(
+                _mm_add_ps(_mm_mul_ps(_mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 0, 0, 0)), b.m_akRows[0]),
+                    _mm_mul_ps(_mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 1, 1, 1)), b.m_akRows[1])),
+                _mm_add_ps(_mm_mul_ps(_mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 2, 2, 2)), b.m_akRows[2]),
+                    _mm_mul_ps(r, kLast)));
+        }
+    }
+};
+}
+
+//--------------------------------------------------------------------------------------------------
+bool NiSkinningMeshModifier::CompleteTasks(NiMesh* pkMesh, NiSyncArgs* pkArgs)
+{
+    if (m_bBonesDirty && !GetBit(USE_SOFTWARE_SKINNING) &&
+        (pkArgs->m_uiSubmitPoint == NiSyncArgs::SYNC_POST_UPDATE ||
+        pkArgs->m_uiSubmitPoint == NiSyncArgs::SYNC_ANY) &&
+        (pkArgs->m_uiCompletePoint == NiSyncArgs::SYNC_RENDER ||
+        pkArgs->m_uiCompletePoint == NiSyncArgs::SYNC_ANY))
+    {
+        m_bBonesDirty = false;
+
+        // [S-B][B-W][W-S] (reversed), as NiCalculateBoneMatricesKernel.
+        NiTransform kWorldToSkin;
+        GetWorldToSkinTransform(kWorldToSkin);
+        static_assert(sizeof(NiMatrix3x4) == 48);
+        const BoneRows kBase(pkMesh->GetWorldTransform() * kWorldToSkin);
+        for (NiUInt32 ui = 0; ui < m_uiBoneCount; ui++)
+        {
+            const BoneRows kBone(BoneRows(kBase, BoneRows(*m_ppkBoneWorlds[ui])),
+                BoneRows(m_pkSkinToBoneTransforms[ui]));
+            for (int i = 0; i < 3; i++)
+                _mm_storeu_ps(reinterpret_cast<float*>(&m_pkBoneMatrices[ui].m_kEntry[i]), kBone.m_akRows[i]);
+        }
+    }
+
     if (m_spCBMWorkflow &&
         (pkArgs->m_uiSubmitPoint == NiSyncArgs::SYNC_POST_UPDATE ||
          pkArgs->m_uiSubmitPoint == NiSyncArgs::SYNC_ANY))
