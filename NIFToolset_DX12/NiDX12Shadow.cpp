@@ -1,0 +1,335 @@
+// The shadows that the characters and the monsters cast: they are drawn again from the light in a map of depths, then a
+// pass on the whole picture darkens what the light does not reach. Only with NiDX12Style::m_fCast.
+#include "NiDX12Device.h"
+#include "NiDX12Shader.h"
+#include <DirectXMath.h>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace
+{
+constexpr float DEPTH = 60.0f;  // the half of what the light sees along its way
+
+const char* const CAST_VS = R"(
+float4 main(uint i : SV_VertexID) : SV_Position { return float4(float2((i << 1) & 2, i & 2) * float2(2, -2) + float2(-1, 1), 0, 1); }
+)";
+const char* const CAST_PS = R"(
+cbuffer Cast : register(b2) { float4 inv[4]; float4 light[3]; float4 color; float4 eye; float4 port; float4 fog; uint4 tex; };
+Texture2D<float4> g_t2[] : register(t0, space1);
+float4 main(float4 p : SV_Position) : SV_Target
+{
+	float z = g_t2[tex.x].Load(int3(p.xy, 0)).r;
+	float2 n = (floor(p.xy) - port.xy) / port.zw * float2(2, -2) + float2(-1, 1);
+	float4 w = n.x * inv[0] + n.y * inv[1] + z * inv[2] + inv[3];
+	float3 world = w.xyz / w.w, face = cross(ddx(world), ddy(world));
+	float3 s = float3(dot(float4(world, 1), light[0]), dot(float4(world, 1), light[1]), dot(float4(world, 1), light[2]));
+	float edge = max(abs(s.x), abs(s.y)), away = length(eye.xyz - world);
+	if (z >= 1.0f || edge >= 1.0f || away >= fog.y)
+		discard;
+	// The sides that do not see the light are dark in the texture already.
+	face *= rsqrt(max(dot(face, face), 1e-20f));
+	if (dot(face, eye.xyz - world) < 0.0f)
+		face = -face;
+	float strength = color.w * smoothstep(0.05f, 0.35f, -dot(face, normalize(light[2].xyz)));
+	strength *= (1.0f - smoothstep(0.75f, 1.0f, edge)) * saturate((fog.y - away) / (fog.y - fog.x));
+	// The mean of 5 x 5 points, without steps.
+	float2 at = (s.xy * float2(0.5f, -0.5f) + 0.5f) * port_size - 0.5f;
+	int2 corner = int2(floor(at));
+	float2 f = frac(at);
+	float dark = 0.0f;
+	[loop] for (int y = -2; y <= 3; ++y)
+		[loop] for (int x = -2; x <= 3; ++x)
+		{
+			float2 part = float2(x == -2 ? 1.0f - f.x : (x == 3 ? f.x : 1.0f), y == -2 ? 1.0f - f.y : (y == 3 ? f.y : 1.0f));
+			float depth = g_t2[tex.y].Load(int3(clamp(corner + int2(x, y), 0, int(port_size) - 1), 0)).r;
+			dark += depth < s.z - fog.z ? part.x * part.y : 0.0f;
+		}
+	return float4(lerp(float3(1, 1, 1), color.rgb, strength * dark / 25.0f), 1.0f);
+}
+)";
+
+struct CastConstants
+{
+	float m_aafInverse[4][4]; float m_aafLight[3][4]; float m_afColor[4]; float m_afEye[4]; float m_afPort[4]; float m_afFog[4];
+	uint32_t m_auiTextures[4];
+};
+
+void Normalize(float* pf)
+{
+	const float f = 1.0f / std::sqrt(std::max(pf[0] * pf[0] + pf[1] * pf[1] + pf[2] * pf[2], 1e-20f));
+	pf[0] *= f; pf[1] *= f; pf[2] *= f;
+}
+
+void Cross(const float* a, const float* b, float* c)
+{
+	c[0] = a[1] * b[2] - a[2] * b[1];
+	c[1] = a[2] * b[0] - a[0] * b[2];
+	c[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+bool HasStencil(const NiDX12Surface* pk)
+{
+	return pk && pk->m_pkImage->m_pkResource && pk->m_pkImage->m_pkFormat->m_eDepth == DXGI_FORMAT_D24_UNORM_S8_UINT;
+}
+}
+
+bool NiDX12Device::BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius)
+{
+	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	Open();
+	m_bShadows = false;
+	m_kShadowDraws.clear();
+	if (m_kStyle.m_fCast <= 0.0f || fRadius <= 0.0f)
+		return false;
+	float l[3] = { afDirection[0], afDirection[1], afDirection[2] }, x[3], y[3];
+	Normalize(l);
+	const float afUp[3] = { std::fabs(l[2]) > 0.99f ? 1.0f : 0.0f, 0.0f, std::fabs(l[2]) > 0.99f ? 0.0f : 1.0f };
+	Cross(afUp, l, x);
+	Normalize(x);
+	Cross(l, x, y);
+	// The center moves by whole points of the map: the edges of the shadows do not swim.
+	const float fPoint = 2.0f * fRadius / float(SHADOW_SIZE);
+	auto Row = [&](int i, const float* pf, float fScale, float fAdd, bool bRound)
+	{
+		float fAt = pf[0] * afCenter[0] + pf[1] * afCenter[1] + pf[2] * afCenter[2];
+		if (bRound)
+			fAt = std::floor(fAt / fPoint) * fPoint;
+		for (int j = 0; j < 3; ++j)
+			m_kMisc.m_aafLight[i][j] = pf[j] * fScale;
+		m_kMisc.m_aafLight[i][3] = fAdd - fAt * fScale;
+	};
+	Row(0, x, 1.0f / fRadius, 0.0f, true);
+	Row(1, y, 1.0f / fRadius, 0.0f, true);
+	Row(2, l, 0.5f / DEPTH, 0.5f, false);
+	BindTargets();
+	if (HasStencil(m_pkDS))
+		m_pkList->ClearDepthStencilView(m_pkDS->m_pkImage->Depth(), D3D12_CLEAR_FLAG_STENCIL, 1.0f, 0, 0, nullptr);
+	m_bShadows = true;
+	m_uiDirty |= DIRTY_MISC | DIRTY_PIPELINE | DIRTY_VIEWPORT;
+	return true;
+}
+
+// An object of the style that is not blended: it has an outline and a shadow.
+bool NiDX12Device::Casts() const
+{
+	const DWORD* r = m_auiRS;
+	return m_pkVS->m_kInfo.m_bToon && m_uiTopologyType == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE &&
+		!r[D3DRS_ALPHABLENDENABLE] && r[D3DRS_ZENABLE] && r[D3DRS_ZWRITEENABLE] && r[D3DRS_COLORWRITEENABLE];
+}
+
+void NiDX12Device::MarkObject()
+{
+	const uint32_t ui = m_auiRS[D3DRS_STENCILENABLE] ? m_auiRS[D3DRS_STENCILREF] : (m_pkVS->m_kInfo.m_bToon ? 0x80 : 0);
+	if (ui != m_uiStencilRef)
+		m_pkList->OMSetStencilRef(m_uiStencilRef = ui);
+}
+
+void NiDX12Device::KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase)
+{
+	m_bShadow = true;
+	const bool bOk = SelectPipeline(m_uiTopologyType);
+	m_bShadow = false;
+	m_uiDirty |= DIRTY_PIPELINE;
+	if (!bOk)
+		return;
+	ShadowDraw& k = m_kShadowDraws.emplace_back();
+	k.m_pkPipeline = m_pkPipeline;
+	memcpy(k.m_akVertices, m_akVertexViews, sizeof(k.m_akVertices));
+	k.m_kIndices = m_kIndexView;
+	memcpy(k.m_auiRoot, m_auiRoot, sizeof(k.m_auiRoot));
+	memcpy(k.m_auiConstants, m_auiConstants, sizeof(k.m_auiConstants));
+	k.m_eTopology = m_eTopology;
+	k.m_uiVertices = uiVertices;
+	k.m_uiInstances = uiInstances;
+	k.m_uiStart = uiStart;
+	k.m_iBase = iBase;
+}
+
+bool NiDX12Device::CreateShadowMap()
+{
+	if (m_pkShadowMap)
+		return true;
+	D3D12_HEAP_PROPERTIES kHeap = {};
+	kHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+	D3D12_RESOURCE_DESC k = {};
+	k.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	k.Width = k.Height = SHADOW_SIZE;
+	k.DepthOrArraySize = k.MipLevels = 1;
+	k.Format = DXGI_FORMAT_R32_TYPELESS;
+	k.SampleDesc.Count = 1;
+	k.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+	D3D12_CLEAR_VALUE kClear = {};
+	kClear.Format = DXGI_FORMAT_D32_FLOAT;
+	kClear.DepthStencil.Depth = 1.0f;
+	const HRESULT hr = m_pkD3D12->CreateCommittedResource(&kHeap, D3D12_HEAP_FLAG_NONE, &k,
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &kClear, IID_PPV_ARGS(&m_pkShadowMap));
+	if (FAILED(hr))
+	{
+		NiDX12Log("map of the shadows: %08lx", hr);
+		m_kStyle.m_fCast = 0.0f;
+		return false;
+	}
+	m_uiShadowView = NewView();
+	D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
+	v.Format = DXGI_FORMAT_R32_FLOAT;
+	v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	v.Texture2D.MipLevels = 1;
+	m_pkD3D12->CreateShaderResourceView(m_pkShadowMap, &v, ViewHandle(m_uiShadowView));
+	m_uiShadowDepth = NewDepth();
+	D3D12_DEPTH_STENCIL_VIEW_DESC d = {};
+	d.Format = DXGI_FORMAT_D32_FLOAT;
+	d.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+	m_pkD3D12->CreateDepthStencilView(m_pkShadowMap, &d, DepthHandle(m_uiShadowDepth));
+	return true;
+}
+
+ID3D12PipelineState* NiDX12Device::ShadowPipeline(DXGI_FORMAT eFormat, bool bStencil)
+{
+	const auto kNew = m_kShadowPipelines.try_emplace(uint32_t(eFormat) * 2 + bStencil, nullptr);
+	ID3D12PipelineState*& pk = kNew.first->second;
+	if (!kNew.second)
+		return pk;
+	std::vector<uint8_t> kVS, kPS;
+	bool bNew;
+	std::string kError;
+	const std::string kSource = "static const float port_size = " + std::to_string(UINT(SHADOW_SIZE)) + ".0f;" + CAST_PS;
+	if (!NiDX12Compile(CAST_VS, "vs_5_1", kVS, bNew, kError) || !NiDX12Compile(kSource, "ps_5_1", kPS, bNew, kError))
+	{
+		NiDX12Log("shadows: %s", kError.c_str());
+		return nullptr;
+	}
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC k = {};
+	k.pRootSignature = m_pkRoot;
+	k.VS = { kVS.data(), kVS.size() };
+	k.PS = { kPS.data(), kPS.size() };
+	k.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+	k.SampleMask = UINT_MAX;
+	k.SampleDesc.Count = 1;
+	k.NumRenderTargets = 1;
+	k.RTVFormats[0] = eFormat;
+	D3D12_RENDER_TARGET_BLEND_DESC& b = k.BlendState.RenderTarget[0];
+	b.BlendEnable = TRUE;
+	b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ZERO;
+	b.DestBlend = D3D12_BLEND_SRC_COLOR;
+	b.DestBlendAlpha = D3D12_BLEND_ONE;
+	b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+	b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
+	k.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+	k.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	if (bStencil)
+	{
+		k.DSVFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		k.DepthStencilState.StencilEnable = TRUE;
+		k.DepthStencilState.StencilReadMask = 0x80;
+		k.DepthStencilState.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP,
+			D3D12_COMPARISON_FUNC_NOT_EQUAL };
+		k.DepthStencilState.BackFace = k.DepthStencilState.FrontFace;
+	}
+	const HRESULT hr = m_pkD3D12->CreateGraphicsPipelineState(&k, IID_PPV_ARGS(&pk));
+	if (FAILED(hr))
+		NiDX12Log("pipeline of the shadows: %08lx", hr);
+	return pk;
+}
+
+bool NiDX12Device::CastShadows(float fFogStart, float fFogEnd)
+{
+	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
+	if (!m_bShadows)
+		return false;
+	m_bShadows = false;
+	m_uiDirty |= DIRTY_PIPELINE | DIRTY_VIEWPORT;
+	if (m_kShadowDraws.empty() || !m_apkRT[0] || !m_pkDS || !m_pkDS->m_pkImage->m_pkResource || !CreateShadowMap())
+		return false;
+	NiDX12Image &kTarget = *m_apkRT[0]->m_pkImage, &kDepth = *m_pkDS->m_pkImage;
+	const bool bStencil = HasStencil(m_pkDS);
+	ID3D12PipelineState* pkPipeline = ShadowPipeline(kTarget.m_pkFormat->m_eTarget, bStencil);
+	CastConstants k = {};
+	ID3D12Resource* pk;
+	uint64_t uiAt;
+	D3D12_GPU_VIRTUAL_ADDRESS uiConstants;
+	uint8_t* puc = UploadMemory(sizeof(k), 256, pk, uiAt, uiConstants);
+	if (!pkPipeline || !puc)
+		return false;
+
+	// Seen from the light.
+	D3D12_RESOURCE_BARRIER kBarrier = {};
+	kBarrier.Transition = { m_pkShadowMap, 0, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE };
+	m_pkList->ResourceBarrier(1, &kBarrier);
+	const D3D12_CPU_DESCRIPTOR_HANDLE hMap = DepthHandle(m_uiShadowDepth);
+	m_pkList->OMSetRenderTargets(0, nullptr, FALSE, &hMap);
+	m_pkList->ClearDepthStencilView(hMap, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	const D3D12_VIEWPORT kMap = { 0.0f, 0.0f, float(SHADOW_SIZE), float(SHADOW_SIZE), 0.0f, 1.0f };
+	const D3D12_RECT kAll = { 0, 0, LONG(SHADOW_SIZE), LONG(SHADOW_SIZE) };
+	m_pkList->RSSetViewports(1, &kMap);
+	m_pkList->RSSetScissorRects(1, &kAll);
+	for (const ShadowDraw& d : m_kShadowDraws)
+	{
+		m_pkList->SetPipelineState(d.m_pkPipeline);
+		m_pkList->IASetPrimitiveTopology(d.m_eTopology);
+		m_pkList->IASetVertexBuffers(0, VERTEX_SLOTS, d.m_akVertices);
+		m_pkList->IASetIndexBuffer(&d.m_kIndices);
+		m_pkList->SetGraphicsRoot32BitConstants(0, 16, d.m_auiRoot, 0);
+		for (UINT i = 0; i < 3; ++i)
+			m_pkList->SetGraphicsRootConstantBufferView(i + 1, d.m_auiConstants[i]);
+		m_pkList->DrawIndexedInstanced(d.m_uiVertices, d.m_uiInstances, d.m_uiStart, d.m_iBase, 0);
+	}
+	m_kStats.m_uiDraws += uint32_t(m_kShadowDraws.size()) + 1;
+	m_kShadowDraws.clear();
+	std::swap(kBarrier.Transition.StateBefore, kBarrier.Transition.StateAfter);
+	m_pkList->ResourceBarrier(1, &kBarrier);
+
+	// On the picture.
+	using namespace DirectX;
+	const XMMATRIX kView = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_VIEW]));
+	const XMMATRIX kProjection = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_PROJECTION]));
+	XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(k.m_aafInverse), XMMatrixInverse(nullptr, kView * kProjection));
+	memcpy(k.m_aafLight, m_kMisc.m_aafLight, sizeof(k.m_aafLight));
+	memcpy(k.m_afColor, m_kStyle.m_afCastColor, 12);
+	k.m_afColor[3] = m_kStyle.m_fCast;
+	XMFLOAT4X4 kCamera;
+	XMStoreFloat4x4(&kCamera, XMMatrixInverse(nullptr, kView));
+	memcpy(k.m_afEye, kCamera.m[3], 12);
+	k.m_afPort[0] = float(m_kViewport.X);
+	k.m_afPort[1] = float(m_kViewport.Y);
+	k.m_afPort[2] = float(m_kViewport.Width);
+	k.m_afPort[3] = float(m_kViewport.Height);
+	k.m_afFog[0] = fFogStart;
+	k.m_afFog[1] = std::max(fFogEnd, fFogStart + 0.01f);
+	k.m_afFog[2] = 0.05f * 0.5f / DEPTH;
+	k.m_auiTextures[0] = kDepth.View(false);
+	k.m_auiTextures[1] = m_uiShadowView;
+	memcpy(puc, &k, sizeof(k));
+	if (bStencil && m_pkReadDepth != kDepth.m_pkResource)
+	{
+		if (m_uiReadDepth != UINT32_MAX)
+			TrashDepth(m_uiReadDepth);
+		m_uiReadDepth = NewDepth();
+		m_pkReadDepth = kDepth.m_pkResource;
+		D3D12_DEPTH_STENCIL_VIEW_DESC d = {};
+		d.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		d.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+		d.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH | D3D12_DSV_FLAG_READ_ONLY_STENCIL;
+		m_pkD3D12->CreateDepthStencilView(m_pkReadDepth, &d, DepthHandle(m_uiReadDepth));
+	}
+	kTarget.Barrier(D3D12_RESOURCE_STATE_RENDER_TARGET);
+	kDepth.Barrier(D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	const D3D12_CPU_DESCRIPTOR_HANDLE hTarget = kTarget.Target(m_apkRT[0]->m_uiFace, m_apkRT[0]->m_uiLevel, false);
+	const D3D12_CPU_DESCRIPTOR_HANDLE hDepth = bStencil ? DepthHandle(m_uiReadDepth) : D3D12_CPU_DESCRIPTOR_HANDLE{};
+	m_pkList->OMSetRenderTargets(1, &hTarget, FALSE, bStencil ? &hDepth : nullptr);
+	const D3D12_VIEWPORT v = { k.m_afPort[0], k.m_afPort[1], k.m_afPort[2], k.m_afPort[3], 0.0f, 1.0f };
+	const D3D12_RECT r = { LONG(m_kViewport.X), LONG(m_kViewport.Y), LONG(m_kViewport.X + m_kViewport.Width),
+		LONG(m_kViewport.Y + m_kViewport.Height) };
+	m_pkList->RSSetViewports(1, &v);
+	m_pkList->RSSetScissorRects(1, &r);
+	m_pkList->OMSetStencilRef(0x80);
+	m_pkList->SetPipelineState(pkPipeline);
+	m_pkList->SetGraphicsRootConstantBufferView(2, uiConstants);
+	m_pkList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	m_pkList->DrawInstanced(3, 1, 0, 0);
+	m_pkPipeline = nullptr;
+	m_eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
+	m_uiDirty = DIRTY_ALL;
+	return true;
+}

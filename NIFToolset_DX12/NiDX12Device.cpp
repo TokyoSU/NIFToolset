@@ -336,6 +336,8 @@ void NiDX12Device::Open()
 	m_pkList->SetGraphicsRootDescriptorTable(5, m_pkSamplers->GetGPUDescriptorHandleForHeapStart());
 	m_pkFirst->EndQuery(m_pkTimes, D3D12_QUERY_TYPE_TIMESTAMP, UINT(m_uiFrame % FRAMES) * 2);
 	m_uiDirty = DIRTY_ALL;
+	m_bShadows = false;
+	m_kShadowDraws.clear();
 	m_pkPipeline = nullptr;
 	m_eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 }
@@ -1570,6 +1572,26 @@ void NiDX12Device::SetVeils(const float (*pafSpheres)[4], unsigned int uiCount)
 		return;
 	memcpy(m_kMisc.m_aafVeil, aaf, sizeof(aaf));
 	m_uiDirty |= DIRTY_MISC;
+}
+
+bool NiDX12BeginShadows(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3], float fRadius)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->BeginShadows(afDirection, afCenter, fRadius);
+	pk->Release();
+	return b;
+}
+
+bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEnd)
+{
+	NiDX12Device* pk = nullptr;
+	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
+		return false;
+	const bool b = pk->CastShadows(fFogStart, fFogEnd);
+	pk->Release();
+	return b;
 }
 
 bool NiDX12SetVeils(IDirect3DDevice9* pkDevice, const float (*pafSpheres)[4], unsigned int uiCount)

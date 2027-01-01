@@ -23,6 +23,7 @@
     <ClCompile Include="NiDX12Draw.cpp" />
     <ClCompile Include="NiDX12Resources.cpp" />
     <ClCompile Include="NiDX12Shader.cpp" />
+    <ClCompile Include="NiDX12Shadow.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NiDX12.h" />

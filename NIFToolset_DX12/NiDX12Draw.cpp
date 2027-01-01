@@ -133,7 +133,8 @@ void NiDX12Device::ApplyViewport()
 	const DWORD c = m_auiRS[D3DRS_BLENDFACTOR];
 	const float af[4] = { ((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, (c >> 24) / 255.0f };
 	m_pkList->OMSetBlendFactor(af);
-	m_pkList->OMSetStencilRef(m_auiRS[D3DRS_STENCILREF]);
+	m_uiStencilRef = m_auiRS[D3DRS_STENCILREF];
+	m_pkList->OMSetStencilRef(m_uiStencilRef);
 	m_uiDirty = (m_uiDirty & ~DIRTY_VIEWPORT) | DIRTY_ROOT;
 }
 
@@ -164,7 +165,9 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		}
 	}
 	const bool bToon = (m_kStyle.m_fShadow > 0.0f || m_kStyle.m_fRim > 0.0f) && m_pkVS->m_kInfo.m_bToon;
-	if (m_bOutline)
+	if (m_bShadow)
+		uiPixel = (uiPixel & NIDX12_PS_ALPHA_MASK) | NIDX12_PS_SHADOW;
+	else if (m_bOutline)
 		uiPixel |= NIDX12_PS_OUTLINE;
 	else if (bToon)
 		uiPixel |= NIDX12_PS_TOON;
@@ -208,6 +211,11 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 			auiKey[n + 1] |= r[D3DRS_CCW_STENCILFAIL] << 16 | r[D3DRS_CCW_STENCILZFAIL] << 20 | r[D3DRS_CCW_STENCILPASS] << 24 |
 				r[D3DRS_CCW_STENCILFUNC] << 28;
 	}
+	// While the shadows are prepared, the stencil tells the characters, that get none, from the rest.
+	const bool bMark = m_bShadows && !m_bShadow && bDepth && !r[D3DRS_STENCILENABLE] && r[D3DRS_ZWRITEENABLE] &&
+		eDepth == DXGI_FORMAT_D24_UNORM_S8_UINT;
+	if (bMark)
+		auiKey[n] |= 1u << 27;
 	n += 2;
 	auiKey[n++] = uiCull | r[D3DRS_FILLMODE] << 4;
 	auiKey[n++] = r[D3DRS_DEPTHBIAS];
@@ -234,7 +242,7 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 		return false;
 	NiDX12VertexVariant kVariant;
 	kVariant.m_uiClipPlanes = r[D3DRS_CLIPPLANEENABLE] & 0x3F;
-	kVariant.m_uiToon = m_bOutline ? 2 : bToon;
+	kVariant.m_uiToon = m_bShadow ? 3 : (m_bOutline ? 2 : bToon);
 	D3D12_INPUT_ELEMENT_DESC akInput[16] = {};
 	const UINT uiInputs = UINT(std::min<size_t>(kVS.m_kInputs.size(), 16));
 	for (UINT i = 0; i < uiInputs; ++i)
@@ -340,6 +348,32 @@ bool NiDX12Device::SelectPipeline(uint32_t uiTopologyType)
 	if (r[D3DRS_TWOSIDEDSTENCILMODE])
 		d.BackFace = { StencilOf(r[D3DRS_CCW_STENCILFAIL]), StencilOf(r[D3DRS_CCW_STENCILZFAIL]),
 			StencilOf(r[D3DRS_CCW_STENCILPASS]), CompareOf(r[D3DRS_CCW_STENCILFUNC]) };
+	if (bMark)
+	{
+		d.StencilEnable = TRUE;
+		d.StencilWriteMask = 0x80;
+		d.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_REPLACE, D3D12_COMPARISON_FUNC_ALWAYS };
+		d.BackFace = d.FrontFace;
+	}
+	if (m_bShadow)
+	{
+		if (!(uiPixel & NIDX12_PS_ALPHA_MASK))
+			k.PS = {};
+		k.NumRenderTargets = 0;
+		for (DXGI_FORMAT& e : k.RTVFormats)
+			e = DXGI_FORMAT_UNKNOWN;
+		k.BlendState = {};
+		k.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+		a = {};
+		a.FillMode = D3D12_FILL_MODE_SOLID;
+		a.CullMode = D3D12_CULL_MODE_NONE;
+		a.DepthClipEnable = TRUE;
+		a.SlopeScaledDepthBias = 1.0f;
+		d = {};
+		d.DepthEnable = TRUE;
+		d.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+		d.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+	}
 	const HRESULT hr = m_pkD3D12->CreateGraphicsPipelineState(&k, IID_PPV_ARGS(&pkPipeline));
 	if (FAILED(hr))
 	{
@@ -368,12 +402,15 @@ void NiDX12Device::BindVertices()
 	}
 	ak[ZERO_SLOT] = { m_kZeroVertex.m_uiAddress, 256, 0 };
 	m_pkList->IASetVertexBuffers(0, ZERO_SLOT + 1, ak);
+	static_assert(sizeof(ak) == sizeof(m_akVertexViews));
+	memcpy(m_akVertexViews, ak, sizeof(ak));
 	if (m_pkIndices)
 	{
 		const D3D12_GPU_VIRTUAL_ADDRESS ui = m_pkIndices->m_kBuffer.Use();
 		const D3D12_INDEX_BUFFER_VIEW k = { ui, ui ? m_pkIndices->m_kBuffer.m_uiLength : 0,
 			m_pkIndices->m_eFormat == D3DFMT_INDEX32 ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT };
 		m_pkList->IASetIndexBuffer(&k);
+		m_kIndexView = k;
 	}
 	m_uiDirty &= ~DIRTY_VERTICES;
 }
@@ -479,7 +516,7 @@ void NiDX12Device::BindConstants()
 		if (uint8_t* puc = UploadMemory(m_uiVSConstants * 16, 256, pk, uiAt, uiAddress))
 		{
 			memcpy(puc, m_aafVS, size_t(m_uiVSConstants) * 16);
-			m_pkList->SetGraphicsRootConstantBufferView(1, uiAddress);
+			m_pkList->SetGraphicsRootConstantBufferView(1, m_auiConstants[0] = uiAddress);
 		}
 	}
 	if (m_uiDirty & DIRTY_PSF)
@@ -488,7 +525,7 @@ void NiDX12Device::BindConstants()
 		if (uint8_t* puc = UploadMemory(m_uiPSConstants * 16, 256, pk, uiAt, uiAddress))
 		{
 			memcpy(puc, m_aafPS, size_t(m_uiPSConstants) * 16);
-			m_pkList->SetGraphicsRootConstantBufferView(2, uiAddress);
+			m_pkList->SetGraphicsRootConstantBufferView(2, m_auiConstants[1] = uiAddress);
 		}
 	}
 	if (m_uiDirty & DIRTY_MISC)
@@ -525,7 +562,7 @@ void NiDX12Device::BindConstants()
 		if (uint8_t* puc = UploadMemory(sizeof(m_kMisc), 256, pk, uiAt, uiAddress))
 		{
 			memcpy(puc, &m_kMisc, sizeof(m_kMisc));
-			m_pkList->SetGraphicsRootConstantBufferView(3, uiAddress);
+			m_pkList->SetGraphicsRootConstantBufferView(3, m_auiConstants[2] = uiAddress);
 		}
 	}
 	if (m_uiDirty & DIRTY_ROOT)
@@ -574,6 +611,8 @@ bool NiDX12Device::Prepare(D3D12_PRIMITIVE_TOPOLOGY eTopology)
 		m_uiTopologyType = uiType;
 		m_uiDirty &= ~DIRTY_PIPELINE;
 	}
+	if (m_bShadows)
+		MarkObject();
 	const uint32_t uiEpoch = m_uiEpoch;
 	if (uiEpoch != m_uiSeenEpoch)
 	{
@@ -631,10 +670,7 @@ void FanIndices(uint32_t* puiTo, const void* pvFrom, bool b32, UINT uiStart, UIN
 // After the drawing of an object: whether it has to be drawn again as its outline, with the pipeline of it.
 bool NiDX12Device::SelectOutline()
 {
-	const DWORD* r = m_auiRS;
-	if (m_kStyle.m_fOutline <= 0.0f || !m_pkVS->m_kInfo.m_bToon || m_uiTopologyType != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE ||
-		r[D3DRS_ALPHABLENDENABLE] || !r[D3DRS_ZENABLE] || !r[D3DRS_ZWRITEENABLE] || !r[D3DRS_COLORWRITEENABLE] ||
-		m_akTransform[D3DTS_PROJECTION].m[2][3] == 0.0f)
+	if (m_kStyle.m_fOutline <= 0.0f || !Casts() || m_akTransform[D3DTS_PROJECTION].m[2][3] == 0.0f)
 		return false;
 	m_bOutline = true;
 	const bool bOk = SelectPipeline(m_uiTopologyType);
@@ -700,6 +736,8 @@ HRESULT NiDX12Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE eType, INT iBase, UI
 	if (TopologyOf(eType, uiPrimitives, eTopology, uiVertices) && Prepare(eTopology))
 	{
 		m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
+		if (m_bShadows && Casts())
+			KeepShadow(uiVertices, uiInstances, uiStart, iBase);
 		if (SelectOutline())
 			m_pkList->DrawIndexedInstanced(uiVertices, uiInstances, uiStart, iBase, 0);
 	}

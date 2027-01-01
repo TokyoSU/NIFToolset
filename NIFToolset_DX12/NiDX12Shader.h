@@ -40,7 +40,8 @@ enum NiDX12PixelVariant : uint32_t
 	NIDX12_PS_FOG_EXP = 0x80,
 	NIDX12_PS_FOG_EXP2 = 0x100,
 	NIDX12_PS_TOON = 0x200,       // the soft shadows and the edges of the characters
-	NIDX12_PS_OUTLINE = 0x400     // their second drawing, larger and dark
+	NIDX12_PS_OUTLINE = 0x400,    // their second drawing, larger and dark
+	NIDX12_PS_SHADOW = 0x800      // their drawing from the light: the alpha test alone
 };
 
 struct NiDX12VertexVariant
@@ -48,7 +49,7 @@ struct NiDX12VertexVariant
 	uint32_t m_uiScale255 = 0;    // one bit for each input: bytes given to the shader as 0 to 255
 	uint32_t m_uiScale32767 = 0;  // shorts given as integers
 	uint32_t m_uiClipPlanes = 0;
-	uint32_t m_uiToon = 0;        // 1: gives the light and the normal, 2: the outline
+	uint32_t m_uiToon = 0;        // 1: gives the light and the normal, 2: the outline, 3: seen from the light
 };
 
 bool NiDX12ParseShader(const uint32_t* puiCode, NiDX12ShaderInfo& kInfo);

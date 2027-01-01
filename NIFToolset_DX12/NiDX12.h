@@ -53,8 +53,17 @@ struct NiDX12Style
 	float m_fOutline = 0.0f;
 	float m_fOutlineNear = 25.0f;
 	float m_afOutlineColor[3] = { 0.36f, 0.28f, 0.36f };
+	// Shadows of the same objects on the others: 0 = none, 1 = the whole color. Between NiDX12BeginShadows and
+	// NiDX12CastShadows only.
+	float m_fCast = 0.0f;
+	float m_afCastColor[3] = { 0.30f, 0.28f, 0.45f };
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
+// Around the drawing of the opaque objects: from Begin on, the skinned ones are kept; Cast then darkens what is behind them
+// on the way of the light. afDirection: of the light, afCenter and fRadius: where there are shadows, fFogStart and
+// fFogEnd: the distances where they fade. False without m_fCast or with Direct3D 9.
+bool NiDX12BeginShadows(IDirect3DDevice9* pkDevice, const float afDirection[3], const float afCenter[3], float fRadius);
+bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEnd);
 // The storms and the mists (blended particles, drawn after the objects): at most NIDX12_VEILS spheres, x y z and radius.
 // The effects of the style fade behind them: else they would show who is hidden in a storm. 0 spheres: none.
 enum { NIDX12_VEILS = 8 };

@@ -408,6 +408,8 @@ public:
 	std::atomic<uint32_t> m_uiEpoch{ 1 };  // grows when the content or the place of a resource changes
 	NiDX12Stats m_kStats, m_kLastStats;
 	void SetStyle(const NiDX12Style& kStyle);
+	bool BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius);
+	bool CastShadows(float fFogStart, float fFogEnd);
 	void SetVeils(const float (*pafSpheres)[4], unsigned int uiCount);
 	bool m_bTearing = false;
 
@@ -492,6 +494,7 @@ private:
 		float m_aafClip[6][4]; float m_afToon[4]; float m_afToonColor[4]; float m_afEye[4]; float m_afRim[4];
 		float m_afOutX[4]; float m_afOutY[4]; float m_afOut[4]; float m_afOutColor[4];
 		float m_aafVeil[NIDX12_VEILS][4];
+		float m_aafLight[3][4];
 	} m_kMisc = {};
 	NiDX12Surface* m_apkRT[4] = {};
 	NiDX12Surface* m_pkDS = nullptr;
@@ -522,6 +525,36 @@ private:
 	NiDX12Style m_kStyle;
 	bool m_bOutline = false;               // the second drawing of an object
 	bool SelectOutline();
+	// The objects that cast a shadow, kept as they were drawn (NiDX12Shadow.cpp).
+	enum : UINT { VERTEX_SLOTS = 17, SHADOW_SIZE = 2048 };
+	struct ShadowDraw
+	{
+		ID3D12PipelineState* m_pkPipeline;
+		D3D12_VERTEX_BUFFER_VIEW m_akVertices[VERTEX_SLOTS];
+		D3D12_INDEX_BUFFER_VIEW m_kIndices;
+		uint32_t m_auiRoot[16];
+		D3D12_GPU_VIRTUAL_ADDRESS m_auiConstants[3];
+		D3D12_PRIMITIVE_TOPOLOGY m_eTopology;
+		UINT m_uiVertices, m_uiInstances, m_uiStart;
+		INT m_iBase;
+	};
+	bool Casts() const;
+	void KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase);
+	void MarkObject();
+	bool CreateShadowMap();
+	ID3D12PipelineState* ShadowPipeline(DXGI_FORMAT eFormat, bool bStencil);
+	std::vector<ShadowDraw> m_kShadowDraws;
+	bool m_bShadows = false;               // between Begin and Cast
+	bool m_bShadow = false;                // the drawing from the light is chosen
+	uint32_t m_uiStencilRef = 0;           // given to the list
+	D3D12_VERTEX_BUFFER_VIEW m_akVertexViews[VERTEX_SLOTS] = {};
+	D3D12_INDEX_BUFFER_VIEW m_kIndexView = {};
+	D3D12_GPU_VIRTUAL_ADDRESS m_auiConstants[3] = {};
+	ID3D12Resource* m_pkShadowMap = nullptr;
+	uint32_t m_uiShadowView = 0, m_uiShadowDepth = 0;
+	ID3D12Resource* m_pkReadDepth = nullptr;   // the depth of the scene that m_uiReadDepth looks at
+	uint32_t m_uiReadDepth = UINT32_MAX;
+	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kShadowPipelines;
 	bool m_bRemoved = false;
 };
 

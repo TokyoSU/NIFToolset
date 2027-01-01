@@ -16,7 +16,7 @@ cbuffer VSConst : register(b1) { float4 vc[256]; };
 cbuffer PSConst : register(b2) { float4 pc[224]; };
 cbuffer Misc : register(b3) { int4 vi[16]; int4 pi[16]; uint4 vb; float4 g_fogColor; float4 g_fog; float4 g_clip[6];
 	float4 g_toon; float4 g_toonColor; float4 g_eye; float4 g_rim;
-	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; float4 g_veil[8]; };
+	float4 g_outX; float4 g_outY; float4 g_out; float4 g_outColor; float4 g_veil[8]; float4 g_light[3]; };
 Texture2D<float4> g_t2[] : register(t0, space1);
 TextureCube<float4> g_tc[] : register(t0, space2);
 Texture3D<float4> g_t3[] : register(t0, space3);
@@ -863,7 +863,14 @@ std::string NiDX12VertexHLSL(const NiDX12ShaderInfo& kInfo, const NiDX12VertexVa
 	if (!kInfo.m_bFogOut && kInfo.m_uiMajor < 3)
 		s += "\to.v12.x = 1.0f;\n";
 	// How much of the effects is left behind the storms: the length of the look inside each of them, from the camera.
-	if (kVariant.m_uiToon)
+	if (kVariant.m_uiToon == 3)
+		s += R"(	{
+		float4 world = float4(g_eye.xyz - o.toonV.xyz, 1.0f);
+		o.pos = float4(dot(world, g_light[0]), dot(world, g_light[1]), dot(world, g_light[2]), 1.0f);
+		o.pos.xy -= g_half;
+	}
+)";
+	else if (kVariant.m_uiToon)
 		s += R"(	{
 		float veil = 1.0f;
 		float3 look = -o.toonV.xyz;
@@ -955,7 +962,8 @@ std::string NiDX12PixelEnd(uint32_t uiVariant)
 
 std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant)
 {
-	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0, (uiVariant & (NIDX12_PS_TOON | NIDX12_PS_OUTLINE)) != 0);
+	constexpr uint32_t TOON = NIDX12_PS_TOON | NIDX12_PS_OUTLINE | NIDX12_PS_SHADOW;
+	std::string s = Common((uiVariant & NIDX12_PS_FLAT) != 0, 0, (uiVariant & TOON) != 0);
 	uint32_t uiOut = kInfo.m_uiColorOut & 0xF;
 	const bool bDepth = (kInfo.m_uiColorOut & 0x100) != 0;
 	if (kInfo.m_uiMajor < 2 || !uiOut)
@@ -977,7 +985,7 @@ std::string NiDX12PixelHLSL(const NiDX12ShaderInfo& kInfo, uint32_t uiVariant)
 			s += Format("\toC%u = 0;\n", n);
 	if (bDepth)
 		s += "\toDepth = i.pos.z;\n";
-	if (uiVariant & (NIDX12_PS_TOON | NIDX12_PS_OUTLINE))
+	if (uiVariant & TOON)
 		s += R"(	float toonFog = 1.0f; float3 toonFogColor = 0;
 )";
 	s += kInfo.m_kBody;
