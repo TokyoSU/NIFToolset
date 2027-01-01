@@ -526,7 +526,7 @@ private:
 	bool m_bOutline = false;               // the second drawing of an object
 	bool SelectOutline();
 	// The objects that cast a shadow, kept as they were drawn (NiDX12Shadow.cpp).
-	enum : UINT { VERTEX_SLOTS = 17, SHADOW_SIZE = 2048 };
+	enum : UINT { VERTEX_SLOTS = 17, SHADOW_QUALITIES = 3 };
 	struct ShadowDraw
 	{
 		ID3D12PipelineState* m_pkPipeline;
@@ -541,6 +541,7 @@ private:
 	bool Casts() const;
 	void KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, INT iBase);
 	void MarkObject();
+	UINT ShadowQuality() const;            // from 0
 	bool CreateShadowMap();
 	ID3D12PipelineState* ShadowPipeline(DXGI_FORMAT eFormat, bool bStencil);
 	std::vector<ShadowDraw> m_kShadowDraws;
@@ -552,6 +553,8 @@ private:
 	D3D12_GPU_VIRTUAL_ADDRESS m_auiConstants[3] = {};
 	ID3D12Resource* m_pkShadowMap = nullptr;
 	uint32_t m_uiShadowView = 0, m_uiShadowDepth = 0;
+	UINT m_uiShadowQuality = 0;            // of the shadows being drawn
+	UINT m_uiShadowSize = 0;               // of the map
 	ID3D12Resource* m_pkReadDepth = nullptr;   // the depth of the scene that m_uiReadDepth looks at
 	uint32_t m_uiReadDepth = UINT32_MAX;
 	std::unordered_map<uint32_t, ID3D12PipelineState*> m_kShadowPipelines;

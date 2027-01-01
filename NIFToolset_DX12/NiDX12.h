@@ -57,6 +57,8 @@ struct NiDX12Style
 	// NiDX12CastShadows only.
 	float m_fCast = 0.0f;
 	float m_afCastColor[3] = { 0.30f, 0.28f, 0.45f };
+	// How fine these shadows are: 1 = a map of 1024 x 1024 points (4 MB), 2 = 2048 (16 MB), 3 = 4096 (64 MB).
+	unsigned int m_uiCastQuality = 2;
 };
 bool NiDX12SetStyle(IDirect3DDevice9* pkDevice, const NiDX12Style& kStyle);
 // Around the drawing of the opaque objects: from Begin on, the skinned ones are kept; Cast then darkens what is behind them

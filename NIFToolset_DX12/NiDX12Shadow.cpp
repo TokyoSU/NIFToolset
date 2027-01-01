@@ -6,10 +6,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 namespace
 {
 constexpr float DEPTH = 60.0f;  // the half of what the light sees along its way
+// For each quality, the points of the map on a side, and how many are read on each side of a point of the picture: the
+// edges stay about as soft on the ground.
+constexpr struct { UINT m_uiSize; int m_iReach; } QUALITIES[] = { { 1024, 1 }, { 2048, 2 }, { 4096, 4 } };
 
 const char* const CAST_VS = R"(
 float4 main(uint i : SV_VertexID) : SV_Position { return float4(float2((i << 1) & 2, i & 2) * float2(2, -2) + float2(-1, 1), 0, 1); }
@@ -33,19 +37,22 @@ float4 main(float4 p : SV_Position) : SV_Target
 		face = -face;
 	float strength = color.w * smoothstep(0.05f, 0.35f, -dot(face, normalize(light[2].xyz)));
 	strength *= (1.0f - smoothstep(0.75f, 1.0f, edge)) * saturate((fog.y - away) / (fog.y - fog.x));
-	// The mean of 5 x 5 points, without steps.
+	// The mean of the points around, without steps. The large one weighs less away from its middle: a finer shape.
 	float2 at = (s.xy * float2(0.5f, -0.5f) + 0.5f) * port_size - 0.5f;
 	int2 corner = int2(floor(at));
 	float2 f = frac(at);
-	float dark = 0.0f;
-	[loop] for (int y = -2; y <= 3; ++y)
-		[loop] for (int x = -2; x <= 3; ++x)
+	float dark = 0.0f, all = 0.0f;
+	[loop] for (int y = -REACH; y <= REACH + 1; ++y)
+		[loop] for (int x = -REACH; x <= REACH + 1; ++x)
 		{
-			float2 part = float2(x == -2 ? 1.0f - f.x : (x == 3 ? f.x : 1.0f), y == -2 ? 1.0f - f.y : (y == 3 ? f.y : 1.0f));
+			float2 part = REACH + 1.0f - abs(float2(x, y) - f);
+			if (REACH < 4)
+				part = saturate(part);
 			float depth = g_t2[tex.y].Load(int3(clamp(corner + int2(x, y), 0, int(port_size) - 1), 0)).r;
 			dark += depth < s.z - fog.z ? part.x * part.y : 0.0f;
+			all += part.x * part.y;
 		}
-	return float4(lerp(float3(1, 1, 1), color.rgb, strength * dark / 25.0f), 1.0f);
+	return float4(lerp(float3(1, 1, 1), color.rgb, strength * dark / all), 1.0f);
 }
 )";
 
@@ -74,6 +81,12 @@ bool HasStencil(const NiDX12Surface* pk)
 }
 }
 
+UINT NiDX12Device::ShadowQuality() const
+{
+	static_assert(std::size(QUALITIES) == SHADOW_QUALITIES);
+	return std::clamp<UINT>(m_kStyle.m_uiCastQuality, 1, SHADOW_QUALITIES) - 1;
+}
+
 bool NiDX12Device::BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius)
 {
 	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
@@ -88,8 +101,9 @@ bool NiDX12Device::BeginShadows(const float afDirection[3], const float afCenter
 	Cross(afUp, l, x);
 	Normalize(x);
 	Cross(l, x, y);
+	m_uiShadowQuality = ShadowQuality();
 	// The center moves by whole points of the map: the edges of the shadows do not swim.
-	const float fPoint = 2.0f * fRadius / float(SHADOW_SIZE);
+	const float fPoint = 2.0f * fRadius / float(QUALITIES[m_uiShadowQuality].m_uiSize);
 	auto Row = [&](int i, const float* pf, float fScale, float fAdd, bool bRound)
 	{
 		float fAt = pf[0] * afCenter[0] + pf[1] * afCenter[1] + pf[2] * afCenter[2];
@@ -148,13 +162,21 @@ void NiDX12Device::KeepShadow(UINT uiVertices, UINT uiInstances, UINT uiStart, I
 
 bool NiDX12Device::CreateShadowMap()
 {
-	if (m_pkShadowMap)
+	const UINT uiSize = QUALITIES[m_uiShadowQuality].m_uiSize;
+	if (m_pkShadowMap && m_uiShadowSize == uiSize)
 		return true;
+	if (m_pkShadowMap)
+	{
+		Trash(m_pkShadowMap);
+		TrashView(m_uiShadowView);
+		TrashDepth(m_uiShadowDepth);
+		m_pkShadowMap = nullptr;
+	}
 	D3D12_HEAP_PROPERTIES kHeap = {};
 	kHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
 	D3D12_RESOURCE_DESC k = {};
 	k.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-	k.Width = k.Height = SHADOW_SIZE;
+	k.Width = k.Height = uiSize;
 	k.DepthOrArraySize = k.MipLevels = 1;
 	k.Format = DXGI_FORMAT_R32_TYPELESS;
 	k.SampleDesc.Count = 1;
@@ -170,6 +192,7 @@ bool NiDX12Device::CreateShadowMap()
 		m_kStyle.m_fCast = 0.0f;
 		return false;
 	}
+	m_uiShadowSize = uiSize;
 	m_uiShadowView = NewView();
 	D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
 	v.Format = DXGI_FORMAT_R32_FLOAT;
@@ -187,14 +210,16 @@ bool NiDX12Device::CreateShadowMap()
 
 ID3D12PipelineState* NiDX12Device::ShadowPipeline(DXGI_FORMAT eFormat, bool bStencil)
 {
-	const auto kNew = m_kShadowPipelines.try_emplace(uint32_t(eFormat) * 2 + bStencil, nullptr);
+	const auto kNew = m_kShadowPipelines.try_emplace((uint32_t(eFormat) * 2 + bStencil) * SHADOW_QUALITIES + m_uiShadowQuality,
+		nullptr);
 	ID3D12PipelineState*& pk = kNew.first->second;
 	if (!kNew.second)
 		return pk;
 	std::vector<uint8_t> kVS, kPS;
 	bool bNew;
 	std::string kError;
-	const std::string kSource = "static const float port_size = " + std::to_string(UINT(SHADOW_SIZE)) + ".0f;" + CAST_PS;
+	const std::string kSource = "static const float port_size = " + std::to_string(QUALITIES[m_uiShadowQuality].m_uiSize) +
+		".0f;\nstatic const int REACH = " + std::to_string(QUALITIES[m_uiShadowQuality].m_iReach) + ";" + CAST_PS;
 	if (!NiDX12Compile(CAST_VS, "vs_5_1", kVS, bNew, kError) || !NiDX12Compile(kSource, "ps_5_1", kPS, bNew, kError))
 	{
 		NiDX12Log("shadows: %s", kError.c_str());
@@ -260,8 +285,8 @@ bool NiDX12Device::CastShadows(float fFogStart, float fFogEnd)
 	const D3D12_CPU_DESCRIPTOR_HANDLE hMap = DepthHandle(m_uiShadowDepth);
 	m_pkList->OMSetRenderTargets(0, nullptr, FALSE, &hMap);
 	m_pkList->ClearDepthStencilView(hMap, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
-	const D3D12_VIEWPORT kMap = { 0.0f, 0.0f, float(SHADOW_SIZE), float(SHADOW_SIZE), 0.0f, 1.0f };
-	const D3D12_RECT kAll = { 0, 0, LONG(SHADOW_SIZE), LONG(SHADOW_SIZE) };
+	const D3D12_VIEWPORT kMap = { 0.0f, 0.0f, float(m_uiShadowSize), float(m_uiShadowSize), 0.0f, 1.0f };
+	const D3D12_RECT kAll = { 0, 0, LONG(m_uiShadowSize), LONG(m_uiShadowSize) };
 	m_pkList->RSSetViewports(1, &kMap);
 	m_pkList->RSSetScissorRects(1, &kAll);
 	for (const ShadowDraw& d : m_kShadowDraws)

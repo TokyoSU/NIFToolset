@@ -1002,7 +1002,8 @@ HRESULT NiDX12SwapChain::GetDisplayMode(D3DDISPLAYMODE* pkMode)
 
 namespace
 {
-// For the comparisons: NIDX12_TOON=0.4 sets the soft shadows, NIDX12_RIM=0.35 the edges, NIDX12_OUTLINE=1.5 the outlines, NIDX12_CAST=0.5 the cast shadows, and all are off while the file NIDX12_SHOT.off exists.
+// For the comparisons: NIDX12_TOON=0.4 sets the soft shadows, NIDX12_RIM=0.35 the edges, NIDX12_OUTLINE=1.5 the outlines, NIDX12_CAST=0.5 the cast shadows, of the quality
+// 1 or 3 while the file NIDX12_SHOT.q1 or .q3 exists, and all are off while the file NIDX12_SHOT.off exists.
 void StyleForTests(NiDX12Device& kDevice)
 {
 	static const float s_fToon = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_TOON", ac, 32) ? float(atof(ac)) : -1.0f; }();
@@ -1013,12 +1014,14 @@ void StyleForTests(NiDX12Device& kDevice)
 		return;
 	char ac[MAX_PATH];
 	const DWORD n = GetEnvironmentVariableA("NIDX12_SHOT", ac, MAX_PATH - 4);
-	const bool bOff = n && GetFileAttributesA((std::string(ac) + ".off").c_str()) != INVALID_FILE_ATTRIBUTES;
+	auto Asked = [&](const char* pcEnd) { return n && GetFileAttributesA((std::string(ac) + pcEnd).c_str()) != INVALID_FILE_ATTRIBUTES; };
+	const bool bOff = Asked(".off");
 	NiDX12Style k;
 	k.m_fShadow = bOff ? 0.0f : s_fToon;
 	k.m_fRim = bOff ? 0.0f : s_fRim;
 	k.m_fOutline = bOff ? 0.0f : s_fOutline;
 	k.m_fCast = bOff ? 0.0f : s_fCast;
+	k.m_uiCastQuality = Asked(".q1") ? 1 : (Asked(".q3") ? 3 : 2);
 	kDevice.SetStyle(k);
 }
 
