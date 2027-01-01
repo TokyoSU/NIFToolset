@@ -152,14 +152,9 @@ bool NiDX12Device::EndWater(const float afDirection[3], float fSeconds, float fF
 	D3D12_GPU_VIRTUAL_ADDRESS uiConstants;
 	WaterConstants k = {};
 	uint8_t* puc = UploadMemory(sizeof(k), 256, pk, uiAt, uiConstants);
-	if (!puc || !NewPassImage(m_pkWaterPicture, kTarget.m_uiWidth, kTarget.m_uiHeight, kTarget.m_pkFormat->m_eD3D9))
+	NiDX12Image* pkPicture = puc ? CopyPicture(kTarget) : nullptr;
+	if (!pkPicture)
 		return false;
-	// The picture is read while the water is drawn on it: a copy.
-	kTarget.Barrier(D3D12_RESOURCE_STATE_COPY_SOURCE);
-	m_pkWaterPicture->Barrier(D3D12_RESOURCE_STATE_COPY_DEST);
-	m_pkList->CopyResource(m_pkWaterPicture->m_pkResource, kTarget.m_pkResource);
-	m_pkWaterPicture->Barrier(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-	kTarget.Barrier(D3D12_RESOURCE_STATE_RENDER_TARGET);
 
 	const XMMATRIX kView = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_VIEW]));
 	const XMMATRIX kProjection = XMLoadFloat4x4(reinterpret_cast<const XMFLOAT4X4*>(&m_akTransform[D3DTS_PROJECTION]));
@@ -184,7 +179,7 @@ bool NiDX12Device::EndWater(const float afDirection[3], float fSeconds, float fF
 	k.m_afSet[0] = std::fmod(fSeconds, 3600.0f);
 	k.m_afSet[1] = m_kStyle.m_fWater;
 	k.m_auiTextures[0] = kDepth.View(false);
-	k.m_auiTextures[1] = m_pkWaterPicture->View(false);
+	k.m_auiTextures[1] = pkPicture->View(false);
 	memcpy(puc, &k, sizeof(k));
 
 	const D3D12_CPU_DESCRIPTOR_HANDLE hDepth = ReadDepth(kDepth), hTarget = kTarget.Target(m_apkRT[0]->m_uiFace, 0, false);

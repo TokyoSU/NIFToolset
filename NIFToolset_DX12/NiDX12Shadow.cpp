@@ -314,7 +314,8 @@ ID3D12PipelineState* NiDX12Device::PassPipeline(Pass ePass, DXGI_FORMAT eFormat,
 	k.NumRenderTargets = 1;
 	k.RTVFormats[0] = eFormat;
 	D3D12_RENDER_TARGET_BLEND_DESC& b = k.BlendState.RenderTarget[0];
-	b.BlendEnable = ePass != PASS_OCCLUSION && ePass != PASS_BLOOM_FIRST && ePass != PASS_BLOOM_DOWN;
+	b.BlendEnable = ePass != PASS_OCCLUSION && ePass != PASS_BLOOM_FIRST && ePass != PASS_BLOOM_DOWN &&
+		ePass != PASS_EDGES;
 	b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ZERO;
 	b.DestBlend = D3D12_BLEND_SRC_COLOR;
 	if (ePass == PASS_BLOOM_UP || ePass == PASS_BLOOM_ON)

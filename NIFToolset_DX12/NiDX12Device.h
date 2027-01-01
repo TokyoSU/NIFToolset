@@ -410,7 +410,7 @@ public:
 	void SetStyle(const NiDX12Style& kStyle);
 	bool BeginShadows(const float afDirection[3], const float afCenter[3], float fRadius);
 	bool CastShadows(float fFogStart, float fFogEnd);
-	bool DrawBloom();
+	bool DrawLast();
 	bool BeginWater();
 	bool EndWater(const float afDirection[3], float fSeconds, float fFogStart, float fFogEnd);
 	void SetVeils(const float (*pafSpheres)[4], unsigned int uiCount);
@@ -550,9 +550,12 @@ private:
 	UINT ShadowQuality() const;            // from 0
 	bool CreateShadowMap();
 	enum Pass : uint32_t { PASS_CAST, PASS_OCCLUSION, PASS_OCCLUSION_ON, PASS_BLOOM_FIRST, PASS_BLOOM_DOWN,
-		PASS_BLOOM_UP, PASS_BLOOM_ON, PASSES };   // on the whole picture
+		PASS_BLOOM_UP, PASS_BLOOM_ON, PASS_EDGES, PASSES };   // on the whole picture
 	ID3D12PipelineState* PassPipeline(Pass ePass, DXGI_FORMAT eFormat, bool bStencil, const char* pcPixel = nullptr);
 	void DrawShadowMap();
+	bool DrawEdges(NiDX12Image& kPicture);
+	bool DrawBloom(NiDX12Image& kPicture);
+	NiDX12Image* CopyPicture(NiDX12Image& kPicture);
 	bool NewPassImage(NiDX12Image*& pk, UINT uiWidth, UINT uiHeight, D3DFORMAT eFormat);
 	std::vector<ShadowDraw> m_kShadowDraws;
 	bool m_bShadows = false;               // between Begin and Cast
@@ -560,7 +563,7 @@ private:
 	std::vector<ShadowDraw> m_kWaterDraws; // the surfaces of the water, drawn twice (NiDX12Water.cpp)
 	bool m_bWater = false;                 // between Begin and End
 	bool m_bWaterPass = false;             // their second drawing is chosen
-	NiDX12Image* m_pkWaterPicture = nullptr;
+	NiDX12Image* m_pkPicture = nullptr;    // the copy of the picture that a pass reads
 	uint32_t m_uiStencilRef = 0;           // given to the list
 	D3D12_VERTEX_BUFFER_VIEW m_akVertexViews[VERTEX_SLOTS] = {};
 	D3D12_INDEX_BUFFER_VIEW m_kIndexView = {};

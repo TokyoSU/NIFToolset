@@ -1594,12 +1594,12 @@ bool NiDX12CastShadows(IDirect3DDevice9* pkDevice, float fFogStart, float fFogEn
 	return b;
 }
 
-bool NiDX12DrawBloom(IDirect3DDevice9* pkDevice)
+bool NiDX12DrawLast(IDirect3DDevice9* pkDevice)
 {
 	NiDX12Device* pk = nullptr;
 	if (!pkDevice || FAILED(pkDevice->QueryInterface(IID_NiDX12Device, reinterpret_cast<void**>(&pk))))
 		return false;
-	const bool b = pk->DrawBloom();
+	const bool b = pk->DrawLast();
 	pk->Release();
 	return b;
 }

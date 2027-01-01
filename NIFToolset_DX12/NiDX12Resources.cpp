@@ -1005,7 +1005,8 @@ namespace
 // For the comparisons: NIDX12_TOON=0.4 sets the soft shadows, NIDX12_RIM=0.35 the edges, NIDX12_OUTLINE=1.5 the outlines, NIDX12_CAST=0.5 the cast shadows, of the quality
 // 1 or 3 while the file NIDX12_SHOT.q1 or .q3 exists, NIDX12_AO=0.5 the ambient
 // occlusion, off while NIDX12_SHOT.noao exists, NIDX12_BLOOM=0.5 the glow,
-// off with NIDX12_SHOT.nobloom, NIDX12_WATER=1 the finer water, off with NIDX12_SHOT.nowater, and all are off while the file NIDX12_SHOT.off exists.
+// off with NIDX12_SHOT.nobloom, NIDX12_WATER=1 the finer water, off with NIDX12_SHOT.nowater,
+// NIDX12_EDGES=1 the smooth edges, off with NIDX12_SHOT.noedges, and all are off while the file NIDX12_SHOT.off exists.
 void StyleForTests(NiDX12Device& kDevice)
 {
 	static const float s_fToon = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_TOON", ac, 32) ? float(atof(ac)) : -1.0f; }();
@@ -1015,6 +1016,7 @@ void StyleForTests(NiDX12Device& kDevice)
 	static const float s_fOcclusion = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_AO", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	static const float s_fBloom = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_BLOOM", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	static const float s_fWater = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_WATER", ac, 32) ? float(atof(ac)) : 0.0f; }();
+	static const float s_fEdges = [] { char ac[32]; return GetEnvironmentVariableA("NIDX12_EDGES", ac, 32) ? float(atof(ac)) : 0.0f; }();
 	if (s_fToon < 0.0f)
 		return;
 	char ac[MAX_PATH];
@@ -1029,6 +1031,7 @@ void StyleForTests(NiDX12Device& kDevice)
 	k.m_fOcclusion = bOff || Asked(".noao") ? 0.0f : s_fOcclusion;
 	k.m_fBloom = bOff || Asked(".nobloom") ? 0.0f : s_fBloom;
 	k.m_fWater = bOff || Asked(".nowater") ? 0.0f : s_fWater;
+	k.m_fEdges = bOff || Asked(".noedges") ? 0.0f : s_fEdges;
 	k.m_uiCastQuality = Asked(".q1") ? 1 : (Asked(".q3") ? 3 : 2);
 	kDevice.SetStyle(k);
 }

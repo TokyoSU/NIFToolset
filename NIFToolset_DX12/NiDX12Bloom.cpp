@@ -42,16 +42,8 @@ float4 main(float4 p : SV_Position) : SV_Target { return float4(Larger(p.xy) * s
 )";
 }
 
-bool NiDX12Device::DrawBloom()
+bool NiDX12Device::DrawBloom(NiDX12Image& kPicture)
 {
-	std::lock_guard<std::recursive_mutex> kLock(m_kMutex);
-	if (m_kStyle.m_fBloom <= 0.0f || !m_apkRT[0] || m_apkRT[0]->m_uiLevel || !m_apkRT[0]->m_pkImage->m_pkResource)
-		return false;
-	NiDX12Image& kPicture = *m_apkRT[0]->m_pkImage;
-	// A view on a part of the picture (a portrait in a window) has none.
-	if (m_kViewport.X || m_kViewport.Y || m_kViewport.Width != kPicture.m_uiWidth || m_kViewport.Height != kPicture.m_uiHeight)
-		return false;
-	Open();
 	UINT uiWidth = kPicture.m_uiWidth, uiHeight = kPicture.m_uiHeight;
 	for (NiDX12Image*& pk : m_apkBloom)
 	{
@@ -97,8 +89,5 @@ bool NiDX12Device::DrawBloom()
 		bOk = Draw(PASS_BLOOM_UP, *m_apkBloom[i], *m_apkBloom[i - 1], 0, 1.0f, 0.0f);
 	if (bOk)
 		Draw(PASS_BLOOM_ON, *m_apkBloom[0], kPicture, m_apkRT[0]->m_uiFace, m_kStyle.m_fBloom * 2.0f / float(BLOOMS), 0.0f);
-	m_pkPipeline = nullptr;
-	m_eTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
-	m_uiDirty = DIRTY_ALL;
 	return bOk;
 }
